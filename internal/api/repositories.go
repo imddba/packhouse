@@ -29,7 +29,7 @@ func (s *Server) toRepository(ctx context.Context, r engine.Repository, p engine
 	c := r.Config
 	out := gen.Repository{
 		Name: r.Name, Format: string(r.Format), Type: gen.RepositoryType(r.Type), Url: s.repoURL(r.Name),
-		Visibility: gen.Visibility(c.Visibility), CreatedAt: r.CreatedAt.UTC(),
+		Visibility: gen.Visibility(c.Visibility), MigrationState: gen.MigrationState(r.MigrationState()), CreatedAt: r.CreatedAt.UTC(),
 	}
 	if r.Type == engine.TypeHosted {
 		wp, vp := gen.WritePolicy(c.WritePolicy), gen.VersionPolicy(c.VersionPolicy)
@@ -73,6 +73,7 @@ func (s *Server) toRepository(ctx context.Context, r engine.Repository, p engine
 	}
 	if p.Admin {
 		out.Bucket = strPtr(r.Bucket)
+		out.Nexus = toNexusSource(c.Nexus)
 	}
 	canWrite := false
 	switch r.Type {
@@ -142,12 +143,12 @@ func (s *Server) GetRepository(w http.ResponseWriter, r *http.Request, name gen.
 	writeJSON(w, http.StatusOK, s.toRepository(r.Context(), repo, p))
 }
 
-func (s *Server) bucketFor(format engine.Format, typ engine.RepoType) string {
+func bucketFor(prefix string, format engine.Format, typ engine.RepoType) string {
 	switch typ {
 	case engine.TypeHosted:
-		return s.cfg.BucketPrefix + string(format) + "-hosted"
+		return prefix + string(format) + "-hosted"
 	case engine.TypeProxy:
-		return s.cfg.BucketPrefix + "cache"
+		return prefix + "cache"
 	}
 	return ""
 }
@@ -340,16 +341,16 @@ func (s *Server) applyGroup(ctx context.Context, repo *engine.Repository, in gen
 	return nil
 }
 
-func (s *Server) ensureBucket(ctx context.Context, bucket string) error {
+func ensureBucket(ctx context.Context, blobs engine.Blobs, autoCreate bool, bucket string) error {
 	if bucket == "" {
 		return nil
 	}
-	err := s.blobs.CheckBucket(ctx, bucket)
+	err := blobs.CheckBucket(ctx, bucket)
 	if err == nil {
 		return nil
 	}
-	if apperr.Is(err, apperr.NotFound) && s.cfg.AutoCreateBuckets {
-		return s.blobs.CreateBucket(ctx, bucket)
+	if apperr.Is(err, apperr.NotFound) && autoCreate {
+		return blobs.CreateBucket(ctx, bucket)
 	}
 	return apperr.Wrap(apperr.Invalid, "bucket "+bucket+" is not available", err)
 }
@@ -374,7 +375,7 @@ func (s *Server) CreateRepository(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	repo := engine.Repository{Name: in.Name, Format: engine.Format(in.Format), Type: engine.RepoType(in.Type)}
-	repo.Bucket = s.bucketFor(repo.Format, repo.Type)
+	repo.Bucket = bucketFor(s.cfg.BucketPrefix, repo.Format, repo.Type)
 	settings := gen.RepositorySettings{
 		AllowedNames: in.AllowedNames, MaxFileSize: in.MaxFileSize, Members: in.Members, Proxy: in.Proxy, UpstreamNameCheck: in.UpstreamNameCheck,
 		VersionPolicy: in.VersionPolicy, Visibility: in.Visibility, WriteMember: in.WriteMember, WritePolicy: in.WritePolicy,
@@ -383,7 +384,7 @@ func (s *Server) CreateRepository(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if err := s.ensureBucket(r.Context(), repo.Bucket); err != nil {
+	if err := ensureBucket(r.Context(), s.blobs, s.cfg.AutoCreateBuckets, repo.Bucket); err != nil {
 		s.fail(w, r, err)
 		return
 	}

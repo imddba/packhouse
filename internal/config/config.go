@@ -84,18 +84,25 @@ type Webhook struct {
 	Retention   time.Duration `mapstructure:"retention"`
 }
 
+type Migration struct {
+	Interval time.Duration `mapstructure:"interval"`
+	Lease    time.Duration `mapstructure:"lease"`
+	Timeout  time.Duration `mapstructure:"timeout"`
+}
+
 type Log struct {
 	Level  string `mapstructure:"level"`
 	Format string `mapstructure:"format"`
 }
 
 type Config struct {
-	HTTP     HTTP     `mapstructure:"http"`
-	Database Database `mapstructure:"database"`
-	S3       S3       `mapstructure:"s3"`
-	Auth     Auth     `mapstructure:"auth"`
-	Webhook  Webhook  `mapstructure:"webhook"`
-	Log      Log      `mapstructure:"log"`
+	HTTP      HTTP      `mapstructure:"http"`
+	Database  Database  `mapstructure:"database"`
+	S3        S3        `mapstructure:"s3"`
+	Auth      Auth      `mapstructure:"auth"`
+	Webhook   Webhook   `mapstructure:"webhook"`
+	Migration Migration `mapstructure:"migration"`
+	Log       Log       `mapstructure:"log"`
 }
 
 type Field struct {
@@ -150,6 +157,9 @@ var Fields = []Field{
 	{Key: "webhook.backoff_base", Default: 30 * time.Second, Description: "Wait before the second attempt; doubles after every failed attempt."},
 	{Key: "webhook.backoff_max", Default: time.Hour, Description: "Upper bound of the wait between two attempts."},
 	{Key: "webhook.retention", Default: 30 * 24 * time.Hour, Description: "How long finished webhook deliveries are kept for the delivery history."},
+	{Key: "migration.interval", Default: 5 * time.Second, Description: "How often each replica looks for a Nexus migration job to run."},
+	{Key: "migration.lease", Default: 2 * time.Minute, Description: "Lease of the replica running a migration job; renewed while it works, another replica resumes the job after the lease expires."},
+	{Key: "migration.timeout", Default: time.Minute, Description: "Timeout for connecting to Nexus and for receiving the response headers of a Nexus request during migration."},
 	{Key: "log.level", Default: "info", Description: "Log level: debug, info, warn or error."},
 	{Key: "log.format", Default: "json", Description: "Log format: json or text."},
 }
@@ -251,6 +261,9 @@ func (c Config) Validate() error {
 	}
 	if c.Webhook.BackoffMax < c.Webhook.BackoffBase {
 		errs = append(errs, errors.New("webhook.backoff_max must not be shorter than webhook.backoff_base"))
+	}
+	if c.Migration.Interval <= 0 || c.Migration.Lease <= 0 || c.Migration.Timeout <= 0 {
+		errs = append(errs, errors.New("migration.interval, migration.lease and migration.timeout must be positive"))
 	}
 	switch c.Log.Level {
 	case "debug", "info", "warn", "error":

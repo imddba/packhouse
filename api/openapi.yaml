@@ -22,6 +22,7 @@ tags:
   - name: grants
   - name: namespaces
   - name: webhooks
+  - name: migrations
   - name: audit
 paths:
   /session:
@@ -234,6 +235,30 @@ paths:
       summary: Delete a repository and its index. Requires the platform administrator role.
       responses:
         "204": { description: Deleted. }
+        default: { $ref: "#/components/responses/Error" }
+  /repositories/{name}/migration:
+    parameters:
+      - $ref: "#/components/parameters/RepositoryName"
+    put:
+      tags: [repositories, migrations]
+      operationId: setRepositoryMigration
+      summary: |
+        Switch the Nexus migration state of a repository and set the Nexus repository it reads
+        from or forwards to. `passthrough` forwards every request to Nexus, `dual_read` serves
+        local content first and falls back to Nexus on a miss (hosted repositories only), and
+        `local` serves only local content. Switching back to `passthrough` is the rollback.
+        Requires the platform administrator role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RepositoryMigrationInput" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Repository" }
         default: { $ref: "#/components/responses/Error" }
   /repositories/{name}/browse:
     parameters:
@@ -687,6 +712,129 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/WebhookDeliveryPage" }
         default: { $ref: "#/components/responses/Error" }
+  /migrations/connect:
+    post:
+      tags: [migrations]
+      operationId: connectNexus
+      summary: |
+        Test the connection to a Nexus server and list its repositories with their format and
+        type, marking the formats Packhouse cannot import. Requires the platform administrator role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NexusConnection" }
+      responses:
+        "200":
+          description: Nexus repositories.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NexusRepositoryList" }
+        default: { $ref: "#/components/responses/Error" }
+  /migrations:
+    get:
+      tags: [migrations]
+      operationId: listMigrations
+      summary: Migration jobs, newest first. Requires the platform administrator role.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Jobs.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MigrationJobPage" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [migrations]
+      operationId: createMigration
+      summary: |
+        Create a migration job. Missing target repositories are created right away: hosted
+        sources become hosted repositories whose files the job imports, proxy sources become proxy
+        repositories with the same remote URL (no cache is copied), and group sources become groups
+        with the members in the Nexus order. The file import runs in the background. Requires the
+        platform administrator role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MigrationJobInput" }
+      responses:
+        "201":
+          description: Created and queued.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MigrationJob" }
+        default: { $ref: "#/components/responses/Error" }
+  /migrations/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      tags: [migrations]
+      operationId: getMigration
+      summary: A migration job with its progress. Requires the platform administrator role.
+      responses:
+        "200":
+          description: Job.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MigrationJob" }
+        default: { $ref: "#/components/responses/Error" }
+  /migrations/{id}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      tags: [migrations]
+      operationId: cancelMigration
+      summary: |
+        Cancel a queued or running job. The worker stops after the file it is importing; the
+        progress is kept and the job can be resumed. Requires the platform administrator role.
+      responses:
+        "200":
+          description: Cancelled.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MigrationJob" }
+        default: { $ref: "#/components/responses/Error" }
+  /migrations/{id}/resume:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      tags: [migrations]
+      operationId: resumeMigration
+      summary: |
+        Queue a cancelled or failed job again; it continues from the last saved page. Requires the
+        platform administrator role.
+      responses:
+        "200":
+          description: Queued.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MigrationJob" }
+        default: { $ref: "#/components/responses/Error" }
+  /migrations/{id}/items:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      tags: [migrations]
+      operationId: listMigrationItems
+      summary: |
+        The report of a job: imported, skipped and failed files with reasons and the checksum
+        comparison, oldest first. Requires the platform administrator role.
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/MigrationItemStatus" }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Items.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MigrationItemPage" }
+        default: { $ref: "#/components/responses/Error" }
   /audit:
     get:
       tags: [audit]
@@ -894,7 +1042,7 @@ components:
       $ref: "#/components/schemas/RepositorySettings"
     Repository:
       type: object
-      required: [name, format, type, url, visibility, created_at]
+      required: [name, format, type, url, visibility, migration_state, created_at]
       properties:
         name: { type: string }
         format: { type: string }
@@ -909,6 +1057,8 @@ components:
         proxy: { $ref: "#/components/schemas/ProxySettings" }
         members: { type: array, items: { type: string } }
         write_member: { type: string }
+        migration_state: { $ref: "#/components/schemas/MigrationState" }
+        nexus: { $ref: "#/components/schemas/NexusSource" }
         bucket: { type: string }
         can_write: { type: boolean }
         can_admin: { type: boolean }
@@ -1223,6 +1373,164 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/WebhookDelivery" } }
+        next_cursor: { type: string }
+    MigrationState:
+      type: string
+      enum: [local, dual_read, passthrough]
+    NexusSource:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string, description: Base URL of the Nexus server such as https://nexus.example.com. }
+        repository: { type: string, description: Nexus repository name; defaults to the Packhouse repository name. }
+        username: { type: string }
+        password:
+          type: string
+          description: Write-only. An empty or missing password keeps the current one.
+        has_password: { type: boolean, description: Output only. Whether a password is stored. }
+    RepositoryMigrationInput:
+      type: object
+      required: [state]
+      properties:
+        state: { $ref: "#/components/schemas/MigrationState" }
+        nexus: { $ref: "#/components/schemas/NexusSource" }
+    NexusConnection:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string, description: Base URL of the Nexus server. }
+        username: { type: string, description: A read-only administrator account. }
+        password: { type: string, description: Write-only. }
+    NexusRepository:
+      type: object
+      required: [name, format, type, supported, packhouse_exists]
+      properties:
+        name: { type: string }
+        format: { type: string, description: Nexus format such as maven2 or go. }
+        type: { type: string, description: hosted, proxy or group. }
+        url: { type: string }
+        supported: { type: boolean, description: Whether Packhouse supports this format. }
+        packhouse_format: { type: string, description: The Packhouse format, when supported. }
+        remote_url: { type: string, description: Proxy repositories only. }
+        members: { type: array, items: { type: string }, description: Group repositories only, in Nexus order. }
+        packhouse_exists: { type: boolean, description: Whether a Packhouse repository with this name exists. }
+        packhouse_type: { type: string, description: Type of the existing Packhouse repository. }
+    NexusRepositoryList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/NexusRepository" } }
+    MigrationMode:
+      type: string
+      enum: [import, assess]
+    MigrationConflict:
+      type: string
+      enum: [skip, overwrite]
+    MigrationJobStatus:
+      type: string
+      enum: [queued, running, cancelled, succeeded, failed]
+    MigrationAction:
+      type: string
+      enum: [import, configure, skip]
+    MigrationMappingInput:
+      type: object
+      required: [source]
+      properties:
+        source: { type: string, description: Nexus repository name. }
+        target: { type: string, description: Packhouse repository name; defaults to the source name. }
+        create: { type: boolean, default: true, description: Create the target repository when it does not exist. }
+    MigrationJobInput:
+      type: object
+      required: [connection, repositories]
+      properties:
+        name: { type: string }
+        connection: { $ref: "#/components/schemas/NexusConnection" }
+        mode: { $ref: "#/components/schemas/MigrationMode" }
+        conflict: { $ref: "#/components/schemas/MigrationConflict" }
+        rate_limit_bytes_per_second: { type: integer, format: int64, minimum: 0, description: 0 for unlimited. }
+        rate_limit_files_per_second: { type: integer, minimum: 0, description: 0 for unlimited. }
+        since: { type: string, format: date-time, description: Only files last modified at or after this time. }
+        until: { type: string, format: date-time, description: Only files last modified before this time. }
+        repositories: { type: array, items: { $ref: "#/components/schemas/MigrationMappingInput" } }
+    MigrationCounters:
+      type: object
+      required: [listed, imported, skipped, failed, derived, out_of_window, bytes]
+      properties:
+        listed: { type: integer, format: int64, description: Files listed by Nexus. }
+        imported: { type: integer, format: int64, description: Imported, or importable in assess mode. }
+        skipped: { type: integer, format: int64 }
+        failed: { type: integer, format: int64 }
+        derived: { type: integer, format: int64, description: Checksum sidecars and metadata Packhouse generates itself. }
+        out_of_window: { type: integer, format: int64, description: Files outside the since/until window. }
+        bytes: { type: integer, format: int64, description: Size of the imported, or importable, files. }
+    MigrationJobRepository:
+      type: object
+      required: [source, source_type, source_format, target, action, done, counters]
+      properties:
+        source: { type: string }
+        source_type: { type: string }
+        source_format: { type: string }
+        target: { type: string }
+        action: { $ref: "#/components/schemas/MigrationAction" }
+        message: { type: string }
+        done: { type: boolean }
+        counters: { $ref: "#/components/schemas/MigrationCounters" }
+    MigrationJob:
+      type: object
+      required: [id, name, mode, status, nexus_url, conflict, repositories, totals, created_by, created_at, updated_at]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        mode: { $ref: "#/components/schemas/MigrationMode" }
+        status: { $ref: "#/components/schemas/MigrationJobStatus" }
+        nexus_url: { type: string }
+        username: { type: string }
+        conflict: { $ref: "#/components/schemas/MigrationConflict" }
+        rate_limit_bytes_per_second: { type: integer, format: int64 }
+        rate_limit_files_per_second: { type: integer }
+        since: { type: string, format: date-time }
+        until: { type: string, format: date-time }
+        repositories: { type: array, items: { $ref: "#/components/schemas/MigrationJobRepository" } }
+        totals: { $ref: "#/components/schemas/MigrationCounters" }
+        current_repository: { type: string }
+        error: { type: string }
+        created_by: { type: string }
+        created_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    MigrationJobPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/MigrationJob" } }
+        next_cursor: { type: string }
+    MigrationItemStatus:
+      type: string
+      enum: [imported, skipped, failed]
+    MigrationItem:
+      type: object
+      required: [id, repository, target, path, status, size, checksum, created_at]
+      properties:
+        id: { type: integer, format: int64 }
+        repository: { type: string, description: Nexus repository. }
+        target: { type: string, description: Packhouse repository. }
+        path: { type: string }
+        status: { $ref: "#/components/schemas/MigrationItemStatus" }
+        reason: { type: string }
+        size: { type: integer, format: int64 }
+        sha1: { type: string, description: SHA-1 reported by Nexus. }
+        sha256: { type: string, description: SHA-256 reported by Nexus. }
+        checksum:
+          type: string
+          enum: [match, mismatch, unavailable, not_checked]
+          description: Result of comparing the Nexus checksums with the imported content.
+        created_at: { type: string, format: date-time }
+    MigrationItemPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/MigrationItem" } }
         next_cursor: { type: string }
     AuditEntry:
       type: object

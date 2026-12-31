@@ -13,6 +13,7 @@ import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { splitList } from "@/features/admin";
 import { useRepositories, useRepository, useSaveRepository } from "@/features/repositories";
 import { useSystemInfo } from "@/features/session";
+import { RepositoryMigrationCard } from "@/pages/admin-repository-migration";
 
 type Values = {
   name: string;
@@ -399,7 +400,10 @@ export function EditRepositoryPage() {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title={t("admin.editRepository", { name })} />
-      <RepositoryForm existing={data} />
+      <div className="grid gap-6">
+        <RepositoryForm existing={data} />
+        <RepositoryMigrationCard repository={data} />
+      </div>
     </div>
   );
 }

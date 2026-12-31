@@ -38,6 +38,8 @@ const (
 	FieldUpdated    = "updated"
 	FieldDisabled   = "disabled"
 	FieldFailed     = "failed"
+	FieldJob        = "job"
+	FieldState      = "state"
 )
 
 func NewLogger(w io.Writer, level, format string) *slog.Logger {
@@ -80,6 +82,9 @@ type Metrics struct {
 	NamespaceRules    *prometheus.CounterVec
 	WebhookDeliveries *prometheus.CounterVec
 	Logins            *prometheus.CounterVec
+	NexusRequests     *prometheus.CounterVec
+	MigrationJobs     *prometheus.CounterVec
+	MigrationFiles    *prometheus.CounterVec
 }
 
 func NewMetrics() *Metrics {
@@ -119,11 +124,24 @@ func NewMetrics() *Metrics {
 			Name: "pkg_logins_total",
 			Help: "Portal login attempts by method (password or oidc) and result (success or failure).",
 		}, []string{"method", "result"}),
+		NexusRequests: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "pkg_nexus_requests_total",
+			Help: "Requests forwarded to Nexus by repository, migration mode (passthrough or dual_read) and result.",
+		}, []string{"repo", "mode", "result"}),
+		MigrationJobs: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "pkg_migration_jobs_total",
+			Help: "Finished migration job runs by result: succeeded, failed or cancelled.",
+		}, []string{"result"}),
+		MigrationFiles: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "pkg_migration_files_total",
+			Help: "Files handled by migration jobs by target repository and result: imported, skipped, failed, derived or out_of_window.",
+		}, []string{"repo", "result"}),
 	}
 	reg.MustRegister(
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 		m.HTTPRequests, m.HTTPDuration, m.UpstreamFetches, m.CacheResults, m.Publishes, m.NamespaceRules, m.WebhookDeliveries, m.Logins,
+		m.NexusRequests, m.MigrationJobs, m.MigrationFiles,
 	)
 	return m
 }

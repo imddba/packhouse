@@ -31,7 +31,7 @@ type OpenOptions struct {
 func (e *Engine) Open(ctx context.Context, repo Repository, members []Repository, p string, opt OpenOptions) (Content, error) {
 	switch repo.Type {
 	case TypeHosted:
-		return e.OpenHosted(ctx, repo, p, opt.Range)
+		return e.openThrough(ctx, repo, p, opt.Range, func() (Content, error) { return e.OpenHosted(ctx, repo, p, opt.Range) })
 	case TypeProxy:
 		return e.OpenProxy(ctx, repo, p, e.proxyOptions(repo, opt))
 	case TypeGroup:

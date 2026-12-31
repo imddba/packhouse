@@ -16,12 +16,43 @@ type Db = {
   namespaces: Schemas["Namespace"][];
   webhooks: Schemas["Webhook"][];
   deliveries: Schemas["WebhookDelivery"][];
+  nexus: Schemas["NexusRepository"][];
+  migrations: Schemas["MigrationJob"][];
+  migrationItems: Schemas["MigrationItem"][];
   requests: { method: string; path: string; body?: unknown; headers: Headers }[];
   systemInfo: Schemas["SystemInfo"];
   authSettings: Schemas["AuthSettings"];
 };
 
 const now = "2026-12-31T10:00:00Z";
+
+const counters = (c: Partial<Schemas["MigrationCounters"]> = {}): Schemas["MigrationCounters"] => ({
+  listed: 0,
+  imported: 0,
+  skipped: 0,
+  failed: 0,
+  derived: 0,
+  out_of_window: 0,
+  bytes: 0,
+  ...c,
+});
+
+const migrationItem = (
+  id: number,
+  status: Schemas["MigrationItemStatus"],
+  extra: Partial<Schemas["MigrationItem"]> = {},
+): Schemas["MigrationItem"] => ({
+  id,
+  repository: "releases",
+  target: "maven-releases",
+  path: `com/company/lib/1.${id}/lib-1.${id}.jar`,
+  status,
+  size: 4096,
+  sha1: "b".repeat(40),
+  checksum: status === "imported" ? "match" : "not_checked",
+  created_at: now,
+  ...extra,
+});
 
 export const adminSession: Schemas["SessionInfo"] = {
   user_id: 1,
@@ -63,6 +94,7 @@ function initial(): Db {
         bucket: "pkg-maven-hosted",
         can_write: true,
         can_admin: true,
+        migration_state: "local",
         created_at: now,
       },
       {
@@ -75,6 +107,7 @@ function initial(): Db {
         version_policy: "snapshot",
         can_write: true,
         can_admin: true,
+        migration_state: "local",
         created_at: now,
       },
       {
@@ -86,6 +119,7 @@ function initial(): Db {
         proxy: { upstream_url: "https://repo1.maven.org/maven2/", mode: "online", auth_type: "" },
         can_write: false,
         can_admin: true,
+        migration_state: "local",
         created_at: now,
       },
       {
@@ -98,6 +132,7 @@ function initial(): Db {
         write_member: "maven-releases",
         can_write: true,
         can_admin: true,
+        migration_state: "local",
         created_at: now,
       },
       {
@@ -110,6 +145,7 @@ function initial(): Db {
         allowed_names: ["git.example.com/team/*", "git.example.com/infra/..."],
         can_write: true,
         can_admin: true,
+        migration_state: "local",
         created_at: now,
       },
       {
@@ -127,6 +163,7 @@ function initial(): Db {
         },
         can_write: false,
         can_admin: true,
+        migration_state: "local",
         created_at: now,
       },
       {
@@ -139,6 +176,7 @@ function initial(): Db {
         write_member: "go-hosted",
         can_write: true,
         can_admin: true,
+        migration_state: "local",
         created_at: now,
       },
     ],
@@ -291,6 +329,113 @@ function initial(): Db {
         created_at: now,
       },
     ],
+    nexus: [
+      {
+        name: "releases",
+        format: "maven2",
+        type: "hosted",
+        supported: true,
+        packhouse_format: "maven",
+        packhouse_exists: false,
+      },
+      {
+        name: "central",
+        format: "maven2",
+        type: "proxy",
+        supported: true,
+        packhouse_format: "maven",
+        remote_url: "https://repo1.maven.org/maven2/",
+        packhouse_exists: true,
+        packhouse_type: "proxy",
+      },
+      {
+        name: "public",
+        format: "maven2",
+        type: "group",
+        supported: true,
+        packhouse_format: "maven",
+        members: ["releases", "central"],
+        packhouse_exists: false,
+      },
+      { name: "npm-hosted", format: "npm", type: "hosted", supported: false, packhouse_exists: false },
+    ],
+    migrations: [
+      {
+        id: 2,
+        name: "nightly",
+        mode: "import",
+        status: "running",
+        nexus_url: "https://nexus.example.com",
+        username: "reader",
+        conflict: "skip",
+        rate_limit_bytes_per_second: 2 * 1024 * 1024,
+        rate_limit_files_per_second: 20,
+        since: "2026-12-01T00:00:00Z",
+        repositories: [
+          {
+            source: "releases",
+            source_type: "hosted",
+            source_format: "maven2",
+            target: "maven-releases",
+            action: "import",
+            done: false,
+            counters: counters({
+              listed: 120,
+              imported: 80,
+              skipped: 5,
+              failed: 2,
+              derived: 30,
+              bytes: 3 * 1024 * 1024,
+            }),
+          },
+          {
+            source: "central",
+            source_type: "proxy",
+            source_format: "maven2",
+            target: "maven-central",
+            action: "configure",
+            message: "proxy configured; cache not copied",
+            done: true,
+            counters: counters(),
+          },
+        ],
+        totals: counters({
+          listed: 120,
+          imported: 80,
+          skipped: 5,
+          failed: 2,
+          derived: 30,
+          bytes: 3 * 1024 * 1024,
+        }),
+        current_repository: "releases",
+        created_by: "admin",
+        created_at: now,
+        started_at: now,
+        updated_at: now,
+      },
+      {
+        id: 1,
+        name: "",
+        mode: "assess",
+        status: "failed",
+        nexus_url: "https://old-nexus.example.com",
+        conflict: "overwrite",
+        repositories: [],
+        totals: counters({ listed: 10, imported: 9, failed: 1 }),
+        error: "nexus returned HTTP 503",
+        created_by: "admin",
+        created_at: now,
+        started_at: now,
+        finished_at: now,
+        updated_at: now,
+      },
+    ],
+    migrationItems: [
+      migrationItem(1, "imported", { sha256: "a".repeat(64) }),
+      migrationItem(2, "skipped", { reason: "already exists" }),
+      migrationItem(3, "failed", { reason: "download failed: HTTP 500", checksum: "unavailable" }),
+      migrationItem(4, "imported", { checksum: "mismatch", path: "com/company/lib/broken.jar" }),
+    ],
     requests: [],
     systemInfo: {
       version: "0.1.0",
@@ -306,6 +451,14 @@ function initial(): Db {
       emergency_admin: "rescue",
     },
   };
+}
+
+function page<T>(items: T[], request: Request, fallback = 50) {
+  const url = new URL(request.url);
+  const start = Number(url.searchParams.get("cursor") ?? 0);
+  const limit = Number(url.searchParams.get("limit") ?? fallback);
+  const end = start + limit;
+  return { items: items.slice(start, end), next_cursor: end < items.length ? String(end) : undefined };
 }
 
 export let db: Db = initial();
@@ -402,6 +555,7 @@ const handlers = [
       ...body,
       url: `http://localhost/repository/${body.name}/`,
       visibility: body.visibility ?? "public",
+      migration_state: "local",
       created_at: now,
     };
     db.repositories.push(repo as Schemas["Repository"]);
@@ -421,6 +575,81 @@ const handlers = [
   http.delete("*/api/v1/repositories/:name", ({ params }) => {
     db.repositories = db.repositories.filter((r) => r.name !== params.name);
     return new HttpResponse(null, { status: 204 });
+  }),
+  http.put("*/api/v1/repositories/:name/migration", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["RepositoryMigrationInput"];
+    const repo = db.repositories.find((r) => r.name === params.name);
+    if (!repo) return err(404, "not_found", "repository not found");
+    if (body.state === "dual_read" && repo.type !== "hosted")
+      return err(400, "invalid_argument", "dual_read requires a hosted repository");
+    repo.migration_state = body.state;
+    if (body.nexus) {
+      const { password, ...nexus } = body.nexus;
+      repo.nexus = { ...nexus, has_password: !!password || !!repo.nexus?.has_password };
+    }
+    return HttpResponse.json(repo);
+  }),
+  http.post("*/api/v1/migrations/connect", async ({ request }) => {
+    const body = (await request.json()) as Schemas["NexusConnection"];
+    if (body.password !== "nexus-secret")
+      return err(400, "invalid_argument", "nexus rejected the credentials");
+    return HttpResponse.json({ items: db.nexus });
+  }),
+  http.get("*/api/v1/migrations", ({ request }) => HttpResponse.json(page(db.migrations, request))),
+  http.post("*/api/v1/migrations", async ({ request }) => {
+    const body = (await request.json()) as Schemas["MigrationJobInput"];
+    const job: Schemas["MigrationJob"] = {
+      id: 10 + db.migrations.length,
+      name: body.name ?? "",
+      mode: body.mode ?? "import",
+      status: "queued",
+      nexus_url: body.connection.url,
+      username: body.connection.username,
+      conflict: body.conflict ?? "skip",
+      repositories: (body.repositories ?? []).map((m) => {
+        const source = db.nexus.find((n) => n.name === m.source);
+        return {
+          source: m.source,
+          source_type: source?.type ?? "hosted",
+          source_format: source?.format ?? "maven2",
+          target: m.target ?? m.source,
+          action: source?.type === "hosted" ? ("import" as const) : ("configure" as const),
+          done: false,
+          counters: counters(),
+        };
+      }),
+      totals: counters(),
+      created_by: "admin",
+      created_at: now,
+      updated_at: now,
+    };
+    db.migrations.unshift(job);
+    return HttpResponse.json(job, { status: 201 });
+  }),
+  http.get("*/api/v1/migrations/:id", ({ params }) => {
+    const job = db.migrations.find((j) => j.id === Number(params.id));
+    return job ? HttpResponse.json(job) : err(404, "not_found", "migration not found");
+  }),
+  http.post("*/api/v1/migrations/:id/cancel", ({ params }) => {
+    const job = db.migrations.find((j) => j.id === Number(params.id));
+    if (!job) return err(404, "not_found", "migration not found");
+    if (job.status !== "queued" && job.status !== "running")
+      return err(409, "conflict", "job is not running");
+    Object.assign(job, { status: "cancelled", finished_at: now });
+    return HttpResponse.json(job);
+  }),
+  http.post("*/api/v1/migrations/:id/resume", ({ params }) => {
+    const job = db.migrations.find((j) => j.id === Number(params.id));
+    if (!job) return err(404, "not_found", "migration not found");
+    if (job.status !== "cancelled" && job.status !== "failed")
+      return err(409, "conflict", "job cannot be resumed");
+    Object.assign(job, { status: "queued", error: undefined, finished_at: undefined });
+    return HttpResponse.json(job);
+  }),
+  http.get("*/api/v1/migrations/:id/items", ({ request }) => {
+    const status = new URL(request.url).searchParams.get("status");
+    const items = db.migrationItems.filter((i) => !status || i.status === status);
+    return HttpResponse.json(page(items, request));
   }),
   http.get("*/api/v1/repositories/:name/browse", ({ request, params }) => {
     if (params.name === "maven-central") return HttpResponse.json({ items: [] });

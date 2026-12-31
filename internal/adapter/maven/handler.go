@@ -204,6 +204,10 @@ func (a *Adapter) metadata(ctx context.Context, repo engine.Repository, members 
 }
 
 func (a *Adapter) hostedMetadata(ctx context.Context, repo engine.Repository, mp Path) ([]byte, error) {
+	return a.eng.ReadThrough(ctx, repo, mp.Raw, maxSmallBody, func() ([]byte, error) { return a.localMetadata(ctx, repo, mp) })
+}
+
+func (a *Adapter) localMetadata(ctx context.Context, repo engine.Repository, mp Path) ([]byte, error) {
 	store := a.eng.Store()
 	pkg, err := store.FindPackage(ctx, repo.ID, mp.MetaGroup+":"+mp.MetaArt)
 	if err != nil {
@@ -282,15 +286,7 @@ func (a *Adapter) checksum(ctx context.Context, repo engine.Repository, members 
 		var err error
 		switch m.Type {
 		case engine.TypeHosted:
-			var as engine.Asset
-			as, err = a.eng.FindVisibleAsset(ctx, m, base.Raw)
-			if err == nil {
-				sum := pickSum(as.Checksums, mp.Algo)
-				if sum == "" {
-					err = apperr.New(apperr.NotFound, "checksum not available")
-				}
-				body = []byte(sum)
-			}
+			body, err = a.eng.ReadThrough(ctx, m, mp.Raw, maxChecksumBody, func() ([]byte, error) { return a.storedChecksum(ctx, m, base.Raw, mp.Algo) })
 		case engine.TypeProxy:
 			body, err = a.proxySmall(ctx, m, mp.Raw, base.Coord.Snapshot)
 		default:
@@ -307,6 +303,18 @@ func (a *Adapter) checksum(ctx context.Context, repo engine.Repository, members 
 		return nil, firstErr
 	}
 	return nil, apperr.New(apperr.NotFound, "file not found")
+}
+
+func (a *Adapter) storedChecksum(ctx context.Context, repo engine.Repository, p, algo string) ([]byte, error) {
+	as, err := a.eng.FindVisibleAsset(ctx, repo, p)
+	if err != nil {
+		return nil, err
+	}
+	sum := pickSum(as.Checksums, algo)
+	if sum == "" {
+		return nil, apperr.New(apperr.NotFound, "checksum not available")
+	}
+	return []byte(sum), nil
 }
 
 func pickSum(c engine.Checksums, algo string) string {

@@ -83,6 +83,7 @@ type PutRequest struct {
 	Mutable     bool
 	Actor       string
 	Expected    Checksums
+	Import      bool
 }
 
 func (e *Engine) Put(ctx context.Context, req PutRequest) (Asset, error) {
@@ -90,7 +91,10 @@ func (e *Engine) Put(ctx context.Context, req PutRequest) (Asset, error) {
 	if repo.Type != TypeHosted {
 		return Asset{}, apperr.New(apperr.MethodNotAllowed, "only hosted repositories accept uploads")
 	}
-	if repo.Config.WritePolicy == WriteReadOnly {
+	if !req.Import && repo.MigrationState() == MigrationPassthrough {
+		return Asset{}, apperr.New(apperr.Conflict, "repository "+repo.Name+" is in passthrough mode; uploads go to Nexus until it is switched to dual_read or local")
+	}
+	if !req.Import && repo.Config.WritePolicy == WriteReadOnly {
 		return Asset{}, apperr.New(apperr.Forbidden, "repository is read-only")
 	}
 	p, err := CleanPath(req.Path)
@@ -260,6 +264,9 @@ func (e *Engine) commit(ctx context.Context, req PutRequest, a Asset, p string) 
 	})
 	if err != nil {
 		return Asset{}, err
+	}
+	if req.Import {
+		return committed, nil
 	}
 	ev := Event{Type: EventAssetPublished, Actor: req.Actor}
 	if req.Coordinates != nil {

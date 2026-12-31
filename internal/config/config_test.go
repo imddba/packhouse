@@ -50,7 +50,8 @@ func TestLoadAppliesDefaultsAndRequiredEnvironment(t *testing.T) {
 			Interval: 5 * time.Second, Timeout: 10 * time.Second, MaxAttempts: 8, BackoffBase: 30 * time.Second,
 			BackoffMax: time.Hour, Retention: 30 * 24 * time.Hour,
 		},
-		Log: Log{Level: "info", Format: "json"},
+		Migration: Migration{Interval: 5 * time.Second, Lease: 2 * time.Minute, Timeout: time.Minute},
+		Log:       Log{Level: "info", Format: "json"},
 	}
 	if !reflect.DeepEqual(c, want) {
 		t.Errorf("Load = %+v\nwant %+v", c, want)
@@ -180,12 +181,19 @@ func TestValidateReportsEveryProblem(t *testing.T) {
 func TestValidateAcceptsEveryLogLevel(t *testing.T) {
 	t.Parallel()
 	base := Config{
-		HTTP:     HTTP{Listen: ":8080", BaseURL: "http://localhost:8080"},
-		Database: Database{Driver: "postgres", DSN: "x"},
-		S3:       S3{Endpoint: "http://s3", BucketPrefix: "pkg-"},
-		Auth:     Auth{AdminGroup: "admins", PasswordMinLength: 8, Local: Local{Enabled: true}},
-		Webhook:  Webhook{Interval: time.Second, Timeout: time.Second, MaxAttempts: 1, BackoffBase: time.Second, BackoffMax: time.Second, Retention: time.Hour},
-		Log:      Log{Format: "json"},
+		HTTP:      HTTP{Listen: ":8080", BaseURL: "http://localhost:8080"},
+		Database:  Database{Driver: "postgres", DSN: "x"},
+		S3:        S3{Endpoint: "http://s3", BucketPrefix: "pkg-"},
+		Auth:      Auth{AdminGroup: "admins", PasswordMinLength: 8, Local: Local{Enabled: true}},
+		Webhook:   Webhook{Interval: time.Second, Timeout: time.Second, MaxAttempts: 1, BackoffBase: time.Second, BackoffMax: time.Second, Retention: time.Hour},
+		Migration: Migration{Interval: time.Second, Lease: time.Minute, Timeout: time.Second},
+		Log:       Log{Format: "json"},
+	}
+	noLease := base
+	noLease.Log.Level = "info"
+	noLease.Migration.Lease = 0
+	if err := noLease.Validate(); err == nil || !strings.Contains(err.Error(), "migration.lease") {
+		t.Errorf("zero migration lease accepted: %v", err)
 	}
 	short := base
 	short.Log.Level = "info"
@@ -245,8 +253,9 @@ func validConfig() Config {
 				UsernameClaim: "preferred_username", GroupsClaim: "groups", Timeout: time.Second, PersonalTokenMax: time.Hour, GroupMaxAge: time.Hour,
 			},
 		},
-		Webhook: Webhook{Interval: time.Second, Timeout: time.Second, MaxAttempts: 1, BackoffBase: time.Second, BackoffMax: time.Second, Retention: time.Hour},
-		Log:     Log{Level: "info", Format: "json"},
+		Webhook:   Webhook{Interval: time.Second, Timeout: time.Second, MaxAttempts: 1, BackoffBase: time.Second, BackoffMax: time.Second, Retention: time.Hour},
+		Migration: Migration{Interval: time.Second, Lease: time.Minute, Timeout: time.Second},
+		Log:       Log{Level: "info", Format: "json"},
 	}
 }
 

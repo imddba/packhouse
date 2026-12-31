@@ -19,3 +19,4 @@
 | [0011](0011-go-modules.md) | Go 模块仓库的实现细节 | 已接受 |
 | [0012](0012-purge-and-webhooks.md) | 立即清除与 webhook 的实现 | 已接受 |
 | [0013](0013-oidc-login.md) | OIDC 单点登录与登录方式开关 | 已接受 |
+| [0014](0014-nexus-migration.md) | Nexus 透传、双读与数据迁移任务 | 已接受 |

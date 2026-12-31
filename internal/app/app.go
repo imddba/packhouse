@@ -21,6 +21,7 @@ import (
 	"example.com/packhouse/internal/clock"
 	"example.com/packhouse/internal/config"
 	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/migration"
 	"example.com/packhouse/internal/obs"
 	"example.com/packhouse/internal/server"
 	"example.com/packhouse/internal/store/s3store"
@@ -32,17 +33,18 @@ import (
 const downloadFlushInterval = time.Minute
 
 type App struct {
-	Config   config.Config
-	Logger   *slog.Logger
-	Clock    clock.Clock
-	Store    *sqlstore.Store
-	Blobs    *s3store.Store
-	Engine   *engine.Engine
-	Repos    *engine.RepoCache
-	Auth     *auth.Service
-	Authz    *auth.Authorizer
-	Webhooks *webhook.Service
-	Handler  http.Handler
+	Config     config.Config
+	Logger     *slog.Logger
+	Clock      clock.Clock
+	Store      *sqlstore.Store
+	Blobs      *s3store.Store
+	Engine     *engine.Engine
+	Repos      *engine.RepoCache
+	Auth       *auth.Service
+	Authz      *auth.Authorizer
+	Webhooks   *webhook.Service
+	Migrations *migration.Service
+	Handler    http.Handler
 }
 
 type Options struct {
@@ -99,6 +101,14 @@ func New(o Options) (*App, error) {
 		sumdb = gomod.NamespaceSumDB(eng.Namespaces())
 	}
 	goAdapter := gomod.New(gomod.Options{Engine: eng, Repos: repos, Authz: authz, Logger: o.Logger, Metrics: metrics, SumDBPolicy: sumdb})
+	writer := api.NewRepositoryWriter(api.RepositoryWriterDeps{
+		Store: store, Repos: repos, Blobs: blobs, Auth: authSvc, BucketPrefix: cfg.S3.BucketPrefix, AutoCreateBuckets: cfg.S3.AutoCreateBuckets,
+	})
+	migrations := migration.New(migration.Options{
+		Store: store, Engine: eng, Repositories: writer, Importers: []engine.Importer{mavenAdapter, goAdapter},
+		Clock: o.Clock, Logger: o.Logger, Metrics: metrics, Audit: authSvc, Transport: o.Transport, NodeID: nodeID,
+		Config: migration.Config{Interval: cfg.Migration.Interval, Lease: cfg.Migration.Lease, Timeout: cfg.Migration.Timeout},
+	})
 	apiServer := api.New(api.Deps{
 		Config: api.Config{
 			BaseURL: cfg.HTTP.BaseURL, BucketPrefix: cfg.S3.BucketPrefix, AutoCreateBuckets: cfg.S3.AutoCreateBuckets,
@@ -106,7 +116,7 @@ func New(o Options) (*App, error) {
 			OIDCDisplayName: cfg.Auth.OIDC.DisplayName, EmergencyAdmin: cfg.Auth.EmergencyAdmin,
 		},
 		Engine: eng, Repos: repos, Blobs: blobs, Auth: authSvc, OIDC: oidcClient, Authorizer: authz, Audit: store, Maven: mavenAdapter, Go: goAdapter,
-		Webhooks: hooks, Clock: o.Clock, Logger: o.Logger,
+		Webhooks: hooks, Migrations: migrations, Clock: o.Clock, Logger: o.Logger,
 	})
 	portal := o.Portal
 	if portal == nil {
@@ -118,11 +128,11 @@ func New(o Options) (*App, error) {
 	}
 	srv := server.New(server.Deps{
 		Logger: o.Logger, Metrics: metrics, Clock: o.Clock, Repos: repos, Blobs: blobs, DB: store, Auth: authSvc,
-		API: apiServer, Adapters: []server.Adapter{mavenAdapter, goAdapter}, Portal: portal,
+		API: apiServer, Adapters: []server.Adapter{mavenAdapter, goAdapter}, Nexus: eng, Portal: portal,
 	})
 	return &App{
 		Config: cfg, Logger: o.Logger, Clock: o.Clock, Store: store, Blobs: blobs, Engine: eng, Repos: repos,
-		Auth: authSvc, Authz: authz, Webhooks: hooks, Handler: srv.Handler(),
+		Auth: authSvc, Authz: authz, Webhooks: hooks, Migrations: migrations, Handler: srv.Handler(),
 	}, nil
 }
 
@@ -185,6 +195,7 @@ func (a *App) Serve(ctx context.Context) error {
 	go a.flushLoop(ctx)
 	go a.Webhooks.Run(ctx)
 	go a.Auth.RunDirectorySync(ctx, auth.DirectorySyncInterval)
+	go a.Migrations.Run(ctx)
 	for {
 		select {
 		case err := <-errCh:

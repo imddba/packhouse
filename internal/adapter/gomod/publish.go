@@ -29,11 +29,13 @@ const (
 )
 
 type Publication struct {
-	Module  string
-	Version string
-	Mod     []byte
-	Zip     io.Reader
-	Actor   string
+	Module   string
+	Version  string
+	Mod      []byte
+	Zip      io.Reader
+	Actor    string
+	Import   bool
+	Expected engine.Checksums
 }
 
 func CheckModuleVersion(mod, version string) error {
@@ -156,10 +158,17 @@ func (a *Adapter) checkUnpublished(ctx context.Context, repo engine.Repository, 
 }
 
 func (a *Adapter) PutMod(ctx context.Context, repo engine.Repository, mod, version string, body io.Reader, actor string) (engine.Asset, error) {
+	as, err := a.putMod(ctx, repo, Publication{Module: mod, Version: version, Zip: body, Actor: actor})
+	a.countPublish(repo, "mod", err)
+	return as, err
+}
+
+func (a *Adapter) putMod(ctx context.Context, repo engine.Repository, pub Publication) (engine.Asset, error) {
+	mod, version := pub.Module, pub.Version
 	if err := CheckModuleVersion(mod, version); err != nil {
 		return engine.Asset{}, err
 	}
-	data, err := io.ReadAll(io.LimitReader(body, maxModFile+1))
+	data, err := io.ReadAll(io.LimitReader(pub.Zip, maxModFile+1))
 	if err != nil {
 		return engine.Asset{}, apperr.Wrap(apperr.Invalid, "read request body", err)
 	}
@@ -171,12 +180,12 @@ func (a *Adapter) PutMod(ctx context.Context, repo engine.Repository, mod, versi
 	if err := a.checkUnpublished(ctx, repo, zipPath); err != nil {
 		return engine.Asset{}, err
 	}
-	if err := a.checkModuleName(ctx, repo, mod, modPath); err != nil {
-		return engine.Asset{}, err
+	if !pub.Import {
+		if err := a.checkModuleName(ctx, repo, mod, modPath); err != nil {
+			return engine.Asset{}, err
+		}
 	}
-	as, err := a.putFile(ctx, repo, mod, version, actor, modPath, bytes.NewReader(data), contentMod, true)
-	a.countPublish(repo, "mod", err)
-	return as, err
+	return a.putFile(ctx, repo, pub, modPath, bytes.NewReader(data), contentMod, true, pub.Expected)
 }
 
 func (a *Adapter) Publish(ctx context.Context, repo engine.Repository, pub Publication) ([]engine.Asset, error) {
@@ -203,8 +212,10 @@ func (a *Adapter) publish(ctx context.Context, repo engine.Repository, pub Publi
 	if err := a.checkUnpublished(ctx, repo, zipPath); err != nil {
 		return nil, err
 	}
-	if err := a.checkModuleName(ctx, repo, mod, modPath); err != nil {
-		return nil, err
+	if !pub.Import {
+		if err := a.checkModuleName(ctx, repo, mod, modPath); err != nil {
+			return nil, err
+		}
 	}
 	tmp, err := spool(pub.Zip, zipLimit(repo))
 	if err != nil {
@@ -221,7 +232,7 @@ func (a *Adapter) publish(ctx context.Context, repo engine.Repository, pub Publi
 	}
 	var out []engine.Asset
 	if modBody != nil {
-		as, err := a.putFile(ctx, repo, mod, version, pub.Actor, modPath, bytes.NewReader(modBody), contentMod, true)
+		as, err := a.putFile(ctx, repo, pub, modPath, bytes.NewReader(modBody), contentMod, true, engine.Checksums{})
 		if err != nil {
 			return nil, err
 		}
@@ -230,7 +241,7 @@ func (a *Adapter) publish(ctx context.Context, repo engine.Repository, pub Publi
 	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
 		return nil, apperr.Wrap(apperr.Internal, "rewind temporary file", err)
 	}
-	as, err := a.putFile(ctx, repo, mod, version, pub.Actor, zipPath, tmp, contentZip, false)
+	as, err := a.putFile(ctx, repo, pub, zipPath, tmp, contentZip, false, pub.Expected)
 	if err != nil {
 		return nil, err
 	}
@@ -260,16 +271,18 @@ func (a *Adapter) modToStore(ctx context.Context, repo engine.Repository, mod, m
 	return SynthesizedMod(mod), nil
 }
 
-func (a *Adapter) putFile(ctx context.Context, repo engine.Repository, mod, version, actor, p string, body io.Reader, contentType string, mutable bool) (engine.Asset, error) {
-	meta, _ := json.Marshal(map[string]string{"module": mod})
+func (a *Adapter) putFile(ctx context.Context, repo engine.Repository, pub Publication, p string, body io.Reader, contentType string, mutable bool, expected engine.Checksums) (engine.Asset, error) {
+	meta, _ := json.Marshal(map[string]string{"module": pub.Module})
 	return a.eng.Put(ctx, engine.PutRequest{
 		Repo:        repo,
 		Path:        p,
 		Body:        body,
 		ContentType: contentType,
-		Coordinates: &engine.Coordinates{Package: mod, Version: version, Metadata: meta},
+		Coordinates: &engine.Coordinates{Package: pub.Module, Version: pub.Version, Metadata: meta},
 		Mutable:     mutable,
-		Actor:       actor,
+		Actor:       pub.Actor,
+		Expected:    expected,
+		Import:      pub.Import,
 	})
 }
 

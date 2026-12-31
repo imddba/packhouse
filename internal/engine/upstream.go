@@ -184,6 +184,7 @@ type upstreamRequest struct {
 	path         string
 	etag         string
 	lastModified string
+	rng          *ByteRange
 }
 
 var errUpstreamDown = errors.New("upstream unavailable")
@@ -197,19 +198,9 @@ func (u *Upstreams) do(ctx context.Context, repo Repository, r upstreamRequest) 
 }
 
 func (u *Upstreams) send(ctx context.Context, up *upstream, r upstreamRequest) (*http.Response, error) {
-	now := u.clock.Now()
-	if !up.breaker.allow(now) {
-		return nil, fmt.Errorf("%w: circuit open", errUpstreamDown)
-	}
-	select {
-	case up.sem <- struct{}{}:
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
 	target := up.base.ResolveReference(&url.URL{Path: r.path})
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
 	if err != nil {
-		<-up.sem
 		return nil, apperr.Wrap(apperr.Invalid, "build upstream request", err)
 	}
 	applyUpstreamAuth(req, up.cfg.Auth)
@@ -219,20 +210,45 @@ func (u *Upstreams) send(ctx context.Context, up *upstream, r upstreamRequest) (
 	if r.lastModified != "" {
 		req.Header.Set("If-Modified-Since", r.lastModified)
 	}
+	if r.rng != nil {
+		req.Header.Set("Range", rangeHeader(*r.rng))
+	}
 	req.Header.Set("User-Agent", "packhouse")
-	resp, err := up.client.Do(req)
+	return u.roundTrip(ctx, up, up.client, req, false)
+}
+
+func rangeHeader(r ByteRange) string {
+	if r.End < 0 {
+		return fmt.Sprintf("bytes=%d-", r.Start)
+	}
+	return fmt.Sprintf("bytes=%d-%d", r.Start, r.End)
+}
+
+func (u *Upstreams) roundTrip(ctx context.Context, up *upstream, client *http.Client, req *http.Request, relayErrors bool) (*http.Response, error) {
+	if !up.breaker.allow(u.clock.Now()) {
+		return nil, fmt.Errorf("%w: circuit open", errUpstreamDown)
+	}
+	select {
+	case up.sem <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		<-up.sem
 		up.breaker.failure(u.clock.Now())
 		return nil, fmt.Errorf("%w: %w", errUpstreamDown, err)
 	}
 	if resp.StatusCode >= 500 {
-		_ = resp.Body.Close()
-		<-up.sem
 		up.breaker.failure(u.clock.Now())
-		return nil, fmt.Errorf("%w: status %d", errUpstreamDown, resp.StatusCode)
+		if !relayErrors {
+			_ = resp.Body.Close()
+			<-up.sem
+			return nil, fmt.Errorf("%w: status %d", errUpstreamDown, resp.StatusCode)
+		}
+	} else {
+		up.breaker.success()
 	}
-	up.breaker.success()
 	resp.Body = &releasingBody{ReadCloser: resp.Body, release: func() { <-up.sem }}
 	return resp, nil
 }

@@ -102,6 +102,7 @@ type RepoConfig struct {
 	NameCheck     *bool         `json:"upstream_name_check,omitempty"`
 	Proxy         *ProxyConfig  `json:"proxy,omitempty"`
 	Group         *GroupConfig  `json:"group,omitempty"`
+	Nexus         *NexusSource  `json:"nexus,omitempty"`
 }
 
 func (c RepoConfig) UpstreamNameCheck() bool {
@@ -116,6 +117,7 @@ type Repository struct {
 	Config    RepoConfig
 	Bucket    string
 	Members   []Member
+	Migration MigrationState
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -125,6 +127,17 @@ type Member struct {
 	Name         string
 	Type         RepoType
 	Priority     int
+}
+
+func (r Repository) MigrationState() MigrationState {
+	if r.Migration == "" {
+		return MigrationLocal
+	}
+	return r.Migration
+}
+
+func (r Repository) NexusURL() string {
+	return r.Config.Nexus.RepositoryURL(r.Name)
 }
 
 func (r Repository) ObjectKey(path string) string {

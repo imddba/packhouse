@@ -148,6 +148,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repositories/{name}/migration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["parameters"]["RepositoryName"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Switch the Nexus migration state of a repository and set the Nexus repository it reads
+         *     from or forwards to. `passthrough` forwards every request to Nexus, `dual_read` serves
+         *     local content first and falls back to Nexus on a miss (hosted repositories only), and
+         *     `local` serves only local content. Switching back to `passthrough` is the rollback.
+         *     Requires the platform administrator role.
+         */
+        put: operations["setRepositoryMigration"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repositories/{name}/browse": {
         parameters: {
             query?: never;
@@ -595,6 +620,135 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/migrations/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test the connection to a Nexus server and list its repositories with their format and
+         *     type, marking the formats Packhouse cannot import. Requires the platform administrator role.
+         */
+        post: operations["connectNexus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/migrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Migration jobs, newest first. Requires the platform administrator role. */
+        get: operations["listMigrations"];
+        put?: never;
+        /**
+         * Create a migration job. Missing target repositories are created right away: hosted
+         *     sources become hosted repositories whose files the job imports, proxy sources become proxy
+         *     repositories with the same remote URL (no cache is copied), and group sources become groups
+         *     with the members in the Nexus order. The file import runs in the background. Requires the
+         *     platform administrator role.
+         */
+        post: operations["createMigration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/migrations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        /** A migration job with its progress. Requires the platform administrator role. */
+        get: operations["getMigration"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/migrations/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a queued or running job. The worker stops after the file it is importing; the
+         *     progress is kept and the job can be resumed. Requires the platform administrator role.
+         */
+        post: operations["cancelMigration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/migrations/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Queue a cancelled or failed job again; it continues from the last saved page. Requires the
+         *     platform administrator role.
+         */
+        post: operations["resumeMigration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/migrations/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The report of a job: imported, skipped and failed files with reasons and the checksum
+         *     comparison, oldest first. Requires the platform administrator role.
+         */
+        get: operations["listMigrationItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/audit": {
         parameters: {
             query?: never;
@@ -740,6 +894,8 @@ export interface components {
             proxy?: components["schemas"]["ProxySettings"];
             members?: string[];
             write_member?: string;
+            migration_state: components["schemas"]["MigrationState"];
+            nexus?: components["schemas"]["NexusSource"];
             bucket?: string;
             can_write?: boolean;
             can_admin?: boolean;
@@ -1010,6 +1166,202 @@ export interface components {
         };
         WebhookDeliveryPage: {
             items: components["schemas"]["WebhookDelivery"][];
+            next_cursor?: string;
+        };
+        /** @enum {string} */
+        MigrationState: "local" | "dual_read" | "passthrough";
+        NexusSource: {
+            /** @description Base URL of the Nexus server such as https://nexus.example.com. */
+            url: string;
+            /** @description Nexus repository name; defaults to the Packhouse repository name. */
+            repository?: string;
+            username?: string;
+            /** @description Write-only. An empty or missing password keeps the current one. */
+            password?: string;
+            /** @description Output only. Whether a password is stored. */
+            has_password?: boolean;
+        };
+        RepositoryMigrationInput: {
+            state: components["schemas"]["MigrationState"];
+            nexus?: components["schemas"]["NexusSource"];
+        };
+        NexusConnection: {
+            /** @description Base URL of the Nexus server. */
+            url: string;
+            /** @description A read-only administrator account. */
+            username?: string;
+            /** @description Write-only. */
+            password?: string;
+        };
+        NexusRepository: {
+            name: string;
+            /** @description Nexus format such as maven2 or go. */
+            format: string;
+            /** @description hosted */
+            type: string;
+            url?: string;
+            /** @description Whether Packhouse supports this format. */
+            supported: boolean;
+            /** @description The Packhouse format */
+            packhouse_format?: string;
+            /** @description Proxy repositories only. */
+            remote_url?: string;
+            /** @description Group repositories only */
+            members?: string[];
+            /** @description Whether a Packhouse repository with this name exists. */
+            packhouse_exists: boolean;
+            /** @description Type of the existing Packhouse repository. */
+            packhouse_type?: string;
+        };
+        NexusRepositoryList: {
+            items: components["schemas"]["NexusRepository"][];
+        };
+        /** @enum {string} */
+        MigrationMode: "import" | "assess";
+        /** @enum {string} */
+        MigrationConflict: "skip" | "overwrite";
+        /** @enum {string} */
+        MigrationJobStatus: "queued" | "running" | "cancelled" | "succeeded" | "failed";
+        /** @enum {string} */
+        MigrationAction: "import" | "configure" | "skip";
+        MigrationMappingInput: {
+            /** @description Nexus repository name. */
+            source: string;
+            /** @description Packhouse repository name; defaults to the source name. */
+            target?: string;
+            /**
+             * @description Create the target repository when it does not exist.
+             * @default true
+             */
+            create: boolean;
+        };
+        MigrationJobInput: {
+            name?: string;
+            connection: components["schemas"]["NexusConnection"];
+            mode?: components["schemas"]["MigrationMode"];
+            conflict?: components["schemas"]["MigrationConflict"];
+            /**
+             * Format: int64
+             * @description 0 for unlimited.
+             */
+            rate_limit_bytes_per_second?: number;
+            /** @description 0 for unlimited. */
+            rate_limit_files_per_second?: number;
+            /**
+             * Format: date-time
+             * @description Only files last modified at or after this time.
+             */
+            since?: string;
+            /**
+             * Format: date-time
+             * @description Only files last modified before this time.
+             */
+            until?: string;
+            repositories: components["schemas"]["MigrationMappingInput"][];
+        };
+        MigrationCounters: {
+            /**
+             * Format: int64
+             * @description Files listed by Nexus.
+             */
+            listed: number;
+            /**
+             * Format: int64
+             * @description Imported
+             */
+            imported: number;
+            /** Format: int64 */
+            skipped: number;
+            /** Format: int64 */
+            failed: number;
+            /**
+             * Format: int64
+             * @description Checksum sidecars and metadata Packhouse generates itself.
+             */
+            derived: number;
+            /**
+             * Format: int64
+             * @description Files outside the since/until window.
+             */
+            out_of_window: number;
+            /**
+             * Format: int64
+             * @description Size of the imported
+             */
+            bytes: number;
+        };
+        MigrationJobRepository: {
+            source: string;
+            source_type: string;
+            source_format: string;
+            target: string;
+            action: components["schemas"]["MigrationAction"];
+            message?: string;
+            done: boolean;
+            counters: components["schemas"]["MigrationCounters"];
+        };
+        MigrationJob: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            mode: components["schemas"]["MigrationMode"];
+            status: components["schemas"]["MigrationJobStatus"];
+            nexus_url: string;
+            username?: string;
+            conflict: components["schemas"]["MigrationConflict"];
+            /** Format: int64 */
+            rate_limit_bytes_per_second?: number;
+            rate_limit_files_per_second?: number;
+            /** Format: date-time */
+            since?: string;
+            /** Format: date-time */
+            until?: string;
+            repositories: components["schemas"]["MigrationJobRepository"][];
+            totals: components["schemas"]["MigrationCounters"];
+            current_repository?: string;
+            error?: string;
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            started_at?: string;
+            /** Format: date-time */
+            finished_at?: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        MigrationJobPage: {
+            items: components["schemas"]["MigrationJob"][];
+            next_cursor?: string;
+        };
+        /** @enum {string} */
+        MigrationItemStatus: "imported" | "skipped" | "failed";
+        MigrationItem: {
+            /** Format: int64 */
+            id: number;
+            /** @description Nexus repository. */
+            repository: string;
+            /** @description Packhouse repository. */
+            target: string;
+            path: string;
+            status: components["schemas"]["MigrationItemStatus"];
+            reason?: string;
+            /** Format: int64 */
+            size: number;
+            /** @description SHA-1 reported by Nexus. */
+            sha1?: string;
+            /** @description SHA-256 reported by Nexus. */
+            sha256?: string;
+            /**
+             * @description Result of comparing the Nexus checksums with the imported content.
+             * @enum {string}
+             */
+            checksum: "match" | "mismatch" | "unavailable" | "not_checked";
+            /** Format: date-time */
+            created_at: string;
+        };
+        MigrationItemPage: {
+            items: components["schemas"]["MigrationItem"][];
             next_cursor?: string;
         };
         AuditEntry: {
@@ -1369,6 +1721,33 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setRepositoryMigration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["parameters"]["RepositoryName"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepositoryMigrationInput"];
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Repository"];
+                };
             };
             default: components["responses"]["Error"];
         };
@@ -2080,6 +2459,176 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WebhookDeliveryPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    connectNexus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NexusConnection"];
+            };
+        };
+        responses: {
+            /** @description Nexus repositories. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NexusRepositoryList"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listMigrations: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Jobs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationJobPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createMigration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MigrationJobInput"];
+            };
+        };
+        responses: {
+            /** @description Created and queued. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationJob"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getMigration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Job. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationJob"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    cancelMigration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationJob"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    resumeMigration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationJob"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listMigrationItems: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["MigrationItemStatus"];
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Items. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationItemPage"];
                 };
             };
             default: components["responses"]["Error"];

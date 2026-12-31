@@ -5,6 +5,7 @@ example.com/packhouse/internal/store/s3store 85
 example.com/packhouse/internal/auth 85
 example.com/packhouse/internal/adapter/maven 85
 example.com/packhouse/internal/adapter/gomod 85
+example.com/packhouse/internal/migration 85
 exclude example.com/packhouse/internal/api/gen
 exclude example.com/packhouse/internal/testkit
 exclude example.com/packhouse/cmd
