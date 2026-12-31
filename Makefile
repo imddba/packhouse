@@ -11,7 +11,13 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo 0.0.
 COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 LDFLAGS := -s -w -X example.com/packhouse/internal/buildinfo.Version=$(VERSION) -X example.com/packhouse/internal/buildinfo.Commit=$(COMMIT)
 
-DEPS ?= $(shell command -v docker >/dev/null 2>&1 && echo compose || echo native)
+DOCKER_CANDIDATES := $(HOME)/.orbstack/bin/docker /Applications/OrbStack.app/Contents/MacOS/xbin/docker \
+	/usr/local/bin/docker /opt/homebrew/bin/docker /Applications/Docker.app/Contents/Resources/bin/docker
+DOCKER := $(or $(shell command -v docker 2>/dev/null),$(firstword $(wildcard $(DOCKER_CANDIDATES))))
+ifneq ($(DOCKER),)
+export PATH := $(dir $(DOCKER)):$(PATH)
+endif
+DEPS ?= $(if $(DOCKER),compose,native)
 DB ?= postgres
 FORMAT ?=
 FORMATS := $(if $(FORMAT),$(FORMAT),$(notdir $(wildcard test/e2e/formats/*)))
@@ -44,22 +50,23 @@ setup: ## Install pinned tools and dependencies, install git hooks
 
 deps-up: ## Start PostgreSQL and SeaweedFS (DEPS=compose|native)
 ifeq ($(DEPS),compose)
-	docker compose up -d --wait
+	$(DOCKER) compose up -d --wait
 else
+	@echo "docker not found, starting native PostgreSQL and SeaweedFS (DEPS=native); install OrbStack or Docker Desktop to use compose.yaml instead" >&2
 	dev/native.sh up
 endif
 
 down: ## Stop development dependencies
 ifeq ($(DEPS),compose)
-	docker compose down
+	$(DOCKER) compose down
 else
 	dev/native.sh down
 endif
 
 reset: ## Wipe development data and start again
 ifeq ($(DEPS),compose)
-	docker compose down -v
-	docker compose up -d --wait
+	$(DOCKER) compose down -v
+	$(DOCKER) compose up -d --wait
 else
 	dev/native.sh reset
 endif
