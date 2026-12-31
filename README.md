@@ -8,7 +8,7 @@
 
 前置条件：
 
-- [mise](https://mise.jdx.dev)：macOS 用 `brew install mise`，Linux 用 `curl https://mise.run | sh`。Go、Node、pnpm 等工具版本由它按 `mise.toml` 安装，make 会自动使用，不需要在 shell 里激活。
+- [mise](https://mise.jdx.dev)：macOS 和 Linux 都按[官方推荐方式](https://mise.jdx.dev/installing-mise.html)安装：`curl -fsSL https://mise.run | sh`，装到 `~/.local/bin/mise`。Go、Node、pnpm 等工具版本由它按 `mise.toml` 安装，make 和 Git 钩子会自动找到它，不需要在 shell 里激活；想在 shell 里直接用 go、pnpm 时再按官方文档激活，例如 zsh 执行 `echo 'eval "$(~/.local/bin/mise activate zsh)"' >> ~/.zshrc`。
 - PostgreSQL 和 S3 二选一：
   - 有 Docker（OrbStack、Docker Desktop 等）时自动用 `compose.yaml` 启动，不用另装。
   - 没有 Docker 时用本机安装的 PostgreSQL 和 SeaweedFS，例如 macOS 上 `brew install postgresql@18 seaweedfs && brew services start postgresql@18`，并把 `$(brew --prefix postgresql@18)/bin` 加进 PATH。当前系统用户是 PostgreSQL 超级用户时（Homebrew 安装的默认如此），`packhouse` 角色和数据库由 `make dev` 自动创建，否则按报错提示手动创建，见 [ADR 0004](docs/adr/0004-native-dev-dependencies.md)。

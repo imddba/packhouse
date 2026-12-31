@@ -35,7 +35,7 @@ help: ## List targets
 	@grep -hE '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
 setup: ## Install pinned tools and dependencies, install git hooks
-	@test -n "$(MISE)" || { echo "mise is required: brew install mise (macOS) or curl https://mise.run | sh (Linux)" >&2; exit 1; }
+	@test -n "$(MISE)" || { echo "mise is required: curl -fsSL https://mise.run | sh" >&2; exit 1; }
 	$(MISE) trust --quiet
 	$(MISE) install
 	$(MISE) exec -- go mod download

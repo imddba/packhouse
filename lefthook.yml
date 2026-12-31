@@ -3,26 +3,26 @@ pre-commit:
   commands:
     go-fmt:
       glob: "*.go"
-      run: mise exec -- golangci-lint fmt {staged_files}
+      run: dev/mise-exec.sh golangci-lint fmt {staged_files}
       stage_fixed: true
     go-lint:
       glob: "*.go"
-      run: mise exec -- golangci-lint run --new-from-rev HEAD
+      run: dev/mise-exec.sh golangci-lint run --new-from-rev HEAD
     web:
       root: web/
       glob: "*.{ts,tsx,css}"
-      run: mise exec -- pnpm exec oxfmt {staged_files} && mise exec -- pnpm exec oxlint {staged_files}
+      run: ../dev/mise-exec.sh pnpm exec oxfmt {staged_files} && ../dev/mise-exec.sh pnpm exec oxlint {staged_files}
       stage_fixed: true
     comments:
       glob: "*.{go,ts,tsx,mts,cts,css,sql}"
-      run: mise exec -- go run ./tools/commentlint {staged_files}
+      run: dev/mise-exec.sh go run ./tools/commentlint {staged_files}
     secrets:
-      run: mise exec -- gitleaks git --pre-commit --staged --no-banner
+      run: dev/mise-exec.sh gitleaks git --pre-commit --staged --no-banner
 
 commit-msg:
   commands:
     commitlint:
-      run: mise exec -- pnpm exec commitlint --edit {1}
+      run: dev/mise-exec.sh pnpm exec commitlint --edit {1}
 
 pre-push:
   commands:
