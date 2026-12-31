@@ -1,0 +1,112 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { createBrowserRouter, Navigate, RouterProvider, type RouteObject } from "react-router";
+
+import { ApiError } from "@/api/client";
+import { RequireSession } from "@/components/guards";
+import { AdminLayout, Layout } from "@/components/layout";
+import { Empty } from "@/components/page";
+import { AdminAuditPage } from "@/pages/admin-audit";
+import { AdminGrantsPage } from "@/pages/admin-grants";
+import { AdminRepositoriesPage } from "@/pages/admin-repositories";
+import { EditRepositoryPage, NewRepositoryPage } from "@/pages/admin-repository-form";
+import { AdminUsersPage } from "@/pages/admin-users";
+import { ComponentPage } from "@/pages/component";
+import { LoginPage } from "@/pages/login";
+import { PasswordPage } from "@/pages/password";
+import { RepositoriesPage } from "@/pages/repositories";
+import { RepositoryPage } from "@/pages/repository";
+import { SearchPage } from "@/pages/search";
+import { TokensPage } from "@/pages/tokens";
+import { UploadPage } from "@/pages/upload";
+
+function NotFound() {
+  const { t } = useTranslation();
+  return <Empty>{t("errors.not_found")}</Empty>;
+}
+
+export const routes: RouteObject[] = [
+  {
+    element: <Layout />,
+    children: [
+      { index: true, element: <Navigate to="/repositories" replace /> },
+      { path: "login", element: <LoginPage /> },
+      {
+        path: "password",
+        element: (
+          <RequireSession>
+            <PasswordPage />
+          </RequireSession>
+        ),
+      },
+      { path: "repositories", element: <RepositoriesPage /> },
+      { path: "repositories/:name", element: <RepositoryPage /> },
+      { path: "search", element: <SearchPage /> },
+      { path: "components/:id", element: <ComponentPage /> },
+      {
+        path: "upload",
+        element: (
+          <RequireSession>
+            <UploadPage />
+          </RequireSession>
+        ),
+      },
+      {
+        path: "tokens",
+        element: (
+          <RequireSession>
+            <TokensPage />
+          </RequireSession>
+        ),
+      },
+      {
+        path: "admin",
+        element: (
+          <RequireSession admin>
+            <AdminLayout />
+          </RequireSession>
+        ),
+        children: [
+          { index: true, element: <Navigate to="/admin/repositories" replace /> },
+          { path: "repositories", element: <AdminRepositoriesPage /> },
+          { path: "repositories/new", element: <NewRepositoryPage /> },
+          { path: "repositories/:name/edit", element: <EditRepositoryPage /> },
+          { path: "users", element: <AdminUsersPage /> },
+          { path: "grants", element: <AdminGrantsPage /> },
+          { path: "audit", element: <AdminAuditPage /> },
+        ],
+      },
+      { path: "*", element: <NotFound /> },
+    ],
+  },
+];
+
+export function createQueryClient(): QueryClient {
+  const client: QueryClient = new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 2,
+        refetchOnWindowFocus: false,
+      },
+    },
+  });
+  client.getQueryCache().config.onError = (error) => {
+    if (
+      error instanceof ApiError &&
+      error.code === "password_change_required" &&
+      window.location.pathname !== "/password"
+    ) {
+      void client.invalidateQueries({ queryKey: ["session"] });
+    }
+  };
+  return client;
+}
+
+export function App({ client = createQueryClient() }: { client?: QueryClient }) {
+  const router = createBrowserRouter(routes);
+  return (
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
+  );
+}

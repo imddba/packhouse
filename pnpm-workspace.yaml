@@ -1,2 +1,5 @@
 packages:
   - web
+minimumReleaseAgeExclude:
+  - '@hookform/resolvers@7.1.2'
+  - lucide-react@1.98.0

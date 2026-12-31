@@ -1,0 +1,361 @@
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+
+import type { Schemas } from "@/api/client";
+
+type Db = {
+  session: Schemas["SessionInfo"] | null;
+  repositories: Schemas["Repository"][];
+  tokens: Schemas["Token"][];
+  users: Schemas["User"][];
+  grants: Schemas["Grant"][];
+  audit: Schemas["AuditEntry"][];
+  components: Schemas["ComponentSummary"][];
+  component: Schemas["ComponentDetail"];
+  browse: Record<string, Schemas["BrowseEntry"][]>;
+  requests: { method: string; path: string; body?: unknown; headers: Headers }[];
+};
+
+const now = "2026-12-31T10:00:00Z";
+
+export const adminSession: Schemas["SessionInfo"] = {
+  user_id: 1,
+  username: "admin",
+  display_name: "Administrator",
+  groups: ["pkg-admins", "team-a"],
+  admin: true,
+  must_change_password: false,
+  source: "local",
+};
+
+export const asset = (path: string, id = 1): Schemas["Asset"] => ({
+  id,
+  repository: "maven-releases",
+  path,
+  download_url: `/repository/maven-releases/${path}`,
+  size: 2048,
+  sha256: "a".repeat(64),
+  sha1: "b".repeat(40),
+  md5: "c".repeat(32),
+  uploaded_by: "admin",
+  download_count: 3,
+  created_at: now,
+});
+
+function initial(): Db {
+  return {
+    session: adminSession,
+    repositories: [
+      {
+        name: "maven-releases",
+        format: "maven",
+        type: "hosted",
+        url: "http://localhost/repository/maven-releases/",
+        visibility: "public",
+        write_policy: "deny_redeploy",
+        version_policy: "release",
+        bucket: "pkg-maven-hosted",
+        can_write: true,
+        can_admin: true,
+        created_at: now,
+      },
+      {
+        name: "maven-snapshots",
+        format: "maven",
+        type: "hosted",
+        url: "http://localhost/repository/maven-snapshots/",
+        visibility: "public",
+        write_policy: "allow_redeploy",
+        version_policy: "snapshot",
+        can_write: true,
+        can_admin: true,
+        created_at: now,
+      },
+      {
+        name: "maven-central",
+        format: "maven",
+        type: "proxy",
+        url: "http://localhost/repository/maven-central/",
+        visibility: "public",
+        proxy: { upstream_url: "https://repo1.maven.org/maven2/", mode: "online", auth_type: "" },
+        can_write: false,
+        can_admin: true,
+        created_at: now,
+      },
+      {
+        name: "maven-public",
+        format: "maven",
+        type: "group",
+        url: "http://localhost/repository/maven-public/",
+        visibility: "public",
+        members: ["maven-releases", "maven-central"],
+        write_member: "maven-releases",
+        can_write: true,
+        can_admin: true,
+        created_at: now,
+      },
+    ],
+    tokens: [
+      {
+        id: 7,
+        name: "ci",
+        display_prefix: "pkg_abcd",
+        scopes: ["read", "write"],
+        repositories: [],
+        expires_at: now,
+        created_at: now,
+        created_by: "admin",
+      },
+    ],
+    users: [
+      {
+        id: 2,
+        username: "alice",
+        source: "local",
+        status: "active",
+        groups: ["team-a"],
+        must_change_password: false,
+        created_at: now,
+        display_name: "Alice",
+      },
+    ],
+    grants: [
+      {
+        id: 3,
+        subject_type: "group",
+        subject: "team-a",
+        action: "write",
+        repository: "maven-releases",
+        created_at: now,
+      },
+    ],
+    audit: [
+      {
+        occurred_at: now,
+        actor: "admin",
+        action: "upload",
+        repository: "maven-releases",
+        path: "a/b.jar",
+        result: "success",
+      },
+    ],
+    components: [
+      {
+        id: 11,
+        repository: "maven-releases",
+        format: "maven",
+        name: "com.company.demo:demo-lib",
+        namespace: "com.company.demo",
+        latest_version: "1.0.0",
+        version_count: 1,
+        updated_at: now,
+      },
+    ],
+    component: {
+      id: 11,
+      repository: "maven-releases",
+      format: "maven",
+      name: "com.company.demo:demo-lib",
+      namespace: "com.company.demo",
+      latest_version: "1.0.0",
+      version_count: 1,
+      updated_at: now,
+      can_delete: true,
+      versions: [
+        {
+          version: "1.0.0",
+          status: "normal",
+          published_by: "admin",
+          published_at: now,
+          assets: [asset("com/company/demo/demo-lib/1.0.0/demo-lib-1.0.0.jar", 21)],
+        },
+      ],
+    },
+    browse: {
+      "": [{ name: "com", path: "com", is_dir: true }],
+      com: [{ name: "demo.jar", path: "com/demo.jar", is_dir: false, asset: asset("com/demo.jar", 5) }],
+    },
+    requests: [],
+  };
+}
+
+export let db: Db = initial();
+
+export function resetDb() {
+  db = initial();
+}
+
+const err = (status: number, code: Schemas["ErrorCode"], message: string) =>
+  HttpResponse.json({ code, message, request_id: "r1" }, { status });
+
+async function record(request: Request) {
+  const url = new URL(request.url);
+  let body: unknown;
+  if (request.method !== "GET" && request.method !== "DELETE") {
+    const type = request.headers.get("content-type") ?? "";
+    body = type.includes("json") ? await request.clone().json() : undefined;
+  }
+  db.requests.push({
+    method: request.method,
+    path: url.pathname + url.search,
+    body,
+    headers: request.headers,
+  });
+}
+
+const handlers = [
+  http.all("*/api/v1/*", async ({ request }) => {
+    await record(request);
+    return undefined;
+  }),
+  http.get("*/api/v1/system/info", () =>
+    HttpResponse.json({
+      version: "0.1.0",
+      commit: "abc",
+      base_url: "http://localhost",
+      formats: ["maven"],
+      password_min_length: 12,
+    }),
+  ),
+  http.get("*/api/v1/session", () =>
+    db.session ? HttpResponse.json(db.session) : err(401, "unauthenticated", "no session"),
+  ),
+  http.post("*/api/v1/session", async ({ request }) => {
+    const body = (await request.json()) as { username: string; password: string };
+    if (body.password !== "secret") return err(401, "unauthenticated", "bad credentials");
+    db.session = {
+      ...adminSession,
+      username: body.username,
+      must_change_password: body.username === "fresh",
+    };
+    return HttpResponse.json(db.session);
+  }),
+  http.delete("*/api/v1/session", () => {
+    db.session = null;
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.put("*/api/v1/session/password", async ({ request }) => {
+    const body = (await request.json()) as { current_password: string };
+    if (body.current_password !== "secret") return err(401, "unauthenticated", "wrong password");
+    if (db.session) db.session = { ...db.session, must_change_password: false };
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get("*/api/v1/repositories", () => HttpResponse.json({ items: db.repositories })),
+  http.post("*/api/v1/repositories", async ({ request }) => {
+    const body = (await request.json()) as Schemas["RepositoryInput"];
+    if (db.repositories.some((r) => r.name === body.name)) return err(409, "conflict", "repository exists");
+    const repo = {
+      ...body,
+      url: `http://localhost/repository/${body.name}/`,
+      visibility: body.visibility ?? "public",
+      created_at: now,
+    };
+    db.repositories.push(repo as Schemas["Repository"]);
+    return HttpResponse.json(repo, { status: 201 });
+  }),
+  http.get("*/api/v1/repositories/:name", ({ params }) => {
+    const repo = db.repositories.find((r) => r.name === params.name);
+    return repo ? HttpResponse.json(repo) : err(404, "not_found", "repository not found");
+  }),
+  http.put("*/api/v1/repositories/:name", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["RepositoryUpdate"];
+    const repo = db.repositories.find((r) => r.name === params.name);
+    if (!repo) return err(404, "not_found", "repository not found");
+    Object.assign(repo, body);
+    return HttpResponse.json(repo);
+  }),
+  http.delete("*/api/v1/repositories/:name", ({ params }) => {
+    db.repositories = db.repositories.filter((r) => r.name !== params.name);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get("*/api/v1/repositories/:name/browse", ({ request, params }) => {
+    if (params.name === "maven-central") return HttpResponse.json({ items: [] });
+    const path = new URL(request.url).searchParams.get("path") ?? "";
+    return HttpResponse.json({ items: db.browse[path] ?? [] });
+  }),
+  http.delete("*/api/v1/repositories/:name/assets/:id", () => new HttpResponse(null, { status: 204 })),
+  http.get("*/api/v1/components", ({ request }) => {
+    const url = new URL(request.url);
+    const q = url.searchParams.get("q") ?? "";
+    const checksum = url.searchParams.get("checksum");
+    const cursor = url.searchParams.get("cursor");
+    if (checksum) return HttpResponse.json({ items: checksum === "a".repeat(64) ? db.components : [] });
+    const items = db.components.filter((c) => c.name.includes(q));
+    if (q === "many" && !cursor) {
+      return HttpResponse.json({
+        items: [{ ...db.components[0]!, id: 90, name: "many:first" }],
+        next_cursor: "c2",
+      });
+    }
+    if (q === "many")
+      return HttpResponse.json({ items: [{ ...db.components[0]!, id: 91, name: "many:second" }] });
+    return HttpResponse.json({ items });
+  }),
+  http.get("*/api/v1/components/:id", ({ params }) =>
+    Number(params.id) === db.component.id
+      ? HttpResponse.json(db.component)
+      : err(404, "not_found", "component not found"),
+  ),
+  http.get("*/api/v1/tokens", () => HttpResponse.json({ items: db.tokens })),
+  http.post("*/api/v1/tokens", async ({ request }) => {
+    const body = (await request.json()) as Schemas["TokenInput"];
+    const token = {
+      id: 8,
+      name: body.name,
+      display_prefix: "pkg_new1",
+      scopes: body.scopes,
+      repositories: body.repositories ?? [],
+      owner_group: body.owner_group,
+      expires_at: now,
+      created_at: now,
+      created_by: "admin",
+    };
+    db.tokens.push(token);
+    return HttpResponse.json({ token, secret: "pkg_secretvalue" }, { status: 201 });
+  }),
+  http.delete("*/api/v1/tokens/:id", ({ params }) => {
+    db.tokens = db.tokens.filter((t) => t.id !== Number(params.id));
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get("*/api/v1/users", () => HttpResponse.json({ items: db.users })),
+  http.post("*/api/v1/users", async ({ request }) => {
+    const body = (await request.json()) as Schemas["UserInput"];
+    if (body.password.length < 12) return err(400, "invalid_argument", "password too short");
+    const user = {
+      id: 9,
+      username: body.username,
+      source: "local",
+      status: "active" as const,
+      groups: body.groups ?? [],
+      must_change_password: true,
+      created_at: now,
+    };
+    db.users.push(user);
+    return HttpResponse.json(user, { status: 201 });
+  }),
+  http.patch("*/api/v1/users/:id", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["UserUpdate"];
+    const user = db.users.find((u) => u.id === Number(params.id));
+    if (!user) return err(404, "not_found", "user not found");
+    if (body.groups) user.groups = body.groups;
+    if (body.disabled !== undefined) user.status = body.disabled ? "disabled" : "active";
+    return HttpResponse.json(user);
+  }),
+  http.put("*/api/v1/users/:id/password", () => new HttpResponse(null, { status: 204 })),
+  http.get("*/api/v1/groups", () => HttpResponse.json({ items: ["pkg-admins", "team-a"] })),
+  http.get("*/api/v1/grants", () => HttpResponse.json({ items: db.grants })),
+  http.post("*/api/v1/grants", async ({ request }) => {
+    const body = (await request.json()) as Schemas["GrantInput"];
+    const grant = { ...body, id: 4, created_at: now };
+    db.grants.push(grant);
+    return HttpResponse.json(grant, { status: 201 });
+  }),
+  http.delete("*/api/v1/grants/:id", ({ params }) => {
+    db.grants = db.grants.filter((g) => g.id !== Number(params.id));
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get("*/api/v1/audit", () => HttpResponse.json({ items: db.audit })),
+];
+
+export const server = setupServer(...handlers);
+export { err, http, HttpResponse };

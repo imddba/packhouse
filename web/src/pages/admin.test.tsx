@@ -1,0 +1,167 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import { renderAt } from "@/test/render";
+import { adminSession, db } from "@/test/server";
+
+import { toInput, toValues } from "./admin-repository-form";
+
+describe("admin", () => {
+  it("is hidden from non-admins", async () => {
+    db.session = { ...adminSession, admin: false };
+    renderAt("/admin/users");
+    expect(await screen.findByText("You do not have permission to do this")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Admin" })).not.toBeInTheDocument();
+  });
+
+  it("creates a hosted repository", async () => {
+    const { router } = renderAt("/admin/repositories");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("link", { name: "New repository" }));
+    await user.type(await screen.findByLabelText("Name"), "team-releases");
+    await user.selectOptions(screen.getByLabelText("Write policy"), "allow_redeploy");
+    await user.type(screen.getByLabelText("Allowed names"), "com/team/*");
+    await user.type(screen.getByLabelText("Max file size (MiB)"), "10");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/repositories"));
+    const req = db.requests.find((r) => r.method === "POST" && r.path === "/api/v1/repositories");
+    expect(req?.body).toMatchObject({
+      name: "team-releases",
+      type: "hosted",
+      write_policy: "allow_redeploy",
+      allowed_names: ["com/team/*"],
+      max_file_size: 10 * 1024 * 1024,
+    });
+  });
+
+  it("creates a proxy repository with authentication and reports conflicts", async () => {
+    renderAt("/admin/repositories/new");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Name"), "maven-central");
+    await user.selectOptions(screen.getByLabelText("Type"), "proxy");
+    await user.type(screen.getByLabelText("Upstream URL"), "https://up.example/m2/");
+    await user.selectOptions(screen.getByLabelText("Upstream authentication"), "basic");
+    await user.type(screen.getByLabelText("Username"), "u");
+    await user.type(screen.getByLabelText("Password or token"), "p");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("repository exists");
+    await user.selectOptions(screen.getByLabelText("Upstream authentication"), "header");
+    expect(screen.getByLabelText("Header name")).toBeInTheDocument();
+  });
+
+  it("edits group members and the write member", async () => {
+    const { router } = renderAt("/admin/repositories/maven-public/edit");
+    const user = userEvent.setup();
+    expect(await screen.findByLabelText("Name")).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Move maven-central up" }));
+    await user.click(screen.getByRole("button", { name: "Remove maven-releases" }));
+    await user.selectOptions(screen.getByLabelText("Add member"), "maven-snapshots");
+    await user.click(screen.getByRole("button", { name: "Move maven-central down" }));
+    await user.selectOptions(screen.getByLabelText("Write member"), "maven-snapshots");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/repositories"));
+    const req = db.requests.find((r) => r.method === "PUT");
+    expect(req?.body).toMatchObject({
+      members: ["maven-snapshots", "maven-central"],
+      write_member: "maven-snapshots",
+    });
+  });
+
+  it("deletes a repository", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    renderAt("/admin/repositories");
+    const row = (await screen.findByText("maven-snapshots")).closest("tr") as HTMLElement;
+    const user = userEvent.setup();
+    await user.click(within(row).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(screen.queryByText("maven-snapshots")).not.toBeInTheDocument());
+  });
+
+  it("converts repository form values", () => {
+    const values = toValues(db.repositories[2]);
+    expect(values.upstreamUrl).toBe("https://repo1.maven.org/maven2/");
+    expect(toInput({ ...values, metadataTtl: "10" }, []).proxy?.metadata_ttl_seconds).toBe(10);
+    expect(toValues().type).toBe("hosted");
+    expect(toInput(toValues(db.repositories[0]), []).max_file_size).toBeUndefined();
+  });
+
+  it("manages users", async () => {
+    const prompt = vi.spyOn(window, "prompt");
+    renderAt("/admin/users");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Username"), "carol");
+    await user.type(screen.getByLabelText("Initial password"), "short");
+    await user.type(screen.getByLabelText("Groups"), "team-a, team-b");
+    await user.click(screen.getByRole("button", { name: "Create user" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("password too short");
+    await user.clear(screen.getByLabelText("Initial password"));
+    await user.type(screen.getByLabelText("Initial password"), "a-long-password");
+    await user.click(screen.getByRole("button", { name: "Create user" }));
+    expect(await screen.findByText("carol")).toBeInTheDocument();
+    expect(
+      db.requests.findLast((r) => r.path === "/api/v1/users" && r.method === "POST")?.body,
+    ).toMatchObject({
+      groups: ["team-a", "team-b"],
+    });
+
+    const row = screen.getByText("alice").closest("tr") as HTMLElement;
+    prompt.mockReturnValueOnce("team-a, ops");
+    await user.click(within(row).getByRole("button", { name: "Groups" }));
+    expect(await within(row).findByText("ops")).toBeInTheDocument();
+    prompt.mockReturnValueOnce("another-long-password");
+    await user.click(within(row).getByRole("button", { name: "Reset password" }));
+    expect(await within(row).findByText("Password reset")).toBeInTheDocument();
+    await user.click(within(row).getByRole("button", { name: "Disable" }));
+    expect(await within(row).findByText("Disabled")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Filter by username"), "ali");
+    await waitFor(() => expect(db.requests.some((r) => r.path.includes("q=ali"))).toBe(true));
+  });
+
+  it("manages grants", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    renderAt("/admin/grants");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Subject"), "team-b");
+    await user.selectOptions(screen.getByLabelText("Action"), "delete");
+    await user.selectOptions(screen.getByLabelText("Repository"), "maven-releases");
+    await user.type(screen.getByLabelText("Path prefix"), "com/team/");
+    await user.click(screen.getByRole("button", { name: "Add grant" }));
+    expect(await screen.findByText("team-b")).toBeInTheDocument();
+    expect(db.requests.find((r) => r.method === "POST" && r.path === "/api/v1/grants")?.body).toEqual({
+      subject_type: "group",
+      subject: "team-b",
+      repository: "maven-releases",
+      path_prefix: "com/team/",
+      action: "delete",
+    });
+    const row = screen.getByText("team-a", { selector: "td span" }).closest("tr") as HTMLElement;
+    await user.click(within(row).getByRole("button", { name: "Delete" }));
+    await waitFor(() =>
+      expect(screen.queryByText("team-a", { selector: "td span" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("shows grants and audit empty states", async () => {
+    db.grants = [];
+    db.audit = [];
+    const { unmount } = renderAt("/admin/grants");
+    expect(await screen.findByText("No grants yet")).toBeInTheDocument();
+    unmount();
+    renderAt("/admin/audit");
+    expect(await screen.findByText("No audit entries")).toBeInTheDocument();
+  });
+
+  it("shows the audit log", async () => {
+    db.audit.push({
+      occurred_at: "2026-12-31T11:00:00Z",
+      actor: "bob",
+      remote_addr: "10.0.0.1",
+      action: "login",
+      result: "failure",
+    });
+    renderAt("/admin");
+    await userEvent.setup().click(await screen.findByRole("link", { name: "Audit log" }));
+    expect(await screen.findByText("upload")).toBeInTheDocument();
+    expect(screen.getByText("maven-releases / a/b.jar")).toBeInTheDocument();
+    expect(screen.getByText("failure")).toBeInTheDocument();
+  });
+});

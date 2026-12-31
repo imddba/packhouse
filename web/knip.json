@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "src/main.tsx",
+    "src/test/setup.ts"
+  ],
+  "project": [
+    "src/**/*.{ts,tsx}"
+  ],
+  "rules": {
+    "exports": "error",
+    "types": "error"
+  },
+  "ignoreExportsUsedInFile": true,
+  "workspaces": {}
+}

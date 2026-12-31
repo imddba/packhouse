@@ -1,0 +1,166 @@
+import { File, Folder, Upload } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { Link, useParams, useSearchParams } from "react-router";
+
+import { CodeBlock } from "@/components/copy-button";
+import { ErrorMessage } from "@/components/error-message";
+import { Empty, Loading, PageHeader } from "@/components/page";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { distributionSnippet, settingsSnippet } from "@/features/maven";
+import { uploadTargets, useBrowse, useRepository } from "@/features/repositories";
+import { formatBytes, formatDate } from "@/lib/utils";
+
+function Breadcrumbs({ repo, path }: { repo: string; path: string }) {
+  const parts = path.split("/").filter(Boolean);
+  return (
+    <div className="flex flex-wrap items-center gap-1 font-mono text-sm">
+      <Link className="text-primary hover:underline" to={`?path=`}>
+        {repo}
+      </Link>
+      {parts.map((p, i) => (
+        <span key={parts.slice(0, i + 1).join("/")} className="flex items-center gap-1">
+          <span className="text-muted-foreground">/</span>
+          <Link
+            className="text-primary hover:underline"
+            to={`?path=${encodeURIComponent(parts.slice(0, i + 1).join("/"))}`}
+          >
+            {p}
+          </Link>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function Browser({ repo }: { repo: string }) {
+  const { t, i18n } = useTranslation();
+  const [params] = useSearchParams();
+  const path = params.get("path") ?? "";
+  const browse = useBrowse(repo, path);
+  const entries = browse.data?.pages.flatMap((p) => p.items) ?? [];
+  return (
+    <Card>
+      <CardHeader>
+        <Breadcrumbs repo={repo} path={path} />
+      </CardHeader>
+      <CardContent>
+        <ErrorMessage error={browse.error} />
+        {browse.isPending ? (
+          <Loading />
+        ) : entries.length === 0 ? (
+          <Empty>{t("browse.empty")}</Empty>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t("browse.name")}</TableHead>
+                <TableHead className="text-right">{t("browse.size")}</TableHead>
+                <TableHead>{t("browse.updated")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {entries.map((e) => (
+                <TableRow key={e.path}>
+                  <TableCell>
+                    {e.is_dir ? (
+                      <Link
+                        className="flex items-center gap-2 text-primary hover:underline"
+                        to={`?path=${encodeURIComponent(e.path)}`}
+                      >
+                        <Folder className="size-4" />
+                        {e.name}/
+                      </Link>
+                    ) : (
+                      <a
+                        className="flex items-center gap-2 hover:underline"
+                        href={e.asset?.download_url ?? `/repository/${repo}/${e.path}`}
+                      >
+                        <File className="size-4 text-muted-foreground" />
+                        {e.name}
+                      </a>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {e.asset ? formatBytes(e.asset.size) : ""}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {e.asset ? formatDate(e.asset.created_at, i18n.language) : ""}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+        {browse.hasNextPage ? (
+          <div className="mt-4 text-center">
+            <Button
+              variant="outline"
+              onClick={() => browse.fetchNextPage()}
+              disabled={browse.isFetchingNextPage}
+            >
+              {t("common.loadMore")}
+            </Button>
+          </div>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+}
+
+export function RepositoryPage() {
+  const { t } = useTranslation();
+  const { name = "" } = useParams();
+  const { data: repo, isPending, error } = useRepository(name);
+
+  if (isPending) return <Loading />;
+  if (!repo) return <ErrorMessage error={error} />;
+
+  const canUpload = uploadTargets([repo]).length > 0;
+  const snapshot = repo.version_policy === "snapshot";
+  return (
+    <div className="grid gap-6">
+      <PageHeader
+        title={repo.name}
+        description={
+          <span className="flex flex-wrap items-center gap-2">
+            <Badge variant="secondary">{repo.format}</Badge>
+            <Badge variant="outline">{t(`repositoryType.${repo.type}`)}</Badge>
+            {repo.type === "hosted" && repo.version_policy ? (
+              <Badge variant="outline">{t(`versionPolicy.${repo.version_policy}`)}</Badge>
+            ) : null}
+            {repo.type === "proxy" && repo.proxy ? <span>{repo.proxy.upstream_url}</span> : null}
+            {repo.type === "group" && repo.members?.length ? <span>{repo.members.join(" → ")}</span> : null}
+          </span>
+        }
+        actions={
+          canUpload ? (
+            <Link className={buttonVariants()} to={`/upload?repository=${encodeURIComponent(repo.name)}`}>
+              <Upload />
+              {t("nav.upload")}
+            </Link>
+          ) : null
+        }
+      />
+      <div className="grid gap-6 lg:grid-cols-[1fr_24rem]">
+        <Browser repo={repo.name} />
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("setup.title")}</CardTitle>
+            <CardDescription>{t(repo.type === "hosted" ? "setup.deploy" : "setup.resolve")}</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3">
+            {repo.type === "hosted" ? (
+              <CodeBlock code={distributionSnippet(repo.url, snapshot)} />
+            ) : (
+              <CodeBlock code={settingsSnippet(repo.url)} />
+            )}
+            <p className="text-xs text-muted-foreground">{t("setup.tokenHint")}</p>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
