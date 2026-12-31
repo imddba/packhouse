@@ -13,6 +13,7 @@ type Db = {
   components: Schemas["ComponentSummary"][];
   component: Schemas["ComponentDetail"];
   browse: Record<string, Schemas["BrowseEntry"][]>;
+  namespaces: Schemas["Namespace"][];
   requests: { method: string; path: string; body?: unknown; headers: Headers }[];
 };
 
@@ -216,6 +217,29 @@ function initial(): Db {
       "": [{ name: "com", path: "com", is_dir: true }],
       com: [{ name: "demo.jar", path: "com/demo.jar", is_dir: false, asset: asset("com/demo.jar", 5) }],
     },
+    namespaces: [
+      {
+        id: 1,
+        format: "maven",
+        prefix: "com.company",
+        owner_group: "pkg-admins",
+        status: "approved",
+        requested_by: "admin",
+        reviewed_by: "admin",
+        created_at: now,
+        updated_at: now,
+      },
+      {
+        id: 2,
+        format: "go",
+        prefix: "git.example.com/team-a/",
+        owner_group: "team-a",
+        status: "pending",
+        requested_by: "alice",
+        created_at: now,
+        updated_at: now,
+      },
+    ],
     requests: [],
   };
 }
@@ -408,6 +432,41 @@ const handlers = [
     return new HttpResponse(null, { status: 204 });
   }),
   http.get("*/api/v1/audit", () => HttpResponse.json({ items: db.audit })),
+  http.get("*/api/v1/namespaces", ({ request }) => {
+    const status = new URL(request.url).searchParams.get("status");
+    return HttpResponse.json({ items: db.namespaces.filter((n) => !status || n.status === status) });
+  }),
+  http.post("*/api/v1/namespaces", async ({ request }) => {
+    const body = (await request.json()) as Schemas["NamespaceInput"];
+    if (db.namespaces.some((n) => n.format === body.format && n.prefix === body.prefix))
+      return err(409, "conflict", "namespace overlaps an existing registration");
+    const admin = !!db.session?.admin;
+    const ns: Schemas["Namespace"] = {
+      ...body,
+      id: 10 + db.namespaces.length,
+      status: admin ? "approved" : "pending",
+      requested_by: db.session?.username ?? "",
+      reviewed_by: admin ? db.session?.username : undefined,
+      created_at: now,
+      updated_at: now,
+    };
+    db.namespaces.push(ns);
+    return HttpResponse.json(ns, { status: 201 });
+  }),
+  http.post("*/api/v1/namespaces/:id/approve", ({ params }) => {
+    const ns = db.namespaces.find((n) => n.id === Number(params.id));
+    if (!ns) return err(404, "not_found", "namespace not found");
+    Object.assign(ns, { status: "approved", reviewed_by: db.session?.username });
+    return HttpResponse.json(ns);
+  }),
+  http.post("*/api/v1/namespaces/:id/reject", ({ params }) => {
+    db.namespaces = db.namespaces.filter((n) => n.id !== Number(params.id));
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.delete("*/api/v1/namespaces/:id", ({ params }) => {
+    db.namespaces = db.namespaces.filter((n) => n.id !== Number(params.id));
+    return new HttpResponse(null, { status: 204 });
+  }),
 ];
 
 export const server = setupServer(...handlers);

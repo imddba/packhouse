@@ -19,6 +19,7 @@ tags:
   - name: tokens
   - name: users
   - name: grants
+  - name: namespaces
   - name: audit
 paths:
   /session:
@@ -427,6 +428,79 @@ paths:
       responses:
         "204": { description: Deleted. }
         default: { $ref: "#/components/responses/Error" }
+  /namespaces:
+    get:
+      tags: [namespaces]
+      operationId: listNamespaces
+      summary: List internal namespace registrations. Requires a logged-in user.
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/NamespaceStatus" }
+        - name: format
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Registrations ordered by format and prefix.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NamespaceList" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [namespaces]
+      operationId: requestNamespace
+      summary: |
+        Request an internal namespace. The caller must belong to the owner group unless it is a
+        platform administrator; requests by platform administrators are approved immediately.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NamespaceInput" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Namespace" }
+        default: { $ref: "#/components/responses/Error" }
+  /namespaces/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    delete:
+      tags: [namespaces]
+      operationId: deleteNamespace
+      summary: Delete a namespace registration. Requires the platform administrator role.
+      responses:
+        "204": { description: Deleted. }
+        default: { $ref: "#/components/responses/Error" }
+  /namespaces/{id}/approve:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      tags: [namespaces]
+      operationId: approveNamespace
+      summary: Approve a pending namespace request. Requires the platform administrator role.
+      responses:
+        "200":
+          description: Approved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Namespace" }
+        default: { $ref: "#/components/responses/Error" }
+  /namespaces/{id}/reject:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      tags: [namespaces]
+      operationId: rejectNamespace
+      summary: |
+        Reject a pending namespace request; the request is removed and the rejection is kept in
+        the audit log. Requires the platform administrator role.
+      responses:
+        "204": { description: Rejected and removed. }
+        default: { $ref: "#/components/responses/Error" }
   /audit:
     get:
       tags: [audit]
@@ -575,6 +649,12 @@ components:
         version_policy: { $ref: "#/components/schemas/VersionPolicy" }
         allowed_names: { type: array, items: { type: string } }
         max_file_size: { type: integer, format: int64 }
+        upstream_name_check:
+          type: boolean
+          description: |
+            Hosted repositories only. Reject the first upload of a package name outside the
+            registered namespaces when an upstream of a group containing this repository already
+            has it. Defaults to true.
         proxy: { $ref: "#/components/schemas/ProxySettings" }
         members:
           type: array
@@ -605,6 +685,7 @@ components:
         version_policy: { $ref: "#/components/schemas/VersionPolicy" }
         allowed_names: { type: array, items: { type: string } }
         max_file_size: { type: integer, format: int64 }
+        upstream_name_check: { type: boolean }
         proxy: { $ref: "#/components/schemas/ProxySettings" }
         members: { type: array, items: { type: string } }
         write_member: { type: string }
@@ -830,6 +911,35 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/Grant" } }
+    NamespaceStatus:
+      type: string
+      enum: [pending, approved]
+    NamespaceInput:
+      type: object
+      required: [format, prefix, owner_group]
+      properties:
+        format: { type: string }
+        prefix:
+          type: string
+          description: Maven groupId prefix such as com.company, or Go module path prefix such as git.example.com/.
+        owner_group: { type: string }
+    Namespace:
+      allOf:
+        - $ref: "#/components/schemas/NamespaceInput"
+        - type: object
+          required: [id, status, requested_by, created_at, updated_at]
+          properties:
+            id: { type: integer, format: int64 }
+            status: { $ref: "#/components/schemas/NamespaceStatus" }
+            requested_by: { type: string }
+            reviewed_by: { type: string }
+            created_at: { type: string, format: date-time }
+            updated_at: { type: string, format: date-time }
+    NamespaceList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Namespace" } }
     AuditEntry:
       type: object
       required: [occurred_at, actor, action, result]

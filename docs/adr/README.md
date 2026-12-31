@@ -15,4 +15,5 @@
 | [0007](0007-legacy-checksums.md) | Maven 协议要求的 MD5 与 SHA-1 | 已接受 |
 | [0008](0008-second-release-scope.md) | 第二个版本的范围 | 已接受 |
 | [0009](0009-mysql-implementation.md) | MySQL 实现的细节 | 已接受 |
+| [0010](0010-internal-namespaces.md) | 内部命名空间与防依赖混淆规则的实现 | 已接受 |
 | [0011](0011-go-modules.md) | Go 模块仓库的实现细节 | 已接受 |

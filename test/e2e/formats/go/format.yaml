@@ -3,6 +3,8 @@ clients:
   - name: go
     versions: ["1.27"]
 scenarios:
+  - register-internal-namespace
+  - checksum-database-refuses-internal-modules
   - publish-module-with-go-publish
   - republish-version-rejected
   - resolve-internal-and-public-through-group

@@ -132,6 +132,24 @@ func (e GrantInputSubjectType) Valid() bool {
 	}
 }
 
+// Defines values for NamespaceStatus.
+const (
+	Approved NamespaceStatus = "approved"
+	Pending  NamespaceStatus = "pending"
+)
+
+// Valid indicates whether the value is a known member of the NamespaceStatus enum.
+func (e NamespaceStatus) Valid() bool {
+	switch e {
+	case Approved:
+		return true
+	case Pending:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProxySettingsAuthType.
 const (
 	Basic  ProxySettingsAuthType = "basic"
@@ -482,6 +500,38 @@ type MavenUploadForm struct {
 	Version     string                `json:"version"`
 }
 
+// Namespace defines model for Namespace.
+type Namespace struct {
+	CreatedAt  time.Time `json:"created_at"`
+	Format     string    `json:"format"`
+	Id         int64     `json:"id"`
+	OwnerGroup string    `json:"owner_group"`
+
+	// Prefix Maven groupId prefix such as com.company, or Go module path prefix such as git.example.com/.
+	Prefix      string          `json:"prefix"`
+	RequestedBy string          `json:"requested_by"`
+	ReviewedBy  *string         `json:"reviewed_by,omitempty"`
+	Status      NamespaceStatus `json:"status"`
+	UpdatedAt   time.Time       `json:"updated_at"`
+}
+
+// NamespaceInput defines model for NamespaceInput.
+type NamespaceInput struct {
+	Format     string `json:"format"`
+	OwnerGroup string `json:"owner_group"`
+
+	// Prefix Maven groupId prefix such as com.company, or Go module path prefix such as git.example.com/.
+	Prefix string `json:"prefix"`
+}
+
+// NamespaceList defines model for NamespaceList.
+type NamespaceList struct {
+	Items []Namespace `json:"items"`
+}
+
+// NamespaceStatus defines model for NamespaceStatus.
+type NamespaceStatus string
+
 // PasswordReset defines model for PasswordReset.
 type PasswordReset struct {
 	Password string `json:"password"`
@@ -517,22 +567,23 @@ type ProxySettingsMode string
 
 // Repository defines model for Repository.
 type Repository struct {
-	AllowedNames  *[]string      `json:"allowed_names,omitempty"`
-	Bucket        *string        `json:"bucket,omitempty"`
-	CanAdmin      *bool          `json:"can_admin,omitempty"`
-	CanWrite      *bool          `json:"can_write,omitempty"`
-	CreatedAt     time.Time      `json:"created_at"`
-	Format        string         `json:"format"`
-	MaxFileSize   *int64         `json:"max_file_size,omitempty"`
-	Members       *[]string      `json:"members,omitempty"`
-	Name          string         `json:"name"`
-	Proxy         *ProxySettings `json:"proxy,omitempty"`
-	Type          RepositoryType `json:"type"`
-	Url           string         `json:"url"`
-	VersionPolicy *VersionPolicy `json:"version_policy,omitempty"`
-	Visibility    Visibility     `json:"visibility"`
-	WriteMember   *string        `json:"write_member,omitempty"`
-	WritePolicy   *WritePolicy   `json:"write_policy,omitempty"`
+	AllowedNames      *[]string      `json:"allowed_names,omitempty"`
+	Bucket            *string        `json:"bucket,omitempty"`
+	CanAdmin          *bool          `json:"can_admin,omitempty"`
+	CanWrite          *bool          `json:"can_write,omitempty"`
+	CreatedAt         time.Time      `json:"created_at"`
+	Format            string         `json:"format"`
+	MaxFileSize       *int64         `json:"max_file_size,omitempty"`
+	Members           *[]string      `json:"members,omitempty"`
+	Name              string         `json:"name"`
+	Proxy             *ProxySettings `json:"proxy,omitempty"`
+	Type              RepositoryType `json:"type"`
+	UpstreamNameCheck *bool          `json:"upstream_name_check,omitempty"`
+	Url               string         `json:"url"`
+	VersionPolicy     *VersionPolicy `json:"version_policy,omitempty"`
+	Visibility        Visibility     `json:"visibility"`
+	WriteMember       *string        `json:"write_member,omitempty"`
+	WritePolicy       *WritePolicy   `json:"write_policy,omitempty"`
 }
 
 // RepositoryInput defines model for RepositoryInput.
@@ -542,14 +593,19 @@ type RepositoryInput struct {
 	MaxFileSize  *int64    `json:"max_file_size,omitempty"`
 
 	// Members Ordered member repository names for group repositories.
-	Members       *[]string      `json:"members,omitempty"`
-	Name          string         `json:"name"`
-	Proxy         *ProxySettings `json:"proxy,omitempty"`
-	Type          RepositoryType `json:"type"`
-	VersionPolicy *VersionPolicy `json:"version_policy,omitempty"`
-	Visibility    *Visibility    `json:"visibility,omitempty"`
-	WriteMember   *string        `json:"write_member,omitempty"`
-	WritePolicy   *WritePolicy   `json:"write_policy,omitempty"`
+	Members *[]string      `json:"members,omitempty"`
+	Name    string         `json:"name"`
+	Proxy   *ProxySettings `json:"proxy,omitempty"`
+	Type    RepositoryType `json:"type"`
+
+	// UpstreamNameCheck Hosted repositories only. Reject the first upload of a package name outside the
+	// registered namespaces when an upstream of a group containing this repository already
+	// has it. Defaults to true.
+	UpstreamNameCheck *bool          `json:"upstream_name_check,omitempty"`
+	VersionPolicy     *VersionPolicy `json:"version_policy,omitempty"`
+	Visibility        *Visibility    `json:"visibility,omitempty"`
+	WriteMember       *string        `json:"write_member,omitempty"`
+	WritePolicy       *WritePolicy   `json:"write_policy,omitempty"`
 }
 
 // RepositoryList defines model for RepositoryList.
@@ -563,12 +619,17 @@ type RepositorySettings struct {
 	MaxFileSize  *int64    `json:"max_file_size,omitempty"`
 
 	// Members Ordered member repository names for group repositories.
-	Members       *[]string      `json:"members,omitempty"`
-	Proxy         *ProxySettings `json:"proxy,omitempty"`
-	VersionPolicy *VersionPolicy `json:"version_policy,omitempty"`
-	Visibility    *Visibility    `json:"visibility,omitempty"`
-	WriteMember   *string        `json:"write_member,omitempty"`
-	WritePolicy   *WritePolicy   `json:"write_policy,omitempty"`
+	Members *[]string      `json:"members,omitempty"`
+	Proxy   *ProxySettings `json:"proxy,omitempty"`
+
+	// UpstreamNameCheck Hosted repositories only. Reject the first upload of a package name outside the
+	// registered namespaces when an upstream of a group containing this repository already
+	// has it. Defaults to true.
+	UpstreamNameCheck *bool          `json:"upstream_name_check,omitempty"`
+	VersionPolicy     *VersionPolicy `json:"version_policy,omitempty"`
+	Visibility        *Visibility    `json:"visibility,omitempty"`
+	WriteMember       *string        `json:"write_member,omitempty"`
+	WritePolicy       *WritePolicy   `json:"write_policy,omitempty"`
 }
 
 // RepositoryType defines model for RepositoryType.
@@ -711,6 +772,12 @@ type SearchComponentsParams struct {
 	Limit      *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListNamespacesParams defines parameters for ListNamespaces.
+type ListNamespacesParams struct {
+	Status *NamespaceStatus `form:"status,omitempty" json:"status,omitempty"`
+	Format *string          `form:"format,omitempty" json:"format,omitempty"`
+}
+
 // BrowseRepositoryParams defines parameters for BrowseRepository.
 type BrowseRepositoryParams struct {
 	Path   *string `form:"path,omitempty" json:"path,omitempty"`
@@ -727,6 +794,9 @@ type ListUsersParams struct {
 
 // CreateGrantJSONRequestBody defines body for CreateGrant for application/json ContentType.
 type CreateGrantJSONRequestBody = GrantInput
+
+// RequestNamespaceJSONRequestBody defines body for RequestNamespace for application/json ContentType.
+type RequestNamespaceJSONRequestBody = NamespaceInput
 
 // CreateRepositoryJSONRequestBody defines body for CreateRepository for application/json ContentType.
 type CreateRepositoryJSONRequestBody = RepositoryInput
@@ -781,6 +851,23 @@ type ServerInterface interface {
 	// ListGroups Known group names. Requires the platform administrator role.
 	// (GET /groups)
 	ListGroups(w http.ResponseWriter, r *http.Request)
+	// ListNamespaces List internal namespace registrations. Requires a logged-in user.
+	// (GET /namespaces)
+	ListNamespaces(w http.ResponseWriter, r *http.Request, params ListNamespacesParams)
+	// RequestNamespace Request an internal namespace. The caller must belong to the owner group unless it is a
+	// platform administrator; requests by platform administrators are approved immediately.
+	// (POST /namespaces)
+	RequestNamespace(w http.ResponseWriter, r *http.Request)
+	// DeleteNamespace Delete a namespace registration. Requires the platform administrator role.
+	// (DELETE /namespaces/{id})
+	DeleteNamespace(w http.ResponseWriter, r *http.Request, id ID)
+	// ApproveNamespace Approve a pending namespace request. Requires the platform administrator role.
+	// (POST /namespaces/{id}/approve)
+	ApproveNamespace(w http.ResponseWriter, r *http.Request, id ID)
+	// RejectNamespace Reject a pending namespace request; the request is removed and the rejection is kept in
+	// the audit log. Requires the platform administrator role.
+	// (POST /namespaces/{id}/reject)
+	RejectNamespace(w http.ResponseWriter, r *http.Request, id ID)
 	// ListRepositories Repositories visible to the caller. Anonymous callers see public repositories.
 	// (GET /repositories)
 	ListRepositories(w http.ResponseWriter, r *http.Request)
@@ -891,6 +978,38 @@ func (_ Unimplemented) DeleteGrant(w http.ResponseWriter, r *http.Request, id ID
 // ListGroups Known group names. Requires the platform administrator role.
 // (GET /groups)
 func (_ Unimplemented) ListGroups(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListNamespaces List internal namespace registrations. Requires a logged-in user.
+// (GET /namespaces)
+func (_ Unimplemented) ListNamespaces(w http.ResponseWriter, r *http.Request, params ListNamespacesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RequestNamespace Request an internal namespace. The caller must belong to the owner group unless it is a
+// platform administrator; requests by platform administrators are approved immediately.
+// (POST /namespaces)
+func (_ Unimplemented) RequestNamespace(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteNamespace Delete a namespace registration. Requires the platform administrator role.
+// (DELETE /namespaces/{id})
+func (_ Unimplemented) DeleteNamespace(w http.ResponseWriter, r *http.Request, id ID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ApproveNamespace Approve a pending namespace request. Requires the platform administrator role.
+// (POST /namespaces/{id}/approve)
+func (_ Unimplemented) ApproveNamespace(w http.ResponseWriter, r *http.Request, id ID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RejectNamespace Reject a pending namespace request; the request is removed and the rejection is kept in
+// the audit log. Requires the platform administrator role.
+// (POST /namespaces/{id}/reject)
+func (_ Unimplemented) RejectNamespace(w http.ResponseWriter, r *http.Request, id ID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1251,6 +1370,144 @@ func (siw *ServerInterfaceWrapper) ListGroups(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListGroups(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListNamespaces operation middleware
+func (siw *ServerInterfaceWrapper) ListNamespaces(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListNamespacesParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListNamespaces(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RequestNamespace operation middleware
+func (siw *ServerInterfaceWrapper) RequestNamespace(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RequestNamespace(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteNamespace operation middleware
+func (siw *ServerInterfaceWrapper) DeleteNamespace(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteNamespace(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ApproveNamespace operation middleware
+func (siw *ServerInterfaceWrapper) ApproveNamespace(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApproveNamespace(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RejectNamespace operation middleware
+func (siw *ServerInterfaceWrapper) RejectNamespace(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RejectNamespace(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2004,6 +2261,21 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Delete(options.BaseURL+"/grants/{id}", wrapper.DeleteGrant)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/namespaces", wrapper.ListNamespaces)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/namespaces", wrapper.RequestNamespace)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/namespaces/{id}", wrapper.DeleteNamespace)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/namespaces/{id}/approve", wrapper.ApproveNamespace)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/namespaces/{id}/reject", wrapper.RejectNamespace)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/audit", wrapper.ListAudit)
 	})
 
@@ -2015,73 +2287,82 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

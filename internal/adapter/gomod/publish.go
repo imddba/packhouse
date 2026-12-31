@@ -171,6 +171,9 @@ func (a *Adapter) PutMod(ctx context.Context, repo engine.Repository, mod, versi
 	if err := a.checkUnpublished(ctx, repo, zipPath); err != nil {
 		return engine.Asset{}, err
 	}
+	if err := a.checkModuleName(ctx, repo, mod, modPath); err != nil {
+		return engine.Asset{}, err
+	}
 	as, err := a.putFile(ctx, repo, mod, version, actor, modPath, bytes.NewReader(data), contentMod, true)
 	a.countPublish(repo, "mod", err)
 	return as, err
@@ -198,6 +201,9 @@ func (a *Adapter) publish(ctx context.Context, repo engine.Repository, pub Publi
 	modPath, _ := FilePath(mod, version, ".mod")
 	zipPath, _ := FilePath(mod, version, ".zip")
 	if err := a.checkUnpublished(ctx, repo, zipPath); err != nil {
+		return nil, err
+	}
+	if err := a.checkModuleName(ctx, repo, mod, modPath); err != nil {
 		return nil, err
 	}
 	tmp, err := spool(pub.Zip, zipLimit(repo))
@@ -276,4 +282,21 @@ func (a *Adapter) countPublish(repo engine.Repository, kind string, err error) {
 		result = string(apperr.CodeOf(err))
 	}
 	a.metrics.Publishes.WithLabelValues(repo.Name, string(engine.FormatGo), kind, result).Inc()
+}
+
+func (a *Adapter) checkModuleName(ctx context.Context, repo engine.Repository, mod, p string) error {
+	if !repo.Config.UpstreamNameCheck() {
+		return nil
+	}
+	upstreams, err := a.repos.UpstreamProxies(ctx, repo)
+	if err != nil {
+		return err
+	}
+	esc, err := module.EscapePath(mod)
+	if err != nil {
+		return apperr.Wrap(apperr.Invalid, "invalid module path", err)
+	}
+	return a.eng.CheckPackageName(ctx, engine.NameCheck{
+		Repo: repo, Package: mod, Path: p, Probe: esc + "/@v/list", Upstreams: upstreams,
+	})
 }

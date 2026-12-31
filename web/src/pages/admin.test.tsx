@@ -31,7 +31,26 @@ describe("admin", () => {
       write_policy: "allow_redeploy",
       allowed_names: ["com/team/*"],
       max_file_size: 10 * 1024 * 1024,
+      upstream_name_check: true,
     });
+  });
+
+  it("turns off the upstream name check of a hosted repository", async () => {
+    const { router } = renderAt("/admin/repositories/maven-releases/edit");
+    const user = userEvent.setup();
+    const check = await screen.findByLabelText("Check upstream for the same package name before publishing");
+    expect(check).toBeChecked();
+    expect(
+      screen.getByText(
+        "When a new package name is published for the first time outside the registered namespaces, reject it if an upstream already has a package with that name.",
+      ),
+    ).toBeInTheDocument();
+    await user.click(check);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/repositories"));
+    const req = db.requests.find((r) => r.method === "PUT");
+    expect(req?.body).toMatchObject({ upstream_name_check: false });
+    expect(db.repositories[0]?.upstream_name_check).toBe(false);
   });
 
   it("creates a proxy repository with authentication and reports conflicts", async () => {
@@ -129,6 +148,9 @@ describe("admin", () => {
       sumdb_url: "https://sum.golang.org",
     });
     expect(toInput(values, []).proxy).not.toHaveProperty("sumdb_url");
+    expect(toValues().upstreamNameCheck).toBe(true);
+    expect(toValues({ ...db.repositories[0]!, upstream_name_check: false }).upstreamNameCheck).toBe(false);
+    expect(toInput(values, [])).not.toHaveProperty("upstream_name_check");
   });
 
   it("manages users", async () => {

@@ -33,6 +33,12 @@ describe("repositories", () => {
     expect(screen.getAllByRole("link", { name: "Upload" })).toHaveLength(2);
   });
 
+  it("marks hosted repositories without the upstream name check", async () => {
+    db.repositories[0]!.upstream_name_check = false;
+    renderAt("/repositories/maven-releases");
+    expect(await screen.findByText("Upstream name check off")).toBeInTheDocument();
+  });
+
   it("shows the settings snippet for group repositories", async () => {
     renderAt("/repositories/maven-public");
     expect(await screen.findByText(/<mirrorOf>\*<\/mirrorOf>/)).toBeInTheDocument();

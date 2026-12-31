@@ -32,6 +32,23 @@ const (
 
 type SumDBPolicy func(ctx context.Context, modulePath string) error
 
+func NamespaceSumDB(ns *engine.Namespaces) SumDBPolicy {
+	return func(ctx context.Context, modulePath string) error {
+		esc, err := module.EscapePath(modulePath)
+		if err != nil {
+			return apperr.Wrap(apperr.Invalid, "invalid module path", err)
+		}
+		n, ok, err := ns.Match(ctx, engine.FormatGo, esc+"/")
+		if err != nil {
+			return err
+		}
+		if ok {
+			return apperr.New(apperr.Forbidden, "module "+modulePath+" belongs to internal namespace "+n.Prefix+"; add it to GONOSUMDB")
+		}
+		return nil
+	}
+}
+
 func AllowAllSumDB(context.Context, string) error {
 	return nil
 }

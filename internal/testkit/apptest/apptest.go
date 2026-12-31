@@ -81,7 +81,7 @@ func New(t testing.TB, o Options) *Env {
 	if !o.SkipBootstrap {
 		upstream := o.Upstream
 		if upstream == "" {
-			upstream = "http://127.0.0.1:1/"
+			upstream = testkit.NewUpstream(t).URL
 		}
 		if err := a.Bootstrap(ctx, app.BootstrapOptions{AdminUsername: AdminUser, AdminPassword: AdminPassword, CreateBuckets: true, SampleRepos: true, MavenUpstream: upstream, GoUpstream: upstream, GoSumDBURL: upstream + "sumdb/"}); err != nil {
 			t.Fatalf("bootstrap: %v", err)

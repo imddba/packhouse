@@ -1,4 +1,4 @@
-import { Boxes, KeyRound, LogIn, LogOut, Search, Shield, Upload } from "lucide-react";
+import { Boxes, FolderTree, KeyRound, LogIn, LogOut, Search, Shield, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 
@@ -55,6 +55,9 @@ export function Layout() {
                 </NavItem>
                 <NavItem to="/tokens" icon={<KeyRound />}>
                   {t("nav.tokens")}
+                </NavItem>
+                <NavItem to="/namespaces" icon={<FolderTree />}>
+                  {t("nav.namespaces")}
                 </NavItem>
               </>
             ) : null}

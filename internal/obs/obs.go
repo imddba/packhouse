@@ -20,6 +20,10 @@ const (
 	FieldError      = "error"
 	FieldMethod     = "method"
 	FieldRemote     = "remote"
+	FieldNamespace  = "namespace"
+	FieldRule       = "rule"
+	FieldPackage    = "package"
+	FieldUpstream   = "upstream"
 )
 
 func NewLogger(w io.Writer, level, format string) *slog.Logger {
@@ -59,6 +63,7 @@ type Metrics struct {
 	UpstreamFetches *prometheus.CounterVec
 	CacheResults    *prometheus.CounterVec
 	Publishes       *prometheus.CounterVec
+	NamespaceRules  *prometheus.CounterVec
 }
 
 func NewMetrics() *Metrics {
@@ -86,11 +91,15 @@ func NewMetrics() *Metrics {
 			Name: "pkg_publishes_total",
 			Help: "Publish requests by repository, format, file kind and result.",
 		}, []string{"repo", "format", "kind", "result"}),
+		NamespaceRules: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "pkg_namespace_rule_hits_total",
+			Help: "Dependency confusion rule hits by repository and rule.",
+		}, []string{"repo", "rule"}),
 	}
 	reg.MustRegister(
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
-		m.HTTPRequests, m.HTTPDuration, m.UpstreamFetches, m.CacheResults, m.Publishes,
+		m.HTTPRequests, m.HTTPDuration, m.UpstreamFetches, m.CacheResults, m.Publishes, m.NamespaceRules,
 	)
 	return m
 }

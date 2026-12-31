@@ -19,25 +19,27 @@ import (
 const DefaultMaxFileSize int64 = 1 << 30
 
 type Engine struct {
-	store     Store
-	blobs     Blobs
-	clock     clock.Clock
-	log       *slog.Logger
-	downloads *DownloadRecorder
-	upstreams *Upstreams
-	metrics   *obs.Metrics
-	nodeID    string
-	flights   singleflight.Group
+	store      Store
+	blobs      Blobs
+	clock      clock.Clock
+	log        *slog.Logger
+	downloads  *DownloadRecorder
+	upstreams  *Upstreams
+	namespaces *Namespaces
+	metrics    *obs.Metrics
+	nodeID     string
+	flights    singleflight.Group
 }
 
 type Options struct {
-	Store     Store
-	Blobs     Blobs
-	Clock     clock.Clock
-	Logger    *slog.Logger
-	Metrics   *obs.Metrics
-	NodeID    string
-	Upstreams *Upstreams
+	Store      Store
+	Blobs      Blobs
+	Clock      clock.Clock
+	Logger     *slog.Logger
+	Metrics    *obs.Metrics
+	NodeID     string
+	Upstreams  *Upstreams
+	Namespaces *Namespaces
 }
 
 func New(o Options) *Engine {
@@ -45,14 +47,15 @@ func New(o Options) *Engine {
 		o.Upstreams = NewUpstreams(o.Clock, nil)
 	}
 	return &Engine{
-		store:     o.Store,
-		blobs:     o.Blobs,
-		clock:     o.Clock,
-		log:       o.Logger,
-		downloads: NewDownloadRecorder(o.Clock),
-		upstreams: o.Upstreams,
-		metrics:   o.Metrics,
-		nodeID:    o.NodeID,
+		store:      o.Store,
+		blobs:      o.Blobs,
+		clock:      o.Clock,
+		log:        o.Logger,
+		downloads:  NewDownloadRecorder(o.Clock),
+		upstreams:  o.Upstreams,
+		namespaces: o.Namespaces,
+		metrics:    o.Metrics,
+		nodeID:     o.NodeID,
 	}
 }
 

@@ -119,11 +119,11 @@ func TestGroupMergesVersionListsAndPicksLatestAcrossMembers(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	up := f.upstream
+	f.dev.publish("go-hosted", escMod, mod, "v1.0.0")
+	f.dev.publish("go-hosted", escMod, mod, "v1.2.0-beta.1")
 	up.Put(escMod+"/@v/list", []byte("v0.9.0\nv1.1.0\n"))
 	up.Put(escMod+"/@latest", []byte(`{"Version":"v1.1.0","Time":"2025-01-01T00:00:00Z","Origin":{"VCS":"git"}}`))
 	up.Put(escMod+"/@v/v0.9.0.info", []byte(`{"Version":"v0.9.0","Time":"2024-01-01T00:00:00Z"}`))
-	f.dev.publish("go-hosted", escMod, mod, "v1.0.0")
-	f.dev.publish("go-hosted", escMod, mod, "v1.2.0-beta.1")
 
 	if got := f.anon.mustGet("go-group/" + escMod + "/@v/list"); string(got.body) != "v0.9.0\nv1.0.0\nv1.1.0\nv1.2.0-beta.1\n" {
 		t.Fatalf("merged list = %q", got.body)

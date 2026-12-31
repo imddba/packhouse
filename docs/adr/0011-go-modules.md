@@ -17,7 +17,7 @@ ADR 0008 把 Go 格式的 hosted、proxy、group 仓库放进 0.2。功能设计
 - **版本列表与 latest**：`@v/list` 不含伪版本（GOPROXY 协议要求）。`@latest` 选正式版中最高的，没有正式版时选预发布版中最高的，都没有时选伪版本中最高的。group 合并各成员的 `@v/list` 后按语义化版本排序；`@latest` 先取各成员的结果，再按同样的规则挑一个，原样返回那个成员的响应体。
 - **proxy**：只转发上游 GOPROXY（默认 `https://proxy.golang.org`）。`@v/list`、`@latest` 和非规范版本的 `.info`（如 `@v/master.info`，用于解析分支）按可变内容缓存；规范版本的 `.info`、`.mod`、`.zip` 不可变。
 - **校验库**：`/sumdb/<名称>/supported` 由 proxy 仓库直接应答 200；`latest`、`lookup/...`、`tile/...` 原样转发到上游校验库，不缓存（go 命令自己在模块缓存里缓存）。名称和地址按 proxy 仓库配置（`sumdb_name`、`sumdb_url`，默认 `sum.golang.org` 和 `https://sum.golang.org`），转发不带 proxy 仓库的上游凭证，熔断和并发上限与 GOPROXY 上游分开计算。group 把请求交给第一个名称匹配的 proxy 成员；hosted 不提供校验库。仅缓存模式的 proxy 不转发校验库请求。
-- **内部模块不查校验库的规则留到命名空间功能**：设计 7.2 要求内部模块前缀的校验库查询直接拒绝，依赖 ADR 0010 的内部命名空间。适配器提供 `gomod.SumDBPolicy` 钩子（`app.Options.SumDBPolicy`），`lookup` 请求先交给它判断，默认全部放行；命名空间功能接入时实现这个钩子即可。内部命名空间不回源（3.4 规则一）同样留给命名空间功能。
+- **内部命名空间规则**：ADR 0010 的命名空间对 Go 同样生效。校验库的 `lookup` 请求先经过 `gomod.SumDBPolicy` 判断，默认实现 `gomod.NamespaceSumDB` 对已批准的 Go 命名空间里的模块返回 403，提示把前缀加进 `GONOSUMDB`；内部命名空间不回源（3.4 规则一）由引擎统一处理；向 hosted 发布新模块前查上游（规则三）用上游的 `<转义后的模块路径>/@v/list` 探测，上游返回 200（包括只有伪版本时的空列表）即视为同名模块存在。
 - **发布工具**：`packhouse go-publish` 是服务端二进制的子命令，用 `golang.org/x/mod/zip.CreateFromDir` 打包目录，版本取 `--version`，省略时取指向 HEAD 的 Git 标签（子目录模块取 `<子目录>/vX.Y.Z` 形式的标签），先传 `.mod` 再传 `.zip`，Token 从环境变量 `PKG_TOKEN` 读取并以 Bearer 发送。
 - **门户上传**：`POST /api/v1/repositories/{name}/go/upload`，表单字段 `module`、`version`、可选的 `mod` 和必填的 `zip`，走与 PUT 相同的发布逻辑。
 - **默认仓库**：bootstrap 的 `--default-repositories` 同时创建 `go-hosted`（禁止覆盖）、`go-proxy` 和 `go-group`（写入成员 `go-hosted`），并检查 `<前缀>go-hosted` 桶；`--go-upstream`、`--go-sumdb-url` 可改上游。
@@ -25,4 +25,4 @@ ADR 0008 把 Go 格式的 hosted、proxy、group 仓库放进 0.2。功能设计
 
 ## 后果
 
-已经用旧版 bootstrap 部署的环境再次执行 `bootstrap --default-repositories` 时需要 `<前缀>go-hosted` 桶。go 命令的 `GOPROXY` 只配 group 地址时，内部模块名在命名空间功能上线前仍会被 group 的 proxy 成员发往上游 GOPROXY 查询（结果是 404），上线前需要保密的模块名应等命名空间规则完成后再迁入。
+已经用旧版 bootstrap 部署的环境再次执行 `bootstrap --default-repositories` 时需要 `<前缀>go-hosted` 桶。内部模块的前缀需要先登记为 Go 命名空间，否则发布时会按规则三查上游，查询校验库时也不会被拒绝。

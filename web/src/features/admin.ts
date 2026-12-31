@@ -36,8 +36,12 @@ export function useResetPassword() {
   });
 }
 
-export function useGroups() {
-  return useQuery({ queryKey: ["groups"], queryFn: async () => (await unwrap(api.GET("/groups"))).items });
+export function useGroups(enabled = true) {
+  return useQuery({
+    queryKey: ["groups"],
+    queryFn: async () => (await unwrap(api.GET("/groups"))).items,
+    enabled,
+  });
 }
 
 export function useGrants() {

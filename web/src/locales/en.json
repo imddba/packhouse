@@ -13,6 +13,7 @@
     "language": "Language",
     "login": "Log in",
     "logout": "Log out",
+    "namespaces": "Namespaces",
     "repositories": "Repositories",
     "search": "Search",
     "tokens": "Tokens",
@@ -57,7 +58,8 @@
     "format": "Format",
     "type": "Type",
     "policy": "Version policy",
-    "url": "URL"
+    "url": "URL",
+    "upstreamNameCheckOff": "Upstream name check off"
   },
   "repositoryType": { "hosted": "Hosted", "proxy": "Proxy", "group": "Group" },
   "versionPolicy": { "release": "Release", "snapshot": "Snapshot", "mixed": "Mixed" },
@@ -136,6 +138,34 @@
     "goMod": "go.mod (optional)",
     "noZip": "Choose the module zip"
   },
+  "namespaceStatus": { "pending": "Pending", "approved": "Approved" },
+  "namespaces": {
+    "title": "Internal namespaces",
+    "description": "Registered prefixes belong to internal packages. Packages under them are always resolved from internal repositories and never from upstream.",
+    "new": "Request a namespace",
+    "format": "Format",
+    "formats": { "maven": "Maven", "go": "Go" },
+    "prefix": "Prefix",
+    "prefixHint": {
+      "maven": "groupId prefix, e.g. com.company",
+      "go": "Module path prefix, e.g. git.example.com/"
+    },
+    "ownerGroup": "Owner group",
+    "chooseGroup": "Choose a group",
+    "noGroups": "You must belong to a group to request a namespace. Ask an administrator to add you to one.",
+    "submit": "Submit request",
+    "requested": "Request for {{prefix}} submitted; it takes effect after an administrator approves it.",
+    "registered": "Namespace {{prefix}} registered.",
+    "status": "Status",
+    "allStatuses": "All statuses",
+    "requestedBy": "Requested by",
+    "reviewedBy": "Approved by",
+    "empty": "No namespaces yet",
+    "approve": "Approve",
+    "reject": "Reject",
+    "confirmReject": "Reject the request for {{prefix}}?",
+    "confirmDelete": "Delete namespace {{prefix}}? Packages under it are no longer protected from upstream packages with the same name."
+  },
   "tokens": {
     "title": "Access tokens",
     "description": "Command-line tools and CI use tokens. Tokens are verified locally and do not depend on the login system.",
@@ -178,6 +208,8 @@
     "allowedNames": "Allowed names",
     "allowedNamesHint": "One glob per line, e.g. com/company/*. Empty means unrestricted.",
     "maxFileSize": "Max file size (MiB)",
+    "upstreamNameCheck": "Check upstream for the same package name before publishing",
+    "upstreamNameCheckHint": "When a new package name is published for the first time outside the registered namespaces, reject it if an upstream already has a package with that name.",
     "upstreamUrl": "Upstream URL",
     "mode": "Mode",
     "modeOnline": "Online",

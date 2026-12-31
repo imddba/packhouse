@@ -24,6 +24,25 @@ fi
 
 step() { echo "-- $*"; }
 
+api() {
+  curl -sS -o "$work/api.out" -w '%{http_code}' -H "Authorization: Bearer $PKG_E2E_TOKEN" -H 'Content-Type: application/json' "$@"
+}
+
+admin_group="$(api "$base/api/v1/session" >/dev/null; python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["groups"][0])' "$work/api.out" 2>/dev/null || true)"
+admin_group="${admin_group:-pkg-admins}"
+
+step "register internal namespace git.example.com/"
+status="$(api -X POST "$base/api/v1/namespaces" -d "{\"format\":\"go\",\"prefix\":\"git.example.com/\",\"owner_group\":\"$admin_group\"}")"
+case "$status" in
+  201 | 409) ;;
+  *) echo "register namespace: status $status: $(cat "$work/api.out")" >&2; exit 1 ;;
+esac
+
+step "checksum database refuses internal modules"
+status="$(api "$group/sumdb/sum.golang.org/lookup/$escaped@v1.0.0")"
+test "$status" = 403
+grep -q GONOSUMDB "$work/api.out"
+
 step "publish $module@$version to go-hosted with go-publish"
 PKG_TOKEN="$PKG_E2E_TOKEN" "$packhouse" go-publish --repository "$hosted" --dir "$work/lib" --version "$version"
 

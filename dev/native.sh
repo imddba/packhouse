@@ -100,8 +100,8 @@ start_seaweedfs() {
   fi
   command -v weed >/dev/null || { echo "weed (SeaweedFS) is not on PATH" >&2; exit 1; }
   mkdir -p "$data/seaweedfs"
-  nohup weed server -ip=127.0.0.1 -ip.bind=127.0.0.1 -dir="$data/seaweedfs" \
-    -master.port=9333 -volume.port=18080 -volume.max=50 -master.volumeSizeLimitMB=64 \
+  WEED_MASTER_VOLUME_GROWTH_COPY_1=1 nohup weed server -ip=127.0.0.1 -ip.bind=127.0.0.1 -dir="$data/seaweedfs" \
+    -master.port=9333 -volume.port=18080 -volume.max=500 -master.volumeSizeLimitMB=64 \
     -filer -filer.port=8888 -s3 -s3.port="$s3_port" -s3.config="$root/dev/seaweedfs-s3.json" \
     >"$data/seaweedfs.log" 2>&1 &
   echo $! >"$pidfile"
