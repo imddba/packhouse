@@ -142,25 +142,25 @@ func TestHostedRepository(t *testing.T) {
 	t.Run("delete restore and republish", func(t *testing.T) {
 		repo := h.hosted(engine.WriteDenyRedeploy, nil)
 		a := h.put(repo, "g/d/1/d-1.jar", []byte("first"))
-		deleted := must(h.eng.DeleteAsset(h.ctx, repo, "g/d/1/d-1.jar"))(t)
+		deleted := must(h.eng.DeleteAsset(h.ctx, repo, "g/d/1/d-1.jar", "tester"))(t)
 		if deleted.ID != a.ID {
 			t.Fatalf("deleted %d, want %d", deleted.ID, a.ID)
 		}
 		if _, err := h.eng.FindVisibleAsset(h.ctx, repo, "g/d/1/d-1.jar"); !apperr.Is(err, apperr.NotFound) {
 			t.Fatalf("deleted asset still visible: %v", err)
 		}
-		if _, err := h.eng.DeleteAsset(h.ctx, repo, "g/d/1/d-1.jar"); !apperr.Is(err, apperr.NotFound) {
+		if _, err := h.eng.DeleteAsset(h.ctx, repo, "g/d/1/d-1.jar", "tester"); !apperr.Is(err, apperr.NotFound) {
 			t.Fatalf("second delete error = %v", err)
 		}
-		testkit.NoErr(t, h.eng.RestoreAsset(h.ctx, repo, a.ID), "restore")
+		testkit.NoErr(t, h.eng.RestoreAsset(h.ctx, repo, a.ID, "tester"), "restore")
 		c := must(h.eng.OpenHosted(h.ctx, repo, "g/d/1/d-1.jar", nil))(t)
 		if got := readContent(t, c); got != "first" {
 			t.Fatalf("restored content = %q", got)
 		}
-		if err := h.eng.RestoreAsset(h.ctx, repo, a.ID); !apperr.Is(err, apperr.NotFound) {
+		if err := h.eng.RestoreAsset(h.ctx, repo, a.ID, "tester"); !apperr.Is(err, apperr.NotFound) {
 			t.Fatalf("restore of visible asset error = %v", err)
 		}
-		must(h.eng.DeleteAsset(h.ctx, repo, "g/d/1/d-1.jar"))(t)
+		must(h.eng.DeleteAsset(h.ctx, repo, "g/d/1/d-1.jar", "tester"))(t)
 		again := h.put(repo, "g/d/1/d-1.jar", []byte("second"))
 		if again.ID == a.ID || again.Checksums != engine.SumBytes([]byte("second")) {
 			t.Fatalf("republished asset = %+v", again)
@@ -270,7 +270,7 @@ func TestHostedRepositoryFailures(t *testing.T) {
 	t.Run("removing a deleted row before republish fails", func(t *testing.T) {
 		repo := h.hosted(engine.WriteDenyRedeploy, nil)
 		h.put(repo, "a.jar", []byte("a"))
-		must(h.eng.DeleteAsset(h.ctx, repo, "a.jar"))(t)
+		must(h.eng.DeleteAsset(h.ctx, repo, "a.jar", "tester"))(t)
 		h.store.fail("RemoveAssetRow", boom)
 		_, err := h.eng.Put(h.ctx, engine.PutRequest{Repo: repo, Path: "a.jar", Body: strings.NewReader("b")})
 		h.store.fail("RemoveAssetRow", nil)
@@ -283,7 +283,7 @@ func TestHostedRepositoryFailures(t *testing.T) {
 		repo := h.hosted(engine.WriteDenyRedeploy, nil)
 		h.put(repo, "a.jar", []byte("a"))
 		h.store.fail("MarkAssetDeleted", boom)
-		_, err := h.eng.DeleteAsset(h.ctx, repo, "a.jar")
+		_, err := h.eng.DeleteAsset(h.ctx, repo, "a.jar", "tester")
 		h.store.fail("MarkAssetDeleted", nil)
 		if !errors.Is(err, boom) {
 			t.Fatalf("delete error = %v", err)

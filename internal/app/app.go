@@ -22,30 +22,33 @@ import (
 	"example.com/packhouse/internal/server"
 	"example.com/packhouse/internal/store/s3store"
 	"example.com/packhouse/internal/store/sqlstore"
+	"example.com/packhouse/internal/webhook"
 	"example.com/packhouse/web"
 )
 
 const downloadFlushInterval = time.Minute
 
 type App struct {
-	Config  config.Config
-	Logger  *slog.Logger
-	Clock   clock.Clock
-	Store   *sqlstore.Store
-	Blobs   *s3store.Store
-	Engine  *engine.Engine
-	Repos   *engine.RepoCache
-	Auth    *auth.Service
-	Authz   *auth.Authorizer
-	Handler http.Handler
+	Config   config.Config
+	Logger   *slog.Logger
+	Clock    clock.Clock
+	Store    *sqlstore.Store
+	Blobs    *s3store.Store
+	Engine   *engine.Engine
+	Repos    *engine.RepoCache
+	Auth     *auth.Service
+	Authz    *auth.Authorizer
+	Webhooks *webhook.Service
+	Handler  http.Handler
 }
 
 type Options struct {
-	Config    config.Config
-	Logger    *slog.Logger
-	Clock     clock.Clock
-	Transport http.RoundTripper
-	Portal    fs.FS
+	Config           config.Config
+	Logger           *slog.Logger
+	Clock            clock.Clock
+	Transport        http.RoundTripper
+	WebhookTransport http.RoundTripper
+	Portal           fs.FS
 }
 
 func New(o Options) (*App, error) {
@@ -63,11 +66,19 @@ func New(o Options) (*App, error) {
 	blobs := s3store.New(s3store.Options{Endpoint: cfg.S3.Endpoint, Region: cfg.S3.Region, AccessKey: cfg.S3.AccessKey, SecretKey: cfg.S3.SecretKey})
 	metrics := obs.NewMetrics()
 	host, _ := os.Hostname()
+	nodeID := fmt.Sprintf("%s-%d", host, os.Getpid())
 	namespaces := engine.NewNamespaces(store, o.Clock)
+	hooks := webhook.New(webhook.Options{
+		Store: store, Clock: o.Clock, Logger: o.Logger, Metrics: metrics, Transport: o.WebhookTransport, NodeID: nodeID,
+		Config: webhook.Config{
+			Interval: cfg.Webhook.Interval, Timeout: cfg.Webhook.Timeout, MaxAttempts: cfg.Webhook.MaxAttempts,
+			BackoffBase: cfg.Webhook.BackoffBase, BackoffMax: cfg.Webhook.BackoffMax, Retention: cfg.Webhook.Retention,
+		},
+	})
 	eng := engine.New(engine.Options{
 		Store: store, Blobs: blobs, Clock: o.Clock, Logger: o.Logger, Metrics: metrics,
-		NodeID: fmt.Sprintf("%s-%d", host, os.Getpid()), Upstreams: engine.NewUpstreams(o.Clock, o.Transport),
-		Namespaces: namespaces,
+		NodeID: nodeID, Upstreams: engine.NewUpstreams(o.Clock, o.Transport),
+		Namespaces: namespaces, Events: hooks,
 	})
 	repos := engine.NewRepoCache(store, o.Clock)
 	authSvc := auth.NewService(store, o.Clock, auth.Config{
@@ -82,7 +93,7 @@ func New(o Options) (*App, error) {
 			SecureCookies: cfg.Auth.SecureCookies, Version: buildinfo.Version, Commit: buildinfo.Commit,
 		},
 		Engine: eng, Repos: repos, Blobs: blobs, Auth: authSvc, Authorizer: authz, Audit: store, Maven: mavenAdapter,
-		Clock: o.Clock, Logger: o.Logger,
+		Webhooks: hooks, Clock: o.Clock, Logger: o.Logger,
 	})
 	portal := o.Portal
 	if portal == nil {
@@ -98,7 +109,7 @@ func New(o Options) (*App, error) {
 	})
 	return &App{
 		Config: cfg, Logger: o.Logger, Clock: o.Clock, Store: store, Blobs: blobs, Engine: eng, Repos: repos,
-		Auth: authSvc, Authz: authz, Handler: srv.Handler(),
+		Auth: authSvc, Authz: authz, Webhooks: hooks, Handler: srv.Handler(),
 	}, nil
 }
 
@@ -129,6 +140,7 @@ func (a *App) Serve(ctx context.Context) error {
 		errCh <- hs.Serve(ln)
 	}()
 	go a.flushLoop(ctx)
+	go a.Webhooks.Run(ctx)
 	for {
 		select {
 		case err := <-errCh:

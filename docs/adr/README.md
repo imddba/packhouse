@@ -16,3 +16,4 @@
 | [0008](0008-second-release-scope.md) | 第二个版本的范围 | 已接受 |
 | [0009](0009-mysql-implementation.md) | MySQL 实现的细节 | 已接受 |
 | [0010](0010-internal-namespaces.md) | 内部命名空间与防依赖混淆规则的实现 | 已接受 |
+| [0012](0012-purge-and-webhooks.md) | 立即清除与 webhook 的实现 | 已接受 |

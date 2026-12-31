@@ -14,6 +14,8 @@ type Db = {
   component: Schemas["ComponentDetail"];
   browse: Record<string, Schemas["BrowseEntry"][]>;
   namespaces: Schemas["Namespace"][];
+  webhooks: Schemas["Webhook"][];
+  deliveries: Schemas["WebhookDelivery"][];
   requests: { method: string; path: string; body?: unknown; headers: Headers }[];
 };
 
@@ -199,6 +201,42 @@ function initial(): Db {
         updated_at: now,
       },
     ],
+    webhooks: [
+      {
+        id: 1,
+        name: "chat",
+        url: "https://hooks.example/chat",
+        events: ["asset.published", "version.purged"],
+        repository: "maven-releases",
+        package_pattern: "com.company.*",
+        enabled: true,
+        created_by: "admin",
+        created_at: now,
+        updated_at: now,
+      },
+    ],
+    deliveries: [
+      {
+        id: 5,
+        event_id: "e5",
+        event_type: "asset.published",
+        status: "pending",
+        attempts: 2,
+        last_status_code: 502,
+        last_error: "endpoint returned HTTP 502",
+        next_attempt_at: now,
+        created_at: now,
+      },
+      {
+        id: 4,
+        event_id: "e4",
+        event_type: "version.purged",
+        status: "succeeded",
+        attempts: 1,
+        last_status_code: 200,
+        created_at: now,
+      },
+    ],
     requests: [],
   };
 }
@@ -231,6 +269,29 @@ const handlers = [
   http.all("*/api/v1/*", async ({ request }) => {
     await record(request);
     return undefined;
+  }),
+  http.post("*/api/internal/purge", async ({ request }) => {
+    await record(request);
+    const body = (await request.json()) as {
+      repository: string;
+      path?: string;
+      target: string;
+      deny?: boolean;
+    };
+    if (body.path === "conflict.jar") return err(503, "unavailable", "storage delete failed");
+    const files =
+      body.target === "version"
+        ? [
+            { path: "com/company/demo/demo-lib/1.0.0/demo-lib-1.0.0.jar", sha256: "a".repeat(64) },
+            { path: "com/company/demo/demo-lib/1.0.0/demo-lib-1.0.0.pom", sha256: "d".repeat(64) },
+          ]
+        : [{ path: body.path ?? "", sha256: "a".repeat(64) }];
+    return HttpResponse.json({
+      repository: body.repository,
+      files,
+      version_purged: body.target === "version",
+      denied: !!body.deny,
+    });
   }),
   http.get("*/api/v1/system/info", () =>
     HttpResponse.json({
@@ -413,6 +474,55 @@ const handlers = [
   http.delete("*/api/v1/namespaces/:id", ({ params }) => {
     db.namespaces = db.namespaces.filter((n) => n.id !== Number(params.id));
     return new HttpResponse(null, { status: 204 });
+  }),
+  http.get("*/api/v1/webhooks", () => HttpResponse.json({ items: db.webhooks })),
+  http.post("*/api/v1/webhooks", async ({ request }) => {
+    const body = (await request.json()) as Schemas["WebhookInput"];
+    if (!body.url.startsWith("http"))
+      return err(400, "invalid_argument", "url must be an absolute http or https URL");
+    const hook: Schemas["Webhook"] = {
+      ...body,
+      id: 10 + db.webhooks.length,
+      enabled: body.enabled ?? true,
+      created_by: "admin",
+      created_at: now,
+      updated_at: now,
+    };
+    delete (hook as { secret?: string }).secret;
+    db.webhooks.push(hook);
+    return HttpResponse.json(
+      { webhook: hook, secret: body.secret || "generated-secret-value" },
+      { status: 201 },
+    );
+  }),
+  http.put("*/api/v1/webhooks/:id", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["WebhookInput"];
+    const hook = db.webhooks.find((w) => w.id === Number(params.id));
+    if (!hook) return err(404, "not_found", "webhook not found");
+    Object.assign(hook, body);
+    return HttpResponse.json(hook);
+  }),
+  http.delete("*/api/v1/webhooks/:id", ({ params }) => {
+    db.webhooks = db.webhooks.filter((w) => w.id !== Number(params.id));
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.post("*/api/v1/webhooks/:id/test", ({ params }) => {
+    const ok = Number(params.id) === 1;
+    return HttpResponse.json({
+      id: 9,
+      event_id: "ping",
+      event_type: "ping",
+      status: ok ? "succeeded" : "failed",
+      attempts: 1,
+      last_status_code: ok ? 204 : undefined,
+      last_error: ok ? undefined : "connection refused",
+      created_at: now,
+    });
+  }),
+  http.get("*/api/v1/webhooks/:id/deliveries", ({ request }) => {
+    const cursor = new URL(request.url).searchParams.get("cursor");
+    if (cursor) return HttpResponse.json({ items: db.deliveries.slice(1) });
+    return HttpResponse.json({ items: db.deliveries.slice(0, 1), next_cursor: "d2" });
   }),
 ];
 

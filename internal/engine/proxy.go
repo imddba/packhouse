@@ -48,6 +48,9 @@ func (e *Engine) OpenProxy(ctx context.Context, repo Repository, p string, opt P
 	if repo.Type != TypeProxy {
 		return Content{}, apperr.New(apperr.Invalid, "not a proxy repository")
 	}
+	if err := e.deniedPath(ctx, repo, p); err != nil {
+		return Content{}, err
+	}
 	if err := e.internalNamespace(ctx, repo, p); err != nil {
 		return Content{}, err
 	}

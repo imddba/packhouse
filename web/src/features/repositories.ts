@@ -9,10 +9,11 @@ export function useRepositories() {
   });
 }
 
-export function useRepository(name: string) {
+export function useRepository(name: string, enabled = true) {
   return useQuery({
     queryKey: ["repositories", name],
     queryFn: () => unwrap(api.GET("/repositories/{name}", { params: { path: { name } } })),
+    enabled,
   });
 }
 

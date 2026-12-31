@@ -119,6 +119,7 @@ export function AdminLayout() {
     ["/admin/repositories", t("admin.repositories")],
     ["/admin/users", t("admin.users")],
     ["/admin/grants", t("admin.grants")],
+    ["/admin/webhooks", t("webhooks.title")],
     ["/admin/audit", t("admin.audit")],
   ] as const;
   return (

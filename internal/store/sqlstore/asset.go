@@ -130,6 +130,9 @@ func (s *Store) CommitAsset(ctx context.Context, c model.CommitAsset) (model.Ass
 			if err != nil {
 				return err
 			}
+			if err := reusePurgedVersion(tx, verID, c.ReusePurged, c.Now); err != nil {
+				return err
+			}
 			a.PackageID, a.VersionID = &pkgID, &verID
 		}
 		res := tx.Model(&assetRow{}).Where("repository_id = ? AND id = ?", a.RepositoryID, a.ID).Updates(map[string]any{
@@ -184,6 +187,21 @@ func upsertCoordinates(tx *gorm.DB, d Driver, repoID int64, co model.Coordinates
 	return pkgID, verID, nil
 }
 
+func reusePurgedVersion(tx *gorm.DB, versionID int64, allowed bool, now time.Time) error {
+	var status string
+	if err := tx.Raw(`SELECT status FROM version WHERE id = ?`, versionID).Scan(&status).Error; err != nil {
+		return translate(err, "version")
+	}
+	if status != string(model.VersionPurged) {
+		return nil
+	}
+	if !allowed {
+		return apperr.New(apperr.Conflict, "this version was purged and its version number cannot be published again; publish a new version")
+	}
+	err := tx.Exec(`UPDATE version SET status = ?, published_at = ?, updated_at = ? WHERE id = ?`, string(model.VersionNormal), now, now, versionID).Error
+	return translate(err, "version")
+}
+
 func insertDirectories(tx *gorm.DB, driver Driver, repoID int64, dirs []string, now time.Time) error {
 	stmt := `INSERT INTO directory (repository_id, path_hash, parent_hash, path, name, created_at, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?) ` + driver.pick(`ON CONFLICT (repository_id, path_hash) DO NOTHING`, `ON DUPLICATE KEY UPDATE path_hash = path_hash`)
@@ -229,6 +247,111 @@ func (s *Store) MarkAssetDeleted(ctx context.Context, repoID, id int64, at time.
 
 func (s *Store) RestoreAsset(ctx context.Context, repoID, id int64, at time.Time) error {
 	return s.setAssetStatus(ctx, repoID, id, model.AssetDeleted, model.AssetVisible, nil, at)
+}
+
+func (s *Store) MarkAssetPurging(ctx context.Context, repoID, id int64, at time.Time) (model.Asset, error) {
+	ctx, cancel := s.ctx(ctx)
+	defer cancel()
+	var out model.Asset
+	err := s.transaction(ctx, func(tx *gorm.DB) error {
+		var row assetRow
+		if err := tx.Where("repository_id = ? AND id = ?", repoID, id).Take(&row).Error; err != nil {
+			return translate(err, "file")
+		}
+		if row.Status == string(model.AssetPending) {
+			return apperr.New(apperr.Conflict, "an upload to this path is still in progress")
+		}
+		if err := markPurging(tx, []assetRow{row}, at); err != nil {
+			return err
+		}
+		row.Status = string(model.AssetPurging)
+		out = row.toEngine()
+		return nil
+	})
+	return out, err
+}
+
+func (s *Store) MarkVersionPurged(ctx context.Context, versionID int64, at time.Time) ([]model.Asset, error) {
+	ctx, cancel := s.ctx(ctx)
+	defer cancel()
+	var out []model.Asset
+	err := s.transaction(ctx, func(tx *gorm.DB) error {
+		var ver versionRow
+		if err := tx.Where("id = ?", versionID).Take(&ver).Error; err != nil {
+			return translate(err, "version")
+		}
+		if err := tx.Model(&versionRow{}).Where("id = ?", versionID).
+			Updates(map[string]any{"status": string(model.VersionPurged), "updated_at": at}).Error; err != nil {
+			return translate(err, "version")
+		}
+		var rows []assetRow
+		if err := tx.Where("version_id = ? AND status <> ?", versionID, string(model.AssetPending)).Order("path").Find(&rows).Error; err != nil {
+			return translate(err, "file")
+		}
+		if err := markPurging(tx, rows, at); err != nil {
+			return err
+		}
+		if err := tx.Exec(`UPDATE package SET revision = revision + 1, updated_at = ? WHERE id = ?`, at, ver.PackageID).Error; err != nil {
+			return translate(err, "package")
+		}
+		out = make([]model.Asset, 0, len(rows))
+		for _, r := range rows {
+			r.Status = string(model.AssetPurging)
+			out = append(out, r.toEngine())
+		}
+		return nil
+	})
+	return out, err
+}
+
+func markPurging(tx *gorm.DB, rows []assetRow, at time.Time) error {
+	packages := map[int64]bool{}
+	for _, row := range rows {
+		deletedAt := at
+		if row.DeletedAt != nil {
+			deletedAt = *row.DeletedAt
+		}
+		if err := tx.Model(&assetRow{}).Where("repository_id = ? AND id = ?", row.RepositoryID, row.ID).
+			Updates(map[string]any{"status": string(model.AssetPurging), "deleted_at": deletedAt, "updated_at": at}).Error; err != nil {
+			return translate(err, "file")
+		}
+		if row.PackageID != nil && row.Status != string(model.AssetPurging) {
+			packages[*row.PackageID] = true
+		}
+	}
+	for id := range packages {
+		if err := tx.Exec(`UPDATE package SET revision = revision + 1, updated_at = ? WHERE id = ?`, at, id).Error; err != nil {
+			return translate(err, "package")
+		}
+	}
+	return nil
+}
+
+func (s *Store) RemovePurgedAsset(ctx context.Context, repoID, id int64) error {
+	ctx, cancel := s.ctx(ctx)
+	defer cancel()
+	err := s.db.WithContext(ctx).Where("repository_id = ? AND id = ? AND status = ?", repoID, id, string(model.AssetPurging)).Delete(&assetRow{}).Error
+	return translate(err, "file")
+}
+
+func (s *Store) FindVersion(ctx context.Context, packageID int64, version string) (model.Version, error) {
+	ctx, cancel := s.ctx(ctx)
+	defer cancel()
+	var row versionRow
+	if err := s.db.WithContext(ctx).Where("package_id = ? AND version = ?", packageID, version).Take(&row).Error; err != nil {
+		return model.Version{}, translate(err, "version")
+	}
+	return row.toEngine(), nil
+}
+
+func (s *Store) GetVersion(ctx context.Context, id int64) (model.Version, error) {
+	ctx, cancel := s.ctx(ctx)
+	defer cancel()
+	var row versionRow
+	if err := s.db.WithContext(ctx).Where("id = ?", id).Take(&row).Error; err != nil {
+		return model.Version{}, translate(err, "version")
+	}
+	return row.toEngine(), nil
 }
 
 func (s *Store) RecordDownloads(ctx context.Context, counts []model.DownloadCount) error {

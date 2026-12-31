@@ -6,6 +6,7 @@ type CommitAsset struct {
 	Asset       Asset
 	Coordinates *Coordinates
 	Directories []string
+	ReusePurged bool
 	Now         time.Time
 }
 

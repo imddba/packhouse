@@ -11,6 +11,7 @@ import { AdminGrantsPage } from "@/pages/admin-grants";
 import { AdminRepositoriesPage } from "@/pages/admin-repositories";
 import { EditRepositoryPage, NewRepositoryPage } from "@/pages/admin-repository-form";
 import { AdminUsersPage } from "@/pages/admin-users";
+import { AdminWebhooksPage } from "@/pages/admin-webhooks";
 import { ComponentPage } from "@/pages/component";
 import { LoginPage } from "@/pages/login";
 import { NamespacesPage } from "@/pages/namespaces";
@@ -82,6 +83,7 @@ export const routes: RouteObject[] = [
           { path: "repositories/:name/edit", element: <EditRepositoryPage /> },
           { path: "users", element: <AdminUsersPage /> },
           { path: "grants", element: <AdminGrantsPage /> },
+          { path: "webhooks", element: <AdminWebhooksPage /> },
           { path: "audit", element: <AdminAuditPage /> },
         ],
       },

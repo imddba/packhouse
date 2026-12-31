@@ -54,6 +54,10 @@ func (s *Server) toRepository(ctx context.Context, r engine.Repository, p engine
 			StaleGraceSeconds: intPtr(c.Proxy.StaleGraceSeconds), AuthType: &authType,
 			AuthUsername: strPtr(c.Proxy.Auth.Username), AuthHeader: strPtr(c.Proxy.Auth.Header), HttpProxy: strPtr(c.Proxy.HTTPProxy),
 		}
+		if len(c.Proxy.DenyPaths) > 0 {
+			deny := slices.Clone(c.Proxy.DenyPaths)
+			out.Proxy.DenyPaths = &deny
+		}
 	}
 	if r.Type == engine.TypeGroup {
 		members := make([]string, 0, len(r.Members))
@@ -252,10 +256,37 @@ func applyProxy(c *engine.RepoConfig, in *gen.ProxySettings) error {
 			pc.Auth.Value = secret
 		}
 	}
+	if in.DenyPaths != nil {
+		deny, err := cleanDenyPaths(*in.DenyPaths)
+		if err != nil {
+			return err
+		}
+		pc.DenyPaths = deny
+	} else if prev != nil {
+		pc.DenyPaths = prev.DenyPaths
+	}
 	c.Proxy = pc
 	c.Group = nil
 	c.WritePolicy, c.VersionPolicy, c.NameCheck = "", "", nil
 	return nil
+}
+
+func cleanDenyPaths(in []string) ([]string, error) {
+	var out []string
+	for _, raw := range in {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			continue
+		}
+		p, err := engine.CleanPath(raw)
+		if err != nil || p == "" {
+			return nil, apperr.New(apperr.Invalid, "deny path is invalid: "+raw)
+		}
+		if !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out, nil
 }
 
 func (s *Server) applyGroup(ctx context.Context, repo *engine.Repository, in gen.RepositorySettings) error {
@@ -628,9 +659,9 @@ func (s *Server) assetAction(w http.ResponseWriter, r *http.Request, name string
 	action := "delete"
 	if restore {
 		action = "restore"
-		err = s.eng.RestoreAsset(ctx, repo, id)
+		err = s.eng.RestoreAsset(ctx, repo, id, p.Username)
 	} else {
-		_, err = s.eng.DeleteAsset(ctx, repo, a.Path)
+		_, err = s.eng.DeleteAsset(ctx, repo, a.Path, p.Username)
 	}
 	if err != nil {
 		s.fail(w, r, err)

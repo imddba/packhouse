@@ -205,6 +205,30 @@ type harness struct {
 	bucket string
 	eng    *engine.Engine
 	ups    *engine.Upstreams
+	events *eventRecorder
+}
+
+type eventRecorder struct {
+	mu     sync.Mutex
+	events []engine.Event
+}
+
+func (r *eventRecorder) Notify(_ context.Context, e engine.Event) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.events = append(r.events, e)
+}
+
+func (r *eventRecorder) ofType(t engine.EventType) []engine.Event {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []engine.Event
+	for _, e := range r.events {
+		if e.Type == t {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 func newHarness(t *testing.T) *harness {
@@ -221,6 +245,7 @@ func newHarness(t *testing.T) *harness {
 		blobs:  &faultBlobs{Blobs: s3.Blobs()},
 		bucket: s3.Bucket(t, "engine"),
 		ups:    engine.NewUpstreams(clk, nil),
+		events: &eventRecorder{},
 	}
 	h.eng = h.engine("n1")
 	return h
@@ -235,6 +260,7 @@ func (h *harness) engine(node string) *engine.Engine {
 		Metrics:   obs.NewMetrics(),
 		NodeID:    node,
 		Upstreams: h.ups,
+		Events:    h.events,
 	})
 }
 

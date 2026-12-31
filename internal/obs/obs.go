@@ -24,6 +24,14 @@ const (
 	FieldRule       = "rule"
 	FieldPackage    = "package"
 	FieldUpstream   = "upstream"
+	FieldWebhook    = "webhook"
+	FieldEvent      = "event"
+	FieldEventID    = "event_id"
+	FieldDelivery   = "delivery"
+	FieldAttempt    = "attempt"
+	FieldVersion    = "version"
+	FieldCount      = "count"
+	FieldDeny       = "deny"
 )
 
 func NewLogger(w io.Writer, level, format string) *slog.Logger {
@@ -57,12 +65,13 @@ func RequestID(ctx context.Context) string {
 }
 
 type Metrics struct {
-	Registry        *prometheus.Registry
-	HTTPRequests    *prometheus.CounterVec
-	HTTPDuration    *prometheus.HistogramVec
-	UpstreamFetches *prometheus.CounterVec
-	CacheResults    *prometheus.CounterVec
-	NamespaceRules  *prometheus.CounterVec
+	Registry          *prometheus.Registry
+	HTTPRequests      *prometheus.CounterVec
+	HTTPDuration      *prometheus.HistogramVec
+	UpstreamFetches   *prometheus.CounterVec
+	CacheResults      *prometheus.CounterVec
+	NamespaceRules    *prometheus.CounterVec
+	WebhookDeliveries *prometheus.CounterVec
 }
 
 func NewMetrics() *Metrics {
@@ -90,11 +99,15 @@ func NewMetrics() *Metrics {
 			Name: "pkg_namespace_rule_hits_total",
 			Help: "Dependency confusion rule hits by repository and rule.",
 		}, []string{"repo", "rule"}),
+		WebhookDeliveries: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "pkg_webhook_deliveries_total",
+			Help: "Webhook delivery attempts by result: success, retry, failed or enqueue_error.",
+		}, []string{"result"}),
 	}
 	reg.MustRegister(
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
-		m.HTTPRequests, m.HTTPDuration, m.UpstreamFetches, m.CacheResults, m.NamespaceRules,
+		m.HTTPRequests, m.HTTPDuration, m.UpstreamFetches, m.CacheResults, m.NamespaceRules, m.WebhookDeliveries,
 	)
 	return m
 }

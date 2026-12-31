@@ -135,3 +135,28 @@ func (s *Store) ListProxyEntries(ctx context.Context, repoID int64, dirPath, cur
 	}
 	return page, nil
 }
+
+func (s *Store) HideProxyEntry(ctx context.Context, repoID int64, path string, at time.Time) (model.ProxyEntry, error) {
+	ctx, cancel := s.ctx(ctx)
+	defer cancel()
+	var out model.ProxyEntry
+	err := s.transaction(ctx, func(tx *gorm.DB) error {
+		var row proxyRow
+		if err := tx.Where("repository_id = ? AND path_hash = ?", repoID, pathHash(path)).Take(&row).Error; err != nil {
+			return translate(err, "cache entry")
+		}
+		if err := tx.Model(&proxyRow{}).Where("repository_id = ? AND id = ?", repoID, row.ID).
+			Updates(map[string]any{"fetched_at": nil, "expires_at": nil, "updated_at": at}).Error; err != nil {
+			return translate(err, "cache entry")
+		}
+		out = row.toEngine()
+		return nil
+	})
+	return out, err
+}
+
+func (s *Store) DeleteProxyEntry(ctx context.Context, repoID int64, path string) error {
+	ctx, cancel := s.ctx(ctx)
+	defer cancel()
+	return translate(s.db.WithContext(ctx).Where("repository_id = ? AND path_hash = ?", repoID, pathHash(path)).Delete(&proxyRow{}).Error, "cache entry")
+}

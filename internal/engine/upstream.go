@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -93,7 +94,7 @@ func (u *Upstreams) get(repo Repository) (*upstream, error) {
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if existing, ok := u.byRepo[repo.ID]; ok && existing.cfg == *cfg {
+	if existing, ok := u.byRepo[repo.ID]; ok && sameConnection(existing.cfg, *cfg) {
 		return existing, nil
 	}
 	base, err := url.Parse(strings.TrimSuffix(cfg.UpstreamURL, "/") + "/")
@@ -112,6 +113,11 @@ func (u *Upstreams) get(repo Repository) (*upstream, error) {
 	}
 	u.byRepo[repo.ID] = up
 	return up, nil
+}
+
+func sameConnection(a, b ProxyConfig) bool {
+	a.DenyPaths, b.DenyPaths = nil, nil
+	return reflect.DeepEqual(a, b)
 }
 
 func (u *Upstreams) transportFor(cfg ProxyConfig) http.RoundTripper {

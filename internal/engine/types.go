@@ -36,38 +36,47 @@ type (
 	Namespace       = model.Namespace
 	NamespaceStatus = model.NamespaceStatus
 	NamespaceFilter = model.NamespaceFilter
+	Event           = model.Event
+	EventAsset      = model.EventAsset
+	EventType       = model.EventType
 )
 
 const (
-	FormatMaven        = model.FormatMaven
-	FormatGo           = model.FormatGo
-	NamespacePending   = model.NamespacePending
-	NamespaceApproved  = model.NamespaceApproved
-	TypeHosted         = model.TypeHosted
-	TypeProxy          = model.TypeProxy
-	TypeGroup          = model.TypeGroup
-	WriteDenyRedeploy  = model.WriteDenyRedeploy
-	WriteAllowRedeploy = model.WriteAllowRedeploy
-	WriteReadOnly      = model.WriteReadOnly
-	VersionRelease     = model.VersionRelease
-	VersionSnapshot    = model.VersionSnapshot
-	VersionMixed       = model.VersionMixed
-	VisibilityPublic   = model.VisibilityPublic
-	VisibilityHidden   = model.VisibilityHidden
-	VisibilityPrivate  = model.VisibilityPrivate
-	ProxyOnline        = model.ProxyOnline
-	ProxyCacheOnly     = model.ProxyCacheOnly
-	AssetPending       = model.AssetPending
-	AssetVisible       = model.AssetVisible
-	AssetDeleted       = model.AssetDeleted
-	VersionNormal      = model.VersionNormal
-	VersionYanked      = model.VersionYanked
-	VersionDeprecated  = model.VersionDeprecated
-	VersionPurged      = model.VersionPurged
-	ActionRead         = model.ActionRead
-	ActionWrite        = model.ActionWrite
-	ActionDelete       = model.ActionDelete
-	ActionAdmin        = model.ActionAdmin
+	FormatMaven         = model.FormatMaven
+	FormatGo            = model.FormatGo
+	NamespacePending    = model.NamespacePending
+	NamespaceApproved   = model.NamespaceApproved
+	TypeHosted          = model.TypeHosted
+	TypeProxy           = model.TypeProxy
+	TypeGroup           = model.TypeGroup
+	WriteDenyRedeploy   = model.WriteDenyRedeploy
+	WriteAllowRedeploy  = model.WriteAllowRedeploy
+	WriteReadOnly       = model.WriteReadOnly
+	VersionRelease      = model.VersionRelease
+	VersionSnapshot     = model.VersionSnapshot
+	VersionMixed        = model.VersionMixed
+	VisibilityPublic    = model.VisibilityPublic
+	VisibilityHidden    = model.VisibilityHidden
+	VisibilityPrivate   = model.VisibilityPrivate
+	ProxyOnline         = model.ProxyOnline
+	ProxyCacheOnly      = model.ProxyCacheOnly
+	AssetPending        = model.AssetPending
+	AssetVisible        = model.AssetVisible
+	AssetDeleted        = model.AssetDeleted
+	AssetPurging        = model.AssetPurging
+	VersionNormal       = model.VersionNormal
+	VersionYanked       = model.VersionYanked
+	VersionDeprecated   = model.VersionDeprecated
+	VersionPurged       = model.VersionPurged
+	ActionRead          = model.ActionRead
+	ActionWrite         = model.ActionWrite
+	ActionDelete        = model.ActionDelete
+	ActionAdmin         = model.ActionAdmin
+	EventAssetPublished = model.EventAssetPublished
+	EventAssetDeleted   = model.EventAssetDeleted
+	EventAssetRestored  = model.EventAssetRestored
+	EventAssetPurged    = model.EventAssetPurged
+	EventVersionPurged  = model.EventVersionPurged
 )
 
 func Anonymous() Principal {

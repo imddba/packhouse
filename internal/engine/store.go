@@ -23,12 +23,17 @@ type AssetStore interface {
 	RemoveAssetRow(ctx context.Context, repoID, id int64) error
 	MarkAssetDeleted(ctx context.Context, repoID, id int64, at time.Time) error
 	RestoreAsset(ctx context.Context, repoID, id int64, at time.Time) error
+	MarkAssetPurging(ctx context.Context, repoID, id int64, at time.Time) (Asset, error)
+	MarkVersionPurged(ctx context.Context, versionID int64, at time.Time) ([]Asset, error)
+	RemovePurgedAsset(ctx context.Context, repoID, id int64) error
 	RecordDownloads(ctx context.Context, counts []DownloadCount) error
 }
 
 type PackageStore interface {
 	FindPackage(ctx context.Context, repoID int64, name string) (Package, error)
 	GetPackage(ctx context.Context, id int64) (Package, error)
+	FindVersion(ctx context.Context, packageID int64, version string) (Version, error)
+	GetVersion(ctx context.Context, id int64) (Version, error)
 	ListVersions(ctx context.Context, packageID int64) ([]Version, error)
 	ListVersionAssets(ctx context.Context, versionID int64) ([]Asset, error)
 	ListAssetsUnder(ctx context.Context, repoID int64, dirPath string, limit int) ([]Asset, error)
@@ -42,6 +47,8 @@ type ProxyStore interface {
 	AcquireFetchLease(ctx context.Context, repoID int64, path, owner string, now, until time.Time) (bool, error)
 	ReleaseFetchLease(ctx context.Context, repoID int64, path, owner string) error
 	ListProxyEntries(ctx context.Context, repoID int64, dirPath, cursor string, limit int) (Page[ProxyEntry], error)
+	HideProxyEntry(ctx context.Context, repoID int64, path string, at time.Time) (ProxyEntry, error)
+	DeleteProxyEntry(ctx context.Context, repoID int64, path string) error
 }
 
 type Store interface {
@@ -49,6 +56,10 @@ type Store interface {
 	AssetStore
 	PackageStore
 	ProxyStore
+}
+
+type EventSink interface {
+	Notify(ctx context.Context, e Event)
 }
 
 type Blobs interface {

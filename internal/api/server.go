@@ -20,6 +20,7 @@ import (
 	"example.com/packhouse/internal/engine"
 	"example.com/packhouse/internal/model"
 	"example.com/packhouse/internal/obs"
+	"example.com/packhouse/internal/webhook"
 )
 
 const (
@@ -42,16 +43,17 @@ type Config struct {
 }
 
 type Server struct {
-	cfg   Config
-	eng   *engine.Engine
-	repos *engine.RepoCache
-	blobs engine.Blobs
-	auth  *auth.Service
-	authz *auth.Authorizer
-	audit AuditLister
-	maven *maven.Adapter
-	clock clock.Clock
-	log   *slog.Logger
+	cfg      Config
+	eng      *engine.Engine
+	repos    *engine.RepoCache
+	blobs    engine.Blobs
+	auth     *auth.Service
+	authz    *auth.Authorizer
+	audit    AuditLister
+	maven    *maven.Adapter
+	webhooks *webhook.Service
+	clock    clock.Clock
+	log      *slog.Logger
 }
 
 type Deps struct {
@@ -63,6 +65,7 @@ type Deps struct {
 	Authorizer *auth.Authorizer
 	Audit      AuditLister
 	Maven      *maven.Adapter
+	Webhooks   *webhook.Service
 	Clock      clock.Clock
 	Logger     *slog.Logger
 }
@@ -70,7 +73,7 @@ type Deps struct {
 func New(d Deps) *Server {
 	return &Server{
 		cfg: d.Config, eng: d.Engine, repos: d.Repos, blobs: d.Blobs, auth: d.Auth, authz: d.Authorizer,
-		audit: d.Audit, maven: d.Maven, clock: d.Clock, log: d.Logger,
+		audit: d.Audit, maven: d.Maven, webhooks: d.Webhooks, clock: d.Clock, log: d.Logger,
 	}
 }
 
@@ -79,6 +82,7 @@ var _ gen.ServerInterface = (*Server)(nil)
 func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
 	r.Use(s.guard)
+	r.Post(PurgePath, s.Purge)
 	return gen.HandlerWithOptions(s, gen.ChiServerOptions{
 		BaseURL:    "/api/v1",
 		BaseRouter: r,

@@ -27,6 +27,7 @@ type Engine struct {
 	upstreams  *Upstreams
 	namespaces *Namespaces
 	metrics    *obs.Metrics
+	events     EventSink
 	nodeID     string
 	flights    singleflight.Group
 }
@@ -40,6 +41,7 @@ type Options struct {
 	NodeID     string
 	Upstreams  *Upstreams
 	Namespaces *Namespaces
+	Events     EventSink
 }
 
 func New(o Options) *Engine {
@@ -55,6 +57,7 @@ func New(o Options) *Engine {
 		upstreams:  o.Upstreams,
 		namespaces: o.Namespaces,
 		metrics:    o.Metrics,
+		events:     o.Events,
 		nodeID:     o.NodeID,
 	}
 }
@@ -100,6 +103,9 @@ func (e *Engine) Put(ctx context.Context, req PutRequest) (Asset, error) {
 	if req.Coordinates != nil && !NameAllowed(repo.Config.AllowedNames, req.Coordinates.Package) {
 		return Asset{}, apperr.New(apperr.Forbidden, "package name is not allowed in this repository")
 	}
+	if err := e.checkVersionReusable(ctx, req); err != nil {
+		return Asset{}, err
+	}
 	existing, err := e.store.FindAsset(ctx, repo.ID, p)
 	switch {
 	case err == nil:
@@ -135,6 +141,8 @@ func (e *Engine) overwrite(ctx context.Context, req PutRequest, p string, existi
 	switch existing.Status {
 	case AssetPending:
 		return Asset{}, apperr.New(apperr.Conflict, "an upload to this path is already in progress")
+	case AssetPurging:
+		return Asset{}, apperr.New(apperr.Conflict, "this file is being purged; finish the purge before uploading it again")
 	case AssetDeleted:
 		if err := e.store.RemoveAssetRow(ctx, repo.ID, existing.ID); err != nil {
 			return Asset{}, err
@@ -213,17 +221,51 @@ func (e *Engine) abandon(ctx context.Context, repo Repository, pending Asset, ca
 	}
 }
 
+func reusesPurgedVersion(req PutRequest) bool {
+	return req.Mutable || req.Repo.Config.WritePolicy == WriteAllowRedeploy
+}
+
+func (e *Engine) checkVersionReusable(ctx context.Context, req PutRequest) error {
+	if req.Coordinates == nil || reusesPurgedVersion(req) {
+		return nil
+	}
+	pkg, err := e.store.FindPackage(ctx, req.Repo.ID, req.Coordinates.Package)
+	if apperr.Is(err, apperr.NotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	v, err := e.store.FindVersion(ctx, pkg.ID, req.Coordinates.Version)
+	if apperr.Is(err, apperr.NotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if v.Status == VersionPurged {
+		return apperr.New(apperr.Conflict, "version "+v.Version+" of "+pkg.Name+" was purged and its version number cannot be published again; publish a new version")
+	}
+	return nil
+}
+
 func (e *Engine) commit(ctx context.Context, req PutRequest, a Asset, p string) (Asset, error) {
 	a.Status = AssetVisible
 	committed, err := e.store.CommitAsset(context.WithoutCancel(ctx), CommitAsset{
 		Asset:       a,
 		Coordinates: req.Coordinates,
 		Directories: ParentDirs(p),
+		ReusePurged: reusesPurgedVersion(req),
 		Now:         e.clock.Now(),
 	})
 	if err != nil {
 		return Asset{}, err
 	}
+	ev := Event{Type: EventAssetPublished, Actor: req.Actor}
+	if req.Coordinates != nil {
+		ev.Package, ev.Version = req.Coordinates.Package, req.Coordinates.Version
+	}
+	e.notify(ctx, req.Repo, ev, committed)
 	return committed, nil
 }
 
@@ -261,7 +303,7 @@ func (e *Engine) OpenHosted(ctx context.Context, repo Repository, p string, rng 
 	return Content{Asset: a, Body: body, Info: info, Source: repo.Name}, nil
 }
 
-func (e *Engine) DeleteAsset(ctx context.Context, repo Repository, p string) (Asset, error) {
+func (e *Engine) DeleteAsset(ctx context.Context, repo Repository, p, actor string) (Asset, error) {
 	a, err := e.FindVisibleAsset(ctx, repo, p)
 	if err != nil {
 		return Asset{}, err
@@ -269,11 +311,20 @@ func (e *Engine) DeleteAsset(ctx context.Context, repo Repository, p string) (As
 	if err := e.store.MarkAssetDeleted(ctx, repo.ID, a.ID, e.clock.Now()); err != nil {
 		return Asset{}, err
 	}
+	e.notify(ctx, repo, e.describe(ctx, Event{Type: EventAssetDeleted, Actor: actor}, a), a)
 	return a, nil
 }
 
-func (e *Engine) RestoreAsset(ctx context.Context, repo Repository, id int64) error {
-	return e.store.RestoreAsset(ctx, repo.ID, id, e.clock.Now())
+func (e *Engine) RestoreAsset(ctx context.Context, repo Repository, id int64, actor string) error {
+	if err := e.store.RestoreAsset(ctx, repo.ID, id, e.clock.Now()); err != nil {
+		return err
+	}
+	if e.events != nil {
+		if a, err := e.store.GetAsset(ctx, repo.ID, id); err == nil {
+			e.notify(ctx, repo, e.describe(ctx, Event{Type: EventAssetRestored, Actor: actor}, a), a)
+		}
+	}
+	return nil
 }
 
 func NameAllowed(patterns []string, name string) bool {

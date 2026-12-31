@@ -62,6 +62,7 @@ func New(t testing.TB, o Options) *Env {
 		Database: config.Database{Driver: string(testkit.Driver()), DSN: dsn, MaxOpenConns: 8, QueryTimeout: 10 * time.Second},
 		S3:       config.S3{Endpoint: s3env.Endpoint, Region: "us-east-1", AccessKey: s3env.AccessKey, SecretKey: s3env.SecretKey, BucketPrefix: s3env.Prefix, AutoCreateBuckets: true},
 		Auth:     config.Auth{AdminGroup: "pkg-admins", SessionIdle: 8 * time.Hour, PasswordMinLength: 12, LockoutThreshold: 5, LockoutDuration: 15 * time.Minute},
+		Webhook:  config.Webhook{Interval: time.Second, Timeout: 5 * time.Second, MaxAttempts: 3, BackoffBase: time.Minute, BackoffMax: time.Hour, Retention: 24 * time.Hour},
 		Log:      config.Log{Level: "error", Format: "text"},
 	}
 	if o.Configure != nil {

@@ -40,6 +40,10 @@ func TestLoadAppliesDefaultsAndRequiredEnvironment(t *testing.T) {
 			AdminGroup: "pkg-admins", SessionIdle: 8 * time.Hour, PasswordMinLength: 12, LockoutThreshold: 5,
 			LockoutDuration: 15 * time.Minute, SecureCookies: true,
 		},
+		Webhook: Webhook{
+			Interval: 5 * time.Second, Timeout: 10 * time.Second, MaxAttempts: 8, BackoffBase: 30 * time.Second,
+			BackoffMax: time.Hour, Retention: 30 * 24 * time.Hour,
+		},
 		Log: Log{Level: "info", Format: "json"},
 	}
 	if c != want {
@@ -74,6 +78,9 @@ auth:
   lockout_threshold: 3
   lockout_duration: 30m
   secure_cookies: false
+webhook:
+  interval: 2s
+  max_attempts: 3
 log:
   level: warn
   format: text
@@ -94,6 +101,9 @@ log:
 	if c.Auth.AdminGroup != "ops" || c.Auth.SessionIdle != time.Hour || c.Auth.PasswordMinLength != 16 || c.Auth.LockoutThreshold != 3 ||
 		c.Auth.LockoutDuration != 30*time.Minute || c.Auth.SecureCookies {
 		t.Errorf("auth = %+v", c.Auth)
+	}
+	if c.Webhook.Interval != 2*time.Second || c.Webhook.MaxAttempts != 3 || c.Webhook.Timeout != 10*time.Second {
+		t.Errorf("webhook = %+v", c.Webhook)
 	}
 	if c.Log.Level != "debug" || c.Log.Format != "text" {
 		t.Errorf("log = %+v", c.Log)
@@ -146,6 +156,8 @@ func TestValidateReportsEveryProblem(t *testing.T) {
 		"s3.bucket_prefix must not be empty",
 		"auth.admin_group must not be empty",
 		"auth.password_min_length must be at least 8",
+		"webhook.interval, webhook.timeout, webhook.backoff_base and webhook.retention must be positive",
+		"webhook.max_attempts must be at least 1",
 		`log.level must be debug, info, warn or error, got ""`,
 		`log.format must be json or text, got ""`,
 	} {
@@ -165,7 +177,14 @@ func TestValidateAcceptsEveryLogLevel(t *testing.T) {
 		Database: Database{Driver: "postgres", DSN: "x"},
 		S3:       S3{Endpoint: "http://s3", BucketPrefix: "pkg-"},
 		Auth:     Auth{AdminGroup: "admins", PasswordMinLength: 8},
+		Webhook:  Webhook{Interval: time.Second, Timeout: time.Second, MaxAttempts: 1, BackoffBase: time.Second, BackoffMax: time.Second, Retention: time.Hour},
 		Log:      Log{Format: "json"},
+	}
+	short := base
+	short.Log.Level = "info"
+	short.Webhook.BackoffMax = time.Millisecond
+	if err := short.Validate(); err == nil || !strings.Contains(err.Error(), "webhook.backoff_max") {
+		t.Errorf("short backoff_max accepted: %v", err)
 	}
 	for _, level := range []string{"debug", "info", "warn", "error"} {
 		c := base

@@ -41,6 +41,15 @@ type Auth struct {
 	SecureCookies     bool          `mapstructure:"secure_cookies"`
 }
 
+type Webhook struct {
+	Interval    time.Duration `mapstructure:"interval"`
+	Timeout     time.Duration `mapstructure:"timeout"`
+	MaxAttempts int           `mapstructure:"max_attempts"`
+	BackoffBase time.Duration `mapstructure:"backoff_base"`
+	BackoffMax  time.Duration `mapstructure:"backoff_max"`
+	Retention   time.Duration `mapstructure:"retention"`
+}
+
 type Log struct {
 	Level  string `mapstructure:"level"`
 	Format string `mapstructure:"format"`
@@ -51,6 +60,7 @@ type Config struct {
 	Database Database `mapstructure:"database"`
 	S3       S3       `mapstructure:"s3"`
 	Auth     Auth     `mapstructure:"auth"`
+	Webhook  Webhook  `mapstructure:"webhook"`
 	Log      Log      `mapstructure:"log"`
 }
 
@@ -85,6 +95,12 @@ var Fields = []Field{
 	{Key: "auth.lockout_threshold", Default: 5, Description: "Consecutive failed logins before an account is locked."},
 	{Key: "auth.lockout_duration", Default: 15 * time.Minute, Description: "How long a locked account stays locked."},
 	{Key: "auth.secure_cookies", Default: true, Description: "Mark session cookies Secure. Disable only for plain-HTTP local development."},
+	{Key: "webhook.interval", Default: 5 * time.Second, Description: "How often each replica looks for webhook deliveries that are due."},
+	{Key: "webhook.timeout", Default: 10 * time.Second, Description: "Timeout of one webhook HTTP request, including reading the response headers."},
+	{Key: "webhook.max_attempts", Default: 8, Description: "Delivery attempts per event and subscription before the delivery is marked failed."},
+	{Key: "webhook.backoff_base", Default: 30 * time.Second, Description: "Wait before the second attempt; doubles after every failed attempt."},
+	{Key: "webhook.backoff_max", Default: time.Hour, Description: "Upper bound of the wait between two attempts."},
+	{Key: "webhook.retention", Default: 30 * 24 * time.Hour, Description: "How long finished webhook deliveries are kept for the delivery history."},
 	{Key: "log.level", Default: "info", Description: "Log level: debug, info, warn or error."},
 	{Key: "log.format", Default: "json", Description: "Log format: json or text."},
 }
@@ -138,6 +154,15 @@ func (c Config) Validate() error {
 	}
 	if c.Auth.PasswordMinLength < 8 {
 		errs = append(errs, errors.New("auth.password_min_length must be at least 8"))
+	}
+	if c.Webhook.Interval <= 0 || c.Webhook.Timeout <= 0 || c.Webhook.BackoffBase <= 0 || c.Webhook.Retention <= 0 {
+		errs = append(errs, errors.New("webhook.interval, webhook.timeout, webhook.backoff_base and webhook.retention must be positive"))
+	}
+	if c.Webhook.MaxAttempts < 1 {
+		errs = append(errs, errors.New("webhook.max_attempts must be at least 1"))
+	}
+	if c.Webhook.BackoffMax < c.Webhook.BackoffBase {
+		errs = append(errs, errors.New("webhook.backoff_max must not be shorter than webhook.backoff_base"))
 	}
 	switch c.Log.Level {
 	case "debug", "info", "warn", "error":

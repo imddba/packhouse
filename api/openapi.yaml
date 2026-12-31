@@ -20,6 +20,7 @@ tags:
   - name: users
   - name: grants
   - name: namespaces
+  - name: webhooks
   - name: audit
 paths:
   /session:
@@ -482,6 +483,108 @@ paths:
       responses:
         "204": { description: Rejected and removed. }
         default: { $ref: "#/components/responses/Error" }
+  /webhooks:
+    get:
+      tags: [webhooks]
+      operationId: listWebhooks
+      summary: List webhook subscriptions. Requires the platform administrator role.
+      responses:
+        "200":
+          description: Subscriptions ordered by id. Secrets are never returned.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookList" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [webhooks]
+      operationId: createWebhook
+      summary: |
+        Create a webhook subscription. Requires the platform administrator role. When no secret is
+        given one is generated; the secret is returned only in this response.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WebhookInput" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreatedWebhook" }
+        default: { $ref: "#/components/responses/Error" }
+  /webhooks/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      tags: [webhooks]
+      operationId: getWebhook
+      summary: Get a webhook subscription. Requires the platform administrator role.
+      responses:
+        "200":
+          description: Subscription.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Webhook" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      tags: [webhooks]
+      operationId: updateWebhook
+      summary: |
+        Replace a webhook subscription. Requires the platform administrator role. An empty or
+        missing secret keeps the current one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WebhookInput" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Webhook" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [webhooks]
+      operationId: deleteWebhook
+      summary: Delete a webhook subscription and its delivery history. Requires the platform administrator role.
+      responses:
+        "204": { description: Deleted. }
+        default: { $ref: "#/components/responses/Error" }
+  /webhooks/{id}/test:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      tags: [webhooks]
+      operationId: testWebhook
+      summary: |
+        Send a `ping` event to the subscription right away, once and without retries, and return
+        the recorded delivery. Requires the platform administrator role.
+      responses:
+        "200":
+          description: The delivery with its result.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookDelivery" }
+        default: { $ref: "#/components/responses/Error" }
+  /webhooks/{id}/deliveries:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      tags: [webhooks]
+      operationId: listWebhookDeliveries
+      summary: Recent deliveries of a subscription, newest first. Requires the platform administrator role.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Deliveries.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookDeliveryPage" }
+        default: { $ref: "#/components/responses/Error" }
   /audit:
     get:
       tags: [audit]
@@ -616,6 +719,12 @@ components:
           description: Write-only. Password, bearer token or header value.
         auth_header: { type: string }
         http_proxy: { type: string }
+        deny_paths:
+          type: array
+          description: |
+            Paths that are answered with 404 without contacting the upstream or reading the cache.
+            An entry ending in `/` denies every path below it. Omit to keep the current list.
+          items: { type: string }
     RepositorySettings:
       type: object
       properties:
@@ -904,6 +1013,70 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/Namespace" } }
+    WebhookEventType:
+      type: string
+      enum: [asset.published, asset.deleted, asset.restored, asset.purged, version.purged]
+    WebhookInput:
+      type: object
+      required: [name, url, events]
+      properties:
+        name: { type: string }
+        url: { type: string, description: Endpoint that receives the POST requests. }
+        secret:
+          type: string
+          description: |
+            Write-only. Key of the `X-Pkg-Signature: sha256=<hex>` HMAC-SHA256 signature over the
+            request body. 16 to 255 characters.
+        events: { type: array, items: { $ref: "#/components/schemas/WebhookEventType" } }
+        repository: { type: string, description: Only events of this repository. Empty for all. }
+        package_pattern: { type: string, description: Glob matched against the package name. Empty for all. }
+        enabled: { type: boolean, default: true }
+    Webhook:
+      type: object
+      required: [id, name, url, events, enabled, created_by, created_at, updated_at]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        url: { type: string }
+        events: { type: array, items: { $ref: "#/components/schemas/WebhookEventType" } }
+        repository: { type: string }
+        package_pattern: { type: string }
+        enabled: { type: boolean }
+        created_by: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    CreatedWebhook:
+      type: object
+      required: [webhook, secret]
+      properties:
+        webhook: { $ref: "#/components/schemas/Webhook" }
+        secret: { type: string }
+    WebhookList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Webhook" } }
+    WebhookDelivery:
+      type: object
+      required: [id, event_id, event_type, status, attempts, created_at]
+      properties:
+        id: { type: integer, format: int64 }
+        event_id: { type: string }
+        event_type: { type: string }
+        status: { type: string, enum: [pending, succeeded, failed] }
+        attempts: { type: integer }
+        next_attempt_at: { type: string, format: date-time }
+        last_status_code: { type: integer }
+        last_error: { type: string }
+        payload: { type: string }
+        completed_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+    WebhookDeliveryPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/WebhookDelivery" } }
+        next_cursor: { type: string }
     AuditEntry:
       type: object
       required: [occurred_at, actor, action, result]

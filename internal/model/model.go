@@ -2,6 +2,7 @@ package model
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -71,6 +72,19 @@ type ProxyConfig struct {
 	ReadTimeoutSeconds    int          `json:"read_timeout_seconds"`
 	MaxConcurrency        int          `json:"max_concurrency"`
 	HTTPProxy             string       `json:"http_proxy,omitempty"`
+	DenyPaths             []string     `json:"deny_paths,omitempty"`
+}
+
+func (c *ProxyConfig) Denies(path string) (string, bool) {
+	if c == nil {
+		return "", false
+	}
+	for _, d := range c.DenyPaths {
+		if d == path || (strings.HasSuffix(d, "/") && strings.HasPrefix(path, d)) {
+			return d, true
+		}
+	}
+	return "", false
 }
 
 type GroupConfig struct {
@@ -121,6 +135,7 @@ const (
 	AssetPending AssetStatus = "pending"
 	AssetVisible AssetStatus = "visible"
 	AssetDeleted AssetStatus = "deleted"
+	AssetPurging AssetStatus = "purging"
 )
 
 type Checksums struct {

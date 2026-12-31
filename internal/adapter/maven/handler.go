@@ -527,7 +527,7 @@ func (a *Adapter) put(w http.ResponseWriter, r *http.Request, repo engine.Reposi
 	case KindMetadata:
 		err = a.putMetadata(ctx, target, mp, r, who)
 	case KindChecksum:
-		err = a.putChecksum(ctx, target, mp, r)
+		err = a.putChecksum(ctx, target, mp, r, who)
 	case KindArtifact:
 		err = a.putArtifact(ctx, target, mp, r.Body, who)
 	}
@@ -559,7 +559,7 @@ func (a *Adapter) putMetadata(ctx context.Context, repo engine.Repository, mp Pa
 	return err
 }
 
-func (a *Adapter) putChecksum(ctx context.Context, repo engine.Repository, mp Path, r *http.Request) error {
+func (a *Adapter) putChecksum(ctx context.Context, repo engine.Repository, mp Path, r *http.Request, who engine.Principal) error {
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxChecksumBody))
 	if err != nil {
 		return apperr.Wrap(apperr.Invalid, "read request body", err)
@@ -579,7 +579,7 @@ func (a *Adapter) putChecksum(ctx context.Context, repo engine.Repository, mp Pa
 	if want == "" || got == want {
 		return nil
 	}
-	if _, derr := a.eng.DeleteAsset(ctx, repo, mp.Base.Raw); derr != nil {
+	if _, derr := a.eng.DeleteAsset(ctx, repo, mp.Base.Raw, who.Name()); derr != nil {
 		a.log.WarnContext(ctx, "delete asset after checksum mismatch failed", obs.FieldRepo, repo.Name, obs.FieldPath, mp.Base.Raw, obs.FieldError, derr)
 	}
 	return apperr.New(apperr.ChecksumMismatch, mp.Algo+" checksum does not match the uploaded file; the file was removed")
@@ -652,7 +652,7 @@ func (a *Adapter) delete(w http.ResponseWriter, r *http.Request, repo engine.Rep
 		a.deny(w, r, who)
 		return
 	}
-	if _, err := a.eng.DeleteAsset(ctx, repo, p); err != nil {
+	if _, err := a.eng.DeleteAsset(ctx, repo, p, who.Name()); err != nil {
 		a.fail(w, r, err)
 		return
 	}

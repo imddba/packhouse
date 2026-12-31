@@ -1,15 +1,20 @@
-import { File, Folder, Upload } from "lucide-react";
+import { File, Flame, Folder, Upload } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router";
 
+import type { Repository } from "@/api/client";
 import { CodeBlock } from "@/components/copy-button";
 import { ErrorMessage } from "@/components/error-message";
 import { Empty, Loading, PageHeader } from "@/components/page";
+import { PurgeDialog } from "@/components/purge-dialog";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { distributionSnippet, settingsSnippet } from "@/features/maven";
+import type { PurgeResult } from "@/features/purge";
 import { uploadTargets, useBrowse, useRepository } from "@/features/repositories";
 import { formatBytes, formatDate } from "@/lib/utils";
 
@@ -35,18 +40,37 @@ function Breadcrumbs({ repo, path }: { repo: string; path: string }) {
   );
 }
 
-function Browser({ repo }: { repo: string }) {
+function Browser({ repository }: { repository: Repository }) {
   const { t, i18n } = useTranslation();
+  const repo = repository.name;
   const [params] = useSearchParams();
   const path = params.get("path") ?? "";
   const browse = useBrowse(repo, path);
   const entries = browse.data?.pages.flatMap((p) => p.items) ?? [];
+  const canPurge = !!repository.can_admin && (repository.type === "hosted" || repository.type === "proxy");
+  const [purging, setPurging] = useState<string | null>(null);
+  const [purged, setPurged] = useState<PurgeResult | null>(null);
   return (
     <Card>
       <CardHeader>
         <Breadcrumbs repo={repo} path={path} />
       </CardHeader>
       <CardContent>
+        {purged ? (
+          <Alert variant="success" className="mb-4">
+            {t(purged.denied ? "purge.doneDenied" : "purge.done", { count: purged.files.length })}
+          </Alert>
+        ) : null}
+        {purging ? (
+          <PurgeDialog
+            title={t("purge.fileTitle", { name: purging })}
+            request={{ repository: repo, target: "file", path: purging }}
+            confirmations={[{ label: t("purge.path"), expected: purging }]}
+            allowDeny={repository.type === "proxy"}
+            onClose={() => setPurging(null)}
+            onPurged={setPurged}
+          />
+        ) : null}
         <ErrorMessage error={browse.error} />
         {browse.isPending ? (
           <Loading />
@@ -59,6 +83,7 @@ function Browser({ repo }: { repo: string }) {
                 <TableHead>{t("browse.name")}</TableHead>
                 <TableHead className="text-right">{t("browse.size")}</TableHead>
                 <TableHead>{t("browse.updated")}</TableHead>
+                {canPurge ? <TableHead /> : null}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -89,6 +114,20 @@ function Browser({ repo }: { repo: string }) {
                   <TableCell className="text-muted-foreground">
                     {e.asset ? formatDate(e.asset.created_at, i18n.language) : ""}
                   </TableCell>
+                  {canPurge ? (
+                    <TableCell className="text-right">
+                      {e.is_dir ? null : (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={t("purge.file", { name: e.name })}
+                          onClick={() => setPurging(e.path)}
+                        >
+                          <Flame className="text-destructive" />
+                        </Button>
+                      )}
+                    </TableCell>
+                  ) : null}
                 </TableRow>
               ))}
             </TableBody>
@@ -148,7 +187,7 @@ export function RepositoryPage() {
         }
       />
       <div className="grid gap-6 lg:grid-cols-[1fr_24rem]">
-        <Browser repo={repo.name} />
+        <Browser repository={repo} />
         <Card>
           <CardHeader>
             <CardTitle>{t("setup.title")}</CardTitle>

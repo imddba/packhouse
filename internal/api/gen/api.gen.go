@@ -134,16 +134,16 @@ func (e GrantInputSubjectType) Valid() bool {
 
 // Defines values for NamespaceStatus.
 const (
-	Approved NamespaceStatus = "approved"
-	Pending  NamespaceStatus = "pending"
+	NamespaceStatusApproved NamespaceStatus = "approved"
+	NamespaceStatusPending  NamespaceStatus = "pending"
 )
 
 // Valid indicates whether the value is a known member of the NamespaceStatus enum.
 func (e NamespaceStatus) Valid() bool {
 	switch e {
-	case Approved:
+	case NamespaceStatusApproved:
 		return true
-	case Pending:
+	case NamespaceStatusPending:
 		return true
 	default:
 		return false
@@ -294,6 +294,54 @@ func (e Visibility) Valid() bool {
 	}
 }
 
+// Defines values for WebhookDeliveryStatus.
+const (
+	WebhookDeliveryStatusFailed    WebhookDeliveryStatus = "failed"
+	WebhookDeliveryStatusPending   WebhookDeliveryStatus = "pending"
+	WebhookDeliveryStatusSucceeded WebhookDeliveryStatus = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the WebhookDeliveryStatus enum.
+func (e WebhookDeliveryStatus) Valid() bool {
+	switch e {
+	case WebhookDeliveryStatusFailed:
+		return true
+	case WebhookDeliveryStatusPending:
+		return true
+	case WebhookDeliveryStatusSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WebhookEventType.
+const (
+	AssetDeleted   WebhookEventType = "asset.deleted"
+	AssetPublished WebhookEventType = "asset.published"
+	AssetPurged    WebhookEventType = "asset.purged"
+	AssetRestored  WebhookEventType = "asset.restored"
+	VersionPurged  WebhookEventType = "version.purged"
+)
+
+// Valid indicates whether the value is a known member of the WebhookEventType enum.
+func (e WebhookEventType) Valid() bool {
+	switch e {
+	case AssetDeleted:
+		return true
+	case AssetPublished:
+		return true
+	case AssetPurged:
+		return true
+	case AssetRestored:
+		return true
+	case VersionPurged:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WritePolicy.
 const (
 	AllowRedeploy WritePolicy = "allow_redeploy"
@@ -417,6 +465,12 @@ type CreatedToken struct {
 	Token  Token  `json:"token"`
 }
 
+// CreatedWebhook defines model for CreatedWebhook.
+type CreatedWebhook struct {
+	Secret  string  `json:"secret"`
+	Webhook Webhook `json:"webhook"`
+}
+
 // Error defines model for Error.
 type Error struct {
 	Code      ErrorCode       `json:"code"`
@@ -533,15 +587,19 @@ type ProxySettings struct {
 	AuthHeader *string `json:"auth_header,omitempty"`
 
 	// AuthSecret Write-only. Password, bearer token or header value.
-	AuthSecret         *string                `json:"auth_secret,omitempty"`
-	AuthType           *ProxySettingsAuthType `json:"auth_type,omitempty"`
-	AuthUsername       *string                `json:"auth_username,omitempty"`
-	HttpProxy          *string                `json:"http_proxy,omitempty"`
-	MetadataTtlSeconds *int                   `json:"metadata_ttl_seconds,omitempty"`
-	Mode               *ProxySettingsMode     `json:"mode,omitempty"`
-	NegativeTtlSeconds *int                   `json:"negative_ttl_seconds,omitempty"`
-	StaleGraceSeconds  *int                   `json:"stale_grace_seconds,omitempty"`
-	UpstreamUrl        string                 `json:"upstream_url"`
+	AuthSecret   *string                `json:"auth_secret,omitempty"`
+	AuthType     *ProxySettingsAuthType `json:"auth_type,omitempty"`
+	AuthUsername *string                `json:"auth_username,omitempty"`
+
+	// DenyPaths Paths that are answered with 404 without contacting the upstream or reading the cache.
+	// An entry ending in `/` denies every path below it. Omit to keep the current list.
+	DenyPaths          *[]string          `json:"deny_paths,omitempty"`
+	HttpProxy          *string            `json:"http_proxy,omitempty"`
+	MetadataTtlSeconds *int               `json:"metadata_ttl_seconds,omitempty"`
+	Mode               *ProxySettingsMode `json:"mode,omitempty"`
+	NegativeTtlSeconds *int               `json:"negative_ttl_seconds,omitempty"`
+	StaleGraceSeconds  *int               `json:"stale_grace_seconds,omitempty"`
+	UpstreamUrl        string             `json:"upstream_url"`
 }
 
 // ProxySettingsAuthType defines model for ProxySettings.AuthType.
@@ -727,6 +785,72 @@ type VersionPolicy string
 // Visibility defines model for Visibility.
 type Visibility string
 
+// Webhook defines model for Webhook.
+type Webhook struct {
+	CreatedAt      time.Time          `json:"created_at"`
+	CreatedBy      string             `json:"created_by"`
+	Enabled        bool               `json:"enabled"`
+	Events         []WebhookEventType `json:"events"`
+	Id             int64              `json:"id"`
+	Name           string             `json:"name"`
+	PackagePattern *string            `json:"package_pattern,omitempty"`
+	Repository     *string            `json:"repository,omitempty"`
+	UpdatedAt      time.Time          `json:"updated_at"`
+	Url            string             `json:"url"`
+}
+
+// WebhookDelivery defines model for WebhookDelivery.
+type WebhookDelivery struct {
+	Attempts       int                   `json:"attempts"`
+	CompletedAt    *time.Time            `json:"completed_at,omitempty"`
+	CreatedAt      time.Time             `json:"created_at"`
+	EventId        string                `json:"event_id"`
+	EventType      string                `json:"event_type"`
+	Id             int64                 `json:"id"`
+	LastError      *string               `json:"last_error,omitempty"`
+	LastStatusCode *int                  `json:"last_status_code,omitempty"`
+	NextAttemptAt  *time.Time            `json:"next_attempt_at,omitempty"`
+	Payload        *string               `json:"payload,omitempty"`
+	Status         WebhookDeliveryStatus `json:"status"`
+}
+
+// WebhookDeliveryStatus defines model for WebhookDelivery.Status.
+type WebhookDeliveryStatus string
+
+// WebhookDeliveryPage defines model for WebhookDeliveryPage.
+type WebhookDeliveryPage struct {
+	Items      []WebhookDelivery `json:"items"`
+	NextCursor *string           `json:"next_cursor,omitempty"`
+}
+
+// WebhookEventType defines model for WebhookEventType.
+type WebhookEventType string
+
+// WebhookInput defines model for WebhookInput.
+type WebhookInput struct {
+	Enabled *bool              `json:"enabled,omitempty"`
+	Events  []WebhookEventType `json:"events"`
+	Name    string             `json:"name"`
+
+	// PackagePattern Glob matched against the package name. Empty for all.
+	PackagePattern *string `json:"package_pattern,omitempty"`
+
+	// Repository Only events of this repository. Empty for all.
+	Repository *string `json:"repository,omitempty"`
+
+	// Secret Write-only. Key of the `X-Pkg-Signature: sha256=<hex>` HMAC-SHA256 signature over the
+	// request body. 16 to 255 characters.
+	Secret *string `json:"secret,omitempty"`
+
+	// Url Endpoint that receives the POST requests.
+	Url string `json:"url"`
+}
+
+// WebhookList defines model for WebhookList.
+type WebhookList struct {
+	Items []Webhook `json:"items"`
+}
+
 // WritePolicy defines model for WritePolicy.
 type WritePolicy string
 
@@ -777,6 +901,12 @@ type ListUsersParams struct {
 	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListWebhookDeliveriesParams defines parameters for ListWebhookDeliveries.
+type ListWebhookDeliveriesParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // CreateGrantJSONRequestBody defines body for CreateGrant for application/json ContentType.
 type CreateGrantJSONRequestBody = GrantInput
 
@@ -809,6 +939,12 @@ type UpdateUserJSONRequestBody = UserUpdate
 
 // ResetUserPasswordJSONRequestBody defines body for ResetUserPassword for application/json ContentType.
 type ResetUserPasswordJSONRequestBody = PasswordReset
+
+// CreateWebhookJSONRequestBody defines body for CreateWebhook for application/json ContentType.
+type CreateWebhookJSONRequestBody = WebhookInput
+
+// UpdateWebhookJSONRequestBody defines body for UpdateWebhook for application/json ContentType.
+type UpdateWebhookJSONRequestBody = WebhookInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -913,6 +1049,30 @@ type ServerInterface interface {
 	// ResetUserPassword Reset a local account password. Requires the platform administrator role.
 	// (PUT /users/{id}/password)
 	ResetUserPassword(w http.ResponseWriter, r *http.Request, id ID)
+	// ListWebhooks List webhook subscriptions. Requires the platform administrator role.
+	// (GET /webhooks)
+	ListWebhooks(w http.ResponseWriter, r *http.Request)
+	// CreateWebhook Create a webhook subscription. Requires the platform administrator role. When no secret is
+	// given one is generated; the secret is returned only in this response.
+	// (POST /webhooks)
+	CreateWebhook(w http.ResponseWriter, r *http.Request)
+	// DeleteWebhook Delete a webhook subscription and its delivery history. Requires the platform administrator role.
+	// (DELETE /webhooks/{id})
+	DeleteWebhook(w http.ResponseWriter, r *http.Request, id ID)
+	// GetWebhook Get a webhook subscription. Requires the platform administrator role.
+	// (GET /webhooks/{id})
+	GetWebhook(w http.ResponseWriter, r *http.Request, id ID)
+	// UpdateWebhook Replace a webhook subscription. Requires the platform administrator role. An empty or
+	// missing secret keeps the current one.
+	// (PUT /webhooks/{id})
+	UpdateWebhook(w http.ResponseWriter, r *http.Request, id ID)
+	// ListWebhookDeliveries Recent deliveries of a subscription, newest first. Requires the platform administrator role.
+	// (GET /webhooks/{id}/deliveries)
+	ListWebhookDeliveries(w http.ResponseWriter, r *http.Request, id ID, params ListWebhookDeliveriesParams)
+	// TestWebhook Send a `ping` event to the subscription right away, once and without retries, and return
+	// the recorded delivery. Requires the platform administrator role.
+	// (POST /webhooks/{id}/test)
+	TestWebhook(w http.ResponseWriter, r *http.Request, id ID)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -1115,6 +1275,51 @@ func (_ Unimplemented) UpdateUser(w http.ResponseWriter, r *http.Request, id ID)
 // ResetUserPassword Reset a local account password. Requires the platform administrator role.
 // (PUT /users/{id}/password)
 func (_ Unimplemented) ResetUserPassword(w http.ResponseWriter, r *http.Request, id ID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListWebhooks List webhook subscriptions. Requires the platform administrator role.
+// (GET /webhooks)
+func (_ Unimplemented) ListWebhooks(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateWebhook Create a webhook subscription. Requires the platform administrator role. When no secret is
+// given one is generated; the secret is returned only in this response.
+// (POST /webhooks)
+func (_ Unimplemented) CreateWebhook(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteWebhook Delete a webhook subscription and its delivery history. Requires the platform administrator role.
+// (DELETE /webhooks/{id})
+func (_ Unimplemented) DeleteWebhook(w http.ResponseWriter, r *http.Request, id ID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetWebhook Get a webhook subscription. Requires the platform administrator role.
+// (GET /webhooks/{id})
+func (_ Unimplemented) GetWebhook(w http.ResponseWriter, r *http.Request, id ID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateWebhook Replace a webhook subscription. Requires the platform administrator role. An empty or
+// missing secret keeps the current one.
+// (PUT /webhooks/{id})
+func (_ Unimplemented) UpdateWebhook(w http.ResponseWriter, r *http.Request, id ID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListWebhookDeliveries Recent deliveries of a subscription, newest first. Requires the platform administrator role.
+// (GET /webhooks/{id}/deliveries)
+func (_ Unimplemented) ListWebhookDeliveries(w http.ResponseWriter, r *http.Request, id ID, params ListWebhookDeliveriesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// TestWebhook Send a `ping` event to the subscription right away, once and without retries, and return
+// the recorded delivery. Requires the platform administrator role.
+// (POST /webhooks/{id}/test)
+func (_ Unimplemented) TestWebhook(w http.ResponseWriter, r *http.Request, id ID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2009,6 +2214,193 @@ func (siw *ServerInterfaceWrapper) ResetUserPassword(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ListWebhooks operation middleware
+func (siw *ServerInterfaceWrapper) ListWebhooks(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWebhooks(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateWebhook operation middleware
+func (siw *ServerInterfaceWrapper) CreateWebhook(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateWebhook(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteWebhook operation middleware
+func (siw *ServerInterfaceWrapper) DeleteWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteWebhook(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetWebhook operation middleware
+func (siw *ServerInterfaceWrapper) GetWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWebhook(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateWebhook operation middleware
+func (siw *ServerInterfaceWrapper) UpdateWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateWebhook(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListWebhookDeliveries operation middleware
+func (siw *ServerInterfaceWrapper) ListWebhookDeliveries(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListWebhookDeliveriesParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWebhookDeliveries(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestWebhook operation middleware
+func (siw *ServerInterfaceWrapper) TestWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestWebhook(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -2220,6 +2612,27 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/namespaces/{id}/reject", wrapper.RejectNamespace)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/webhooks", wrapper.ListWebhooks)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/webhooks", wrapper.CreateWebhook)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/webhooks/{id}", wrapper.DeleteWebhook)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/webhooks/{id}", wrapper.GetWebhook)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/webhooks/{id}", wrapper.UpdateWebhook)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/webhooks/{id}/test", wrapper.TestWebhook)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/webhooks/{id}/deliveries", wrapper.ListWebhookDeliveries)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/audit", wrapper.ListAudit)
 	})
 
@@ -2231,79 +2644,94 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,
