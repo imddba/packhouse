@@ -1,0 +1,147 @@
+//go:build integration
+
+package api_test
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"example.com/packhouse/internal/apperr"
+	"example.com/packhouse/internal/testkit/apptest"
+)
+
+func TestSystemInfoIsPublic(t *testing.T) {
+	env, _ := newEnv(t)
+	var info struct {
+		Version           string   `json:"version"`
+		BaseURL           string   `json:"base_url"`
+		Formats           []string `json:"formats"`
+		PasswordMinLength int      `json:"password_min_length"`
+	}
+	c := env.Client(t)
+	if status := c.JSON(http.MethodGet, "/api/v1/system/info", nil, &info); status != http.StatusOK {
+		t.Fatalf("system info: %d", status)
+	}
+	if info.BaseURL != env.Config.HTTP.BaseURL || len(info.Formats) != 1 || info.Formats[0] != "maven" || info.PasswordMinLength != 12 {
+		t.Fatalf("info = %+v", info)
+	}
+}
+
+func TestSessionLoginPasswordChangeAndLogout(t *testing.T) {
+	env, _ := newEnv(t)
+	c := env.Client(t)
+	expectError(t, c, http.MethodGet, "/api/v1/session", nil, http.StatusUnauthorized, apperr.Unauthenticated)
+	status, body, _ := c.Do(http.MethodPost, "/api/v1/session", []byte("{"), http.Header{"Content-Type": {"application/json"}})
+	if status != http.StatusBadRequest {
+		t.Fatalf("broken json: %d %s", status, body)
+	}
+	expectError(t, c, http.MethodPost, "/api/v1/session", map[string]string{"username": "admin", "password": "x", "extra": "y"}, http.StatusBadRequest, apperr.Invalid)
+	expectError(t, c, http.MethodPost, "/api/v1/session", map[string]string{"username": "admin", "password": "wrong"}, http.StatusUnauthorized, apperr.Unauthenticated)
+	var sess struct {
+		UserID             int64    `json:"user_id"`
+		Username           string   `json:"username"`
+		Groups             []string `json:"groups"`
+		Admin              bool     `json:"admin"`
+		MustChangePassword bool     `json:"must_change_password"`
+		Source             string   `json:"source"`
+	}
+	resp := c.Request(http.MethodPost, "/api/v1/session", strings.NewReader(`{"username":"admin","password":"`+apptest.AdminPassword+`"}`), http.Header{"Content-Type": {"application/json"}})
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("login: %d", resp.StatusCode)
+	}
+	var cookie *http.Cookie
+	for _, ck := range resp.Cookies() {
+		if ck.Name == "pkg_session" {
+			cookie = ck
+		}
+	}
+	if cookie == nil || !cookie.HttpOnly || cookie.SameSite != http.SameSiteStrictMode || cookie.Value == "" {
+		t.Fatalf("session cookie = %+v", cookie)
+	}
+	if status := c.JSON(http.MethodGet, "/api/v1/session", nil, &sess); status != http.StatusOK {
+		t.Fatalf("session: %d", status)
+	}
+	if sess.Username != "admin" || !sess.Admin || !sess.MustChangePassword || sess.Source != "local" || len(sess.Groups) != 1 {
+		t.Fatalf("session = %+v", sess)
+	}
+	expectError(t, c, http.MethodGet, "/api/v1/repositories", nil, http.StatusForbidden, apperr.PasswordChangeRequired)
+	expectError(t, c, http.MethodGet, "/api/v1/users", nil, http.StatusForbidden, apperr.PasswordChangeRequired)
+	if status, _ := c.Get("/api/v1/system/info"); status != http.StatusOK {
+		t.Fatalf("system info during forced change: %d", status)
+	}
+	expectError(t, c, http.MethodPut, "/api/v1/session/password", map[string]string{"current_password": "wrong", "new_password": "another-long-password"}, http.StatusBadRequest, apperr.Invalid)
+	expectError(t, c, http.MethodPut, "/api/v1/session/password", map[string]string{"current_password": apptest.AdminPassword, "new_password": "short"}, http.StatusBadRequest, apperr.Invalid)
+	expectError(t, c, http.MethodPut, "/api/v1/session/password", map[string]any{"current_password": 1}, http.StatusBadRequest, apperr.Invalid)
+	if status := c.JSON(http.MethodPut, "/api/v1/session/password", map[string]string{"current_password": apptest.AdminPassword, "new_password": apptest.AdminNewPass}, nil); status != http.StatusNoContent {
+		t.Fatalf("change password: %d", status)
+	}
+	if status, _ := c.Get("/api/v1/repositories"); status != http.StatusOK {
+		t.Fatalf("repositories after change: %d", status)
+	}
+	if status := c.JSON(http.MethodDelete, "/api/v1/session", nil, nil); status != http.StatusNoContent {
+		t.Fatalf("logout: %d", status)
+	}
+	expectError(t, c, http.MethodGet, "/api/v1/session", nil, http.StatusUnauthorized, apperr.Unauthenticated)
+	if status := env.Client(t).JSON(http.MethodDelete, "/api/v1/session", nil, nil); status != http.StatusNoContent {
+		t.Fatalf("anonymous logout: %d", status)
+	}
+	if status := login(t, env, "admin", apptest.AdminNewPass).JSON(http.MethodGet, "/api/v1/session", nil, &sess); status != http.StatusOK || sess.MustChangePassword {
+		t.Fatalf("relogin: %d %+v", status, sess)
+	}
+}
+
+func TestCookieSessionMutationsRequireClientHeader(t *testing.T) {
+	env, _ := newEnv(t)
+	admin := env.Admin(t)
+	admin.Portal = false
+	expectError(t, admin, http.MethodPost, "/api/v1/tokens", map[string]any{"name": "x", "scopes": []string{"read"}}, http.StatusForbidden, apperr.Forbidden)
+	if status, _ := admin.Get("/api/v1/tokens"); status != http.StatusOK {
+		t.Fatalf("get without header: %d", status)
+	}
+	admin.Portal = true
+	secret := admin.CreateToken("admin-cli", []string{"read", "write", "delete"}, nil)
+	tc := env.TokenClient(t, secret)
+	body := map[string]any{"name": "via-token", "format": "maven", "type": "hosted"}
+	if status := tc.JSON(http.MethodPost, "/api/v1/repositories", body, nil); status != http.StatusCreated {
+		t.Fatalf("token client create repository: %d", status)
+	}
+	expectError(t, tc, http.MethodPut, "/api/v1/session/password", map[string]string{"current_password": apptest.AdminNewPass, "new_password": "brand-new-password"}, http.StatusUnauthorized, apperr.Unauthenticated)
+	expectError(t, env.Client(t), http.MethodPut, "/api/v1/session/password", map[string]string{"current_password": "a", "new_password": "b"}, http.StatusUnauthorized, apperr.Unauthenticated)
+	expectError(t, env.TokenClient(t, "pkg_notavalidtoken"), http.MethodGet, "/api/v1/tokens", nil, http.StatusUnauthorized, apperr.Unauthenticated)
+}
+
+func TestLoginLockoutAndSessionIdleExpiry(t *testing.T) {
+	env, clk := newEnv(t)
+	admin := env.Admin(t)
+	createUser(t, admin, "locky")
+	c := env.Client(t)
+	for i := 0; i < 5; i++ {
+		expectError(t, c, http.MethodPost, "/api/v1/session", map[string]string{"username": "locky", "password": "wrong-password"}, http.StatusUnauthorized, apperr.Unauthenticated)
+	}
+	expectError(t, c, http.MethodPost, "/api/v1/session", map[string]string{"username": "locky", "password": userPass}, http.StatusLocked, apperr.AccountLocked)
+	var users struct {
+		Items []struct {
+			Username    string     `json:"username"`
+			LockedUntil *time.Time `json:"locked_until"`
+		} `json:"items"`
+	}
+	if status := admin.JSON(http.MethodGet, "/api/v1/users?q=locky", nil, &users); status != http.StatusOK || len(users.Items) != 1 || users.Items[0].LockedUntil == nil {
+		t.Fatalf("locked user listing: %d %+v", status, users)
+	}
+	clk.Advance(15 * time.Minute)
+	user := login(t, env, "locky", userPass)
+	expectError(t, user, http.MethodGet, "/api/v1/tokens", nil, http.StatusForbidden, apperr.PasswordChangeRequired)
+	clk.Advance(9 * time.Hour)
+	expectError(t, user, http.MethodGet, "/api/v1/session", nil, http.StatusUnauthorized, apperr.Unauthenticated)
+	expectError(t, admin, http.MethodGet, "/api/v1/users", nil, http.StatusUnauthorized, apperr.Unauthenticated)
+}
+
+func TestInvalidPathParameterIsRejected(t *testing.T) {
+	env, _ := newEnv(t)
+	admin := env.Admin(t)
+	expectError(t, admin, http.MethodDelete, "/api/v1/tokens/abc", nil, http.StatusBadRequest, apperr.Invalid)
+	expectError(t, admin, http.MethodGet, "/api/v1/components?limit=lots", nil, http.StatusBadRequest, apperr.Invalid)
+}

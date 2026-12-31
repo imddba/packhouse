@@ -30,7 +30,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["src/**/*.{ts,tsx}"],
-      exclude: ["src/components/ui/**", "src/api/schema.d.ts", "src/main.tsx", "src/test/**", "src/**/*.test.{ts,tsx}"],
+      exclude: ["src/components/ui/**", "src/api/schema.d.ts", "src/main.tsx", "src/zod-config.ts", "src/test/**", "src/**/*.test.{ts,tsx}"],
       thresholds: { lines: 70, statements: 70, functions: 70, branches: 70 },
     },
   },

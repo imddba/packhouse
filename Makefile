@@ -86,7 +86,7 @@ lint: lint-go lint-web ## Run all static checks
 	go run ./tools/commentlint .
 
 lint-go:
-	golangci-lint run ./...
+	golangci-lint run --build-tags integration ./...
 
 lint-web:
 	pnpm --dir web lint
