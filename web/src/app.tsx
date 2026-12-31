@@ -13,6 +13,7 @@ import { EditRepositoryPage, NewRepositoryPage } from "@/pages/admin-repository-
 import { AdminUsersPage } from "@/pages/admin-users";
 import { ComponentPage } from "@/pages/component";
 import { LoginPage } from "@/pages/login";
+import { NamespacesPage } from "@/pages/namespaces";
 import { PasswordPage } from "@/pages/password";
 import { RepositoriesPage } from "@/pages/repositories";
 import { RepositoryPage } from "@/pages/repository";
@@ -56,6 +57,14 @@ export const routes: RouteObject[] = [
         element: (
           <RequireSession>
             <TokensPage />
+          </RequireSession>
+        ),
+      },
+      {
+        path: "namespaces",
+        element: (
+          <RequireSession>
+            <NamespacesPage />
           </RequireSession>
         ),
       },

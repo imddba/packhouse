@@ -357,6 +357,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/namespaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List internal namespace registrations. Requires a logged-in user. */
+        get: operations["listNamespaces"];
+        put?: never;
+        /**
+         * Request an internal namespace. The caller must belong to the owner group unless it is a
+         *     platform administrator; requests by platform administrators are approved immediately.
+         */
+        post: operations["requestNamespace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/namespaces/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a namespace registration. Requires the platform administrator role. */
+        delete: operations["deleteNamespace"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/namespaces/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve a pending namespace request. Requires the platform administrator role. */
+        post: operations["approveNamespace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/namespaces/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a pending namespace request; the request is removed and the rejection is kept in
+         *     the audit log. Requires the platform administrator role.
+         */
+        post: operations["rejectNamespace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/audit": {
         parameters: {
             query?: never;
@@ -443,6 +524,12 @@ export interface components {
             allowed_names?: string[];
             /** Format: int64 */
             max_file_size?: number;
+            /**
+             * @description Hosted repositories only. Reject the first upload of a package name outside the
+             *     registered namespaces when an upstream of a group containing this repository already
+             *     has it. Defaults to true.
+             */
+            upstream_name_check?: boolean;
             proxy?: components["schemas"]["ProxySettings"];
             /** @description Ordered member repository names for group repositories. */
             members?: string[];
@@ -465,6 +552,7 @@ export interface components {
             allowed_names?: string[];
             /** Format: int64 */
             max_file_size?: number;
+            upstream_name_check?: boolean;
             proxy?: components["schemas"]["ProxySettings"];
             members?: string[];
             write_member?: string;
@@ -643,6 +731,28 @@ export interface components {
         };
         GrantList: {
             items: components["schemas"]["Grant"][];
+        };
+        /** @enum {string} */
+        NamespaceStatus: "pending" | "approved";
+        NamespaceInput: {
+            format: string;
+            /** @description Maven groupId prefix such as com.company, or Go module path prefix such as git.example.com/. */
+            prefix: string;
+            owner_group: string;
+        };
+        Namespace: components["schemas"]["NamespaceInput"] & {
+            /** Format: int64 */
+            id: number;
+            status: components["schemas"]["NamespaceStatus"];
+            requested_by: string;
+            reviewed_by?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        NamespaceList: {
+            items: components["schemas"]["Namespace"][];
         };
         AuditEntry: {
             /** Format: date-time */
@@ -1307,6 +1417,120 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listNamespaces: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["NamespaceStatus"];
+                format?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Registrations ordered by format and prefix. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamespaceList"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    requestNamespace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NamespaceInput"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Namespace"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteNamespace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    approveNamespace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Approved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Namespace"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    rejectNamespace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rejected and removed. */
             204: {
                 headers: {
                     [name: string]: unknown;

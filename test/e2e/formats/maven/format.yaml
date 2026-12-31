@@ -3,8 +3,11 @@ clients:
   - name: mvn
     versions: ["3.9"]
 scenarios:
+  - register-internal-namespace
   - deploy-release-through-group
   - redeploy-release-rejected
   - deploy-snapshot-twice
   - resolve-internal-and-public-through-group
   - search-finds-deployed-component
+  - publish-name-existing-upstream-rejected
+  - internal-namespace-not-fetched-upstream

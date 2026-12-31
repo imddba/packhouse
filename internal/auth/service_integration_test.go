@@ -179,7 +179,7 @@ func newFixture(t *testing.T) *fixture {
 	svc := auth.NewService(fs, clk, auth.Config{
 		AdminGroup: adminGroup, SessionIdle: sessionIdle, PasswordMinLength: 12, LockoutThreshold: 3, LockoutDuration: lockFor,
 	}, testkit.Logger(t))
-	return &fixture{svc: svc, authz: auth.NewAuthorizer(svc), store: fs, clk: clk, ctx: context.Background()}
+	return &fixture{svc: svc, authz: auth.NewAuthorizer(svc, nil), store: fs, clk: clk, ctx: context.Background()}
 }
 
 func (f *fixture) user(t *testing.T, name string, groups ...string) auth.User {
@@ -913,7 +913,7 @@ func TestAuthorizerGrantCache(t *testing.T) {
 	if !f.authz.Can(f.ctx, carl, priv, "", engine.ActionRead) {
 		t.Fatal("previous grants must be used when reload fails")
 	}
-	fresh := auth.NewAuthorizer(f.svc)
+	fresh := auth.NewAuthorizer(f.svc, nil)
 	if fresh.Can(f.ctx, carl, priv, "", engine.ActionRead) {
 		t.Fatal("failed initial load must deny")
 	}

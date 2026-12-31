@@ -13,6 +13,7 @@
     "language": "语言",
     "login": "登录",
     "logout": "退出登录",
+    "namespaces": "命名空间",
     "repositories": "仓库",
     "search": "搜索",
     "tokens": "访问令牌",
@@ -52,7 +53,8 @@
     "format": "格式",
     "type": "类型",
     "policy": "版本策略",
-    "url": "地址"
+    "url": "地址",
+    "upstreamNameCheckOff": "未开启上游同名检查"
   },
   "repositoryType": { "hosted": "本地", "proxy": "代理", "group": "聚合" },
   "versionPolicy": { "release": "正式版", "snapshot": "快照", "mixed": "混合" },
@@ -110,6 +112,34 @@
     "done": "已上传 {{count}} 个文件到 {{repository}}",
     "viewComponent": "查看组件"
   },
+  "namespaceStatus": { "pending": "待审批", "approved": "已批准" },
+  "namespaces": {
+    "title": "内部命名空间",
+    "description": "登记的前缀归内部包所有，其下的包始终从内部仓库解析，不会从上游获取。",
+    "new": "申请命名空间",
+    "format": "格式",
+    "formats": { "maven": "Maven", "go": "Go" },
+    "prefix": "前缀",
+    "prefixHint": {
+      "maven": "groupId 前缀，例如 com.company",
+      "go": "模块路径前缀，例如 git.example.com/"
+    },
+    "ownerGroup": "归属组",
+    "chooseGroup": "选择组",
+    "noGroups": "需要先加入某个组才能申请命名空间，请联系管理员。",
+    "submit": "提交申请",
+    "requested": "已提交 {{prefix}} 的申请，管理员批准后生效。",
+    "registered": "命名空间 {{prefix}} 已登记。",
+    "status": "状态",
+    "allStatuses": "全部状态",
+    "requestedBy": "申请人",
+    "reviewedBy": "审批人",
+    "empty": "暂无命名空间",
+    "approve": "批准",
+    "reject": "拒绝",
+    "confirmReject": "拒绝 {{prefix}} 的申请？",
+    "confirmDelete": "删除命名空间 {{prefix}}？其下的包将不再受保护，可能被上游同名包覆盖。"
+  },
   "tokens": {
     "title": "访问令牌",
     "description": "命令行和 CI 使用令牌访问仓库，令牌在本地校验，不依赖登录系统。",
@@ -152,6 +182,8 @@
     "allowedNames": "允许的包名",
     "allowedNamesHint": "每行一个通配模式，例如 com/company/*，留空表示不限制。",
     "maxFileSize": "单文件大小上限（MiB）",
+    "upstreamNameCheck": "发布前检查上游同名包",
+    "upstreamNameCheckHint": "在已登记的命名空间之外首次发布新包名时，若上游已有同名包则拒绝。",
     "upstreamUrl": "上游地址",
     "mode": "模式",
     "modeOnline": "在线",

@@ -9,7 +9,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { Field, Loading, PageHeader } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input, Select, Textarea } from "@/components/ui/input";
+import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { splitList } from "@/features/admin";
 import { useRepositories, useRepository, useSaveRepository } from "@/features/repositories";
 import { useSystemInfo } from "@/features/session";
@@ -23,6 +23,7 @@ type Values = {
   versionPolicy: "release" | "snapshot" | "mixed";
   allowedNames: string;
   maxFileSizeMiB: string;
+  upstreamNameCheck: boolean;
   upstreamUrl: string;
   mode: "online" | "cache_only";
   metadataTtl: string;
@@ -47,6 +48,7 @@ export function toValues(r?: Repository): Values {
     versionPolicy: r?.version_policy ?? "release",
     allowedNames: (r?.allowed_names ?? []).join("\n"),
     maxFileSizeMiB: r?.max_file_size ? String(Math.round(r.max_file_size / MIB)) : "",
+    upstreamNameCheck: r?.upstream_name_check ?? true,
     upstreamUrl: r?.proxy?.upstream_url ?? "",
     mode: r?.proxy?.mode ?? "online",
     metadataTtl: String(r?.proxy?.metadata_ttl_seconds ?? 300),
@@ -74,6 +76,7 @@ export function toInput(v: Values, members: string[]): RepositoryInput {
       version_policy: v.versionPolicy,
       allowed_names: splitList(v.allowedNames),
       max_file_size: v.maxFileSizeMiB ? Number(v.maxFileSizeMiB) * MIB : undefined,
+      upstream_name_check: v.upstreamNameCheck,
     };
   }
   if (v.type === "proxy") {
@@ -254,6 +257,13 @@ function RepositoryForm({ existing }: { existing?: Repository }) {
             <Field label={t("admin.maxFileSize")}>
               <Input type="number" min={1} {...form.register("maxFileSizeMiB")} />
             </Field>
+            <div className="grid gap-1.5 sm:col-span-2">
+              <Label>
+                <input type="checkbox" {...form.register("upstreamNameCheck")} />
+                {t("admin.upstreamNameCheck")}
+              </Label>
+              <span className="text-xs text-muted-foreground">{t("admin.upstreamNameCheckHint")}</span>
+            </div>
           </CardContent>
         </Card>
       ) : null}

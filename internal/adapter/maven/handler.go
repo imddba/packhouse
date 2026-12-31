@@ -603,6 +603,9 @@ func (a *Adapter) putArtifact(ctx context.Context, repo engine.Repository, mp Pa
 	if err := checkVersionPolicy(repo, mp.Coord); err != nil {
 		return err
 	}
+	if err := a.checkPackageName(ctx, repo, mp); err != nil {
+		return err
+	}
 	meta, _ := json.Marshal(map[string]string{"group_id": mp.Coord.GroupID, "artifact_id": mp.Coord.ArtifactID})
 	_, err := a.eng.Put(ctx, engine.PutRequest{
 		Repo:        repo,
@@ -619,6 +622,24 @@ func (a *Adapter) putArtifact(ctx context.Context, repo engine.Repository, mp Pa
 		Actor:   who.Name(),
 	})
 	return err
+}
+
+func upstreamProbePath(groupID, artifactID string) string {
+	return ArtifactDir(groupID, artifactID) + "/" + MetadataFile
+}
+
+func (a *Adapter) checkPackageName(ctx context.Context, repo engine.Repository, mp Path) error {
+	if !repo.Config.UpstreamNameCheck() {
+		return nil
+	}
+	upstreams, err := a.repos.UpstreamProxies(ctx, repo)
+	if err != nil {
+		return err
+	}
+	return a.eng.CheckPackageName(ctx, engine.NameCheck{
+		Repo: repo, Package: mp.Coord.PackageName(), Path: mp.Raw,
+		Probe: upstreamProbePath(mp.Coord.GroupID, mp.Coord.ArtifactID), Upstreams: upstreams,
+	})
 }
 
 func (a *Adapter) delete(w http.ResponseWriter, r *http.Request, repo engine.Repository, p string, who engine.Principal) {

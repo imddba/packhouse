@@ -131,6 +131,9 @@ export function RepositoryPage() {
             {repo.type === "hosted" && repo.version_policy ? (
               <Badge variant="outline">{t(`versionPolicy.${repo.version_policy}`)}</Badge>
             ) : null}
+            {repo.type === "hosted" && repo.upstream_name_check === false ? (
+              <Badge variant="outline">{t("repositories.upstreamNameCheckOff")}</Badge>
+            ) : null}
             {repo.type === "proxy" && repo.proxy ? <span>{repo.proxy.upstream_url}</span> : null}
             {repo.type === "group" && repo.members?.length ? <span>{repo.members.join(" → ")}</span> : null}
           </span>

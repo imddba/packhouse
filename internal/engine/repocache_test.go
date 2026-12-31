@@ -132,3 +132,35 @@ func TestRepoCacheMembersSortedAndFiltered(t *testing.T) {
 		t.Fatalf("members = %v", names)
 	}
 }
+
+func TestRepoCacheUpstreamProxies(t *testing.T) {
+	t.Parallel()
+	hosted := Repository{ID: 1, Name: "releases", Format: FormatMaven, Type: TypeHosted}
+	central := Repository{ID: 2, Name: "central", Format: FormatMaven, Type: TypeProxy}
+	mirror := Repository{ID: 3, Name: "mirror", Format: FormatMaven, Type: TypeProxy}
+	goProxy := Repository{ID: 4, Name: "goproxy", Format: FormatGo, Type: TypeProxy}
+	other := Repository{ID: 5, Name: "other", Format: FormatMaven, Type: TypeHosted}
+	members := func(rs ...Repository) []Member {
+		out := make([]Member, 0, len(rs))
+		for i, r := range rs {
+			out = append(out, Member{RepositoryID: r.ID, Name: r.Name, Type: r.Type, Priority: i})
+		}
+		return out
+	}
+	public := Repository{ID: 6, Name: "public", Format: FormatMaven, Type: TypeGroup, Members: members(hosted, mirror, central, goProxy)}
+	second := Repository{ID: 7, Name: "second", Format: FormatMaven, Type: TypeGroup, Members: members(hosted, central)}
+	unrelated := Repository{ID: 8, Name: "unrelated", Format: FormatMaven, Type: TypeGroup, Members: members(other, central)}
+	s := &listingRepoStore{repos: []Repository{hosted, central, mirror, goProxy, other, public, second, unrelated}}
+	c := NewRepoCache(s, clock.NewFake(unitEpoch))
+	got, err := c.UpstreamProxies(context.Background(), hosted)
+	if err != nil || len(got) != 2 || got[0].Name != "mirror" || got[1].Name != "central" {
+		t.Fatalf("UpstreamProxies = %+v, %v", got, err)
+	}
+	if got, _ := c.UpstreamProxies(context.Background(), Repository{ID: 99, Format: FormatMaven}); len(got) != 0 {
+		t.Fatalf("repository in no group = %+v", got)
+	}
+	s.set(nil, errors.New("boom"))
+	if _, err := NewRepoCache(s, clock.NewFake(unitEpoch)).UpstreamProxies(context.Background(), hosted); err == nil {
+		t.Fatal("cold cache must report store errors")
+	}
+}

@@ -63,16 +63,18 @@ func New(o Options) (*App, error) {
 	blobs := s3store.New(s3store.Options{Endpoint: cfg.S3.Endpoint, Region: cfg.S3.Region, AccessKey: cfg.S3.AccessKey, SecretKey: cfg.S3.SecretKey})
 	metrics := obs.NewMetrics()
 	host, _ := os.Hostname()
+	namespaces := engine.NewNamespaces(store, o.Clock)
 	eng := engine.New(engine.Options{
 		Store: store, Blobs: blobs, Clock: o.Clock, Logger: o.Logger, Metrics: metrics,
 		NodeID: fmt.Sprintf("%s-%d", host, os.Getpid()), Upstreams: engine.NewUpstreams(o.Clock, o.Transport),
+		Namespaces: namespaces,
 	})
 	repos := engine.NewRepoCache(store, o.Clock)
 	authSvc := auth.NewService(store, o.Clock, auth.Config{
 		AdminGroup: cfg.Auth.AdminGroup, SessionIdle: cfg.Auth.SessionIdle, PasswordMinLength: cfg.Auth.PasswordMinLength,
 		LockoutThreshold: cfg.Auth.LockoutThreshold, LockoutDuration: cfg.Auth.LockoutDuration,
 	}, o.Logger)
-	authz := auth.NewAuthorizer(authSvc)
+	authz := auth.NewAuthorizer(authSvc, namespaces)
 	mavenAdapter := maven.New(eng, repos, authz, o.Logger)
 	apiServer := api.New(api.Deps{
 		Config: api.Config{

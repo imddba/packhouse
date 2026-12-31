@@ -17,10 +17,10 @@ func TestGroupMergesHostedAndProxyMetadataAndFetchesThroughProxy(t *testing.T) {
 	f := newFixture(t)
 	up := f.upstream
 	upJar := []byte("upstream-jar-0.9")
+	f.deployer.deployFile("maven-releases/"+releaseJar, []byte("hosted-1.0"))
 	up.Put(libMeta, clientMetadata("org.example", "lib", "0.8", "0.9"))
 	up.PutWithSHA1("org/example/lib/0.9/lib-0.9.jar", upJar)
 	up.PutWithSHA1("org/example/lib/0.9/lib-0.9.pom", pomFor("org.example", "lib", "0.9"))
-	f.deployer.deployFile("maven-releases/"+releaseJar, []byte("hosted-1.0"))
 
 	merged := f.anon.mustGet("maven-public/" + libMeta)
 	for _, v := range []string{"0.8", "0.9", "1.0"} {
@@ -97,6 +97,7 @@ func TestProxyVerifiesUpstreamSHA1(t *testing.T) {
 func TestProxySnapshotServedStaleWhenUpstreamFails(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
+	f.deployer.deployFile("maven-releases/"+releaseJar, []byte("hosted"))
 	p := "org/example/s/1.0-SNAPSHOT/s-1.0-SNAPSHOT.jar"
 	f.upstream.Put(p, []byte("snap"))
 	if r := f.anon.mustGet("maven-public/" + p); string(r.body) != "snap" {
@@ -108,7 +109,6 @@ func TestProxySnapshotServedStaleWhenUpstreamFails(t *testing.T) {
 	if string(r.body) != "snap" || r.header.Get("X-Pkg-Stale") != "true" {
 		t.Errorf("stale snapshot = %q %v", r.body, r.header)
 	}
-	f.deployer.deployFile("maven-releases/"+releaseJar, []byte("hosted"))
 	meta := f.anon.mustGet("maven-public/" + libMeta)
 	apptest.Contains(t, meta.body, "<version>1.0</version>")
 	if got := string(f.anon.mustGet("maven-public/" + releaseJar + ".sha1").body); got != sha1Hex([]byte("hosted")) {
@@ -122,8 +122,8 @@ func TestProxySnapshotServedStaleWhenUpstreamFails(t *testing.T) {
 func TestGroupSkipsUnparsableMemberMetadata(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.upstream.Put(libMeta, []byte("<metadata><versioning><versions><version>broken"))
 	f.deployer.deployFile("maven-releases/"+releaseJar, []byte("hosted"))
+	f.upstream.Put(libMeta, []byte("<metadata><versioning><versions><version>broken"))
 	meta := f.anon.mustGet("maven-public/" + libMeta)
 	apptest.Contains(t, meta.body, "<version>1.0</version>")
 	if strings.Contains(string(meta.body), "broken") {

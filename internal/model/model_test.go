@@ -36,3 +36,11 @@ func TestPrincipalAndObjectKey(t *testing.T) {
 		t.Fatalf("object key %q", key)
 	}
 }
+
+func TestUpstreamNameCheckDefaultsToEnabled(t *testing.T) {
+	t.Parallel()
+	off := false
+	if !(RepoConfig{}).UpstreamNameCheck() || (RepoConfig{NameCheck: &off}).UpstreamNameCheck() {
+		t.Fatal("name check must default to enabled and honour an explicit false")
+	}
+}

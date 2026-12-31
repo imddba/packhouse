@@ -42,6 +42,8 @@ func (s *Server) toRepository(ctx context.Context, r engine.Repository, p engine
 			size := c.MaxFileSize
 			out.MaxFileSize = &size
 		}
+		check := c.UpstreamNameCheck()
+		out.UpstreamNameCheck = &check
 	}
 	if c.Proxy != nil {
 		mode := gen.ProxySettingsMode(c.Proxy.Mode)
@@ -204,6 +206,10 @@ func applyHosted(c *engine.RepoConfig, in gen.RepositorySettings) error {
 		}
 		c.MaxFileSize = *in.MaxFileSize
 	}
+	if in.UpstreamNameCheck != nil {
+		check := *in.UpstreamNameCheck
+		c.NameCheck = &check
+	}
 	c.Proxy, c.Group = nil, nil
 	return nil
 }
@@ -248,7 +254,7 @@ func applyProxy(c *engine.RepoConfig, in *gen.ProxySettings) error {
 	}
 	c.Proxy = pc
 	c.Group = nil
-	c.WritePolicy, c.VersionPolicy = "", ""
+	c.WritePolicy, c.VersionPolicy, c.NameCheck = "", "", nil
 	return nil
 }
 
@@ -290,7 +296,7 @@ func (s *Server) applyGroup(ctx context.Context, repo *engine.Repository, in gen
 		c.Group = &engine.GroupConfig{WriteMember: wm}
 	}
 	c.Proxy = nil
-	c.WritePolicy, c.VersionPolicy = "", ""
+	c.WritePolicy, c.VersionPolicy, c.NameCheck = "", "", nil
 	return nil
 }
 
@@ -330,7 +336,7 @@ func (s *Server) CreateRepository(w http.ResponseWriter, r *http.Request) {
 	repo := engine.Repository{Name: in.Name, Format: engine.Format(in.Format), Type: engine.RepoType(in.Type)}
 	repo.Bucket = s.bucketFor(repo.Format, repo.Type)
 	settings := gen.RepositorySettings{
-		AllowedNames: in.AllowedNames, MaxFileSize: in.MaxFileSize, Members: in.Members, Proxy: in.Proxy,
+		AllowedNames: in.AllowedNames, MaxFileSize: in.MaxFileSize, Members: in.Members, Proxy: in.Proxy, UpstreamNameCheck: in.UpstreamNameCheck,
 		VersionPolicy: in.VersionPolicy, Visibility: in.Visibility, WriteMember: in.WriteMember, WritePolicy: in.WritePolicy,
 	}
 	if err := s.applySettings(r.Context(), &repo, settings); err != nil {

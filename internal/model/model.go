@@ -7,7 +7,10 @@ import (
 
 type Format string
 
-const FormatMaven Format = "maven"
+const (
+	FormatMaven Format = "maven"
+	FormatGo    Format = "go"
+)
 
 type RepoType string
 
@@ -80,8 +83,13 @@ type RepoConfig struct {
 	Visibility    Visibility    `json:"visibility"`
 	AllowedNames  []string      `json:"allowed_names,omitempty"`
 	MaxFileSize   int64         `json:"max_file_size,omitempty"`
+	NameCheck     *bool         `json:"upstream_name_check,omitempty"`
 	Proxy         *ProxyConfig  `json:"proxy,omitempty"`
 	Group         *GroupConfig  `json:"group,omitempty"`
+}
+
+func (c RepoConfig) UpstreamNameCheck() bool {
+	return c.NameCheck == nil || *c.NameCheck
 }
 
 type Repository struct {

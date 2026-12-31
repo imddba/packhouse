@@ -3,40 +3,46 @@ package engine
 import "example.com/packhouse/internal/model"
 
 type (
-	Format         = model.Format
-	RepoType       = model.RepoType
-	WritePolicy    = model.WritePolicy
-	VersionPolicy  = model.VersionPolicy
-	Visibility     = model.Visibility
-	ProxyMode      = model.ProxyMode
-	UpstreamAuth   = model.UpstreamAuth
-	ProxyConfig    = model.ProxyConfig
-	GroupConfig    = model.GroupConfig
-	RepoConfig     = model.RepoConfig
-	Repository     = model.Repository
-	Member         = model.Member
-	AssetStatus    = model.AssetStatus
-	Checksums      = model.Checksums
-	Asset          = model.Asset
-	VersionStatus  = model.VersionStatus
-	Package        = model.Package
-	Version        = model.Version
-	Coordinates    = model.Coordinates
-	DirEntry       = model.DirEntry
-	PackageSummary = model.PackageSummary
-	Page[T any]    = model.Page[T]
-	ProxyEntry     = model.ProxyEntry
-	Action         = model.Action
-	Principal      = model.Principal
-	CommitAsset    = model.CommitAsset
-	DownloadCount  = model.DownloadCount
-	SearchQuery    = model.SearchQuery
-	ObjectInfo     = model.ObjectInfo
-	ByteRange      = model.ByteRange
+	Format          = model.Format
+	RepoType        = model.RepoType
+	WritePolicy     = model.WritePolicy
+	VersionPolicy   = model.VersionPolicy
+	Visibility      = model.Visibility
+	ProxyMode       = model.ProxyMode
+	UpstreamAuth    = model.UpstreamAuth
+	ProxyConfig     = model.ProxyConfig
+	GroupConfig     = model.GroupConfig
+	RepoConfig      = model.RepoConfig
+	Repository      = model.Repository
+	Member          = model.Member
+	AssetStatus     = model.AssetStatus
+	Checksums       = model.Checksums
+	Asset           = model.Asset
+	VersionStatus   = model.VersionStatus
+	Package         = model.Package
+	Version         = model.Version
+	Coordinates     = model.Coordinates
+	DirEntry        = model.DirEntry
+	PackageSummary  = model.PackageSummary
+	Page[T any]     = model.Page[T]
+	ProxyEntry      = model.ProxyEntry
+	Action          = model.Action
+	Principal       = model.Principal
+	CommitAsset     = model.CommitAsset
+	DownloadCount   = model.DownloadCount
+	SearchQuery     = model.SearchQuery
+	ObjectInfo      = model.ObjectInfo
+	ByteRange       = model.ByteRange
+	Namespace       = model.Namespace
+	NamespaceStatus = model.NamespaceStatus
+	NamespaceFilter = model.NamespaceFilter
 )
 
 const (
 	FormatMaven        = model.FormatMaven
+	FormatGo           = model.FormatGo
+	NamespacePending   = model.NamespacePending
+	NamespaceApproved  = model.NamespaceApproved
 	TypeHosted         = model.TypeHosted
 	TypeProxy          = model.TypeProxy
 	TypeGroup          = model.TypeGroup

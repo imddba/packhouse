@@ -2,6 +2,8 @@ package engine
 
 import (
 	"context"
+	"slices"
+	"sort"
 	"sync"
 	"time"
 
@@ -88,6 +90,37 @@ func (c *RepoCache) Members(ctx context.Context, group Repository) ([]Repository
 	for _, m := range SortMembers(group.Members) {
 		if r, ok := c.byID[m.RepositoryID]; ok {
 			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+func (c *RepoCache) UpstreamProxies(ctx context.Context, hosted Repository) ([]Repository, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.refresh(ctx); err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(c.byName))
+	for name, r := range c.byName {
+		if r.Type == TypeGroup {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	seen := map[int64]bool{}
+	var out []Repository
+	for _, name := range names {
+		group := c.byName[name]
+		if !slices.ContainsFunc(group.Members, func(m Member) bool { return m.RepositoryID == hosted.ID }) {
+			continue
+		}
+		for _, m := range SortMembers(group.Members) {
+			r, ok := c.byID[m.RepositoryID]
+			if ok && r.Type == TypeProxy && r.Format == hosted.Format && !seen[r.ID] {
+				seen[r.ID] = true
+				out = append(out, r)
+			}
 		}
 	}
 	return out, nil

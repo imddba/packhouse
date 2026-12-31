@@ -105,6 +105,13 @@ func (s *faultStore) FindProxyEntry(ctx context.Context, repoID int64, path stri
 	return s.Store.FindProxyEntry(ctx, repoID, path)
 }
 
+func (s *faultStore) FindPackage(ctx context.Context, repoID int64, name string) (engine.Package, error) {
+	if err := s.injected("FindPackage"); err != nil {
+		return engine.Package{}, err
+	}
+	return s.Store.FindPackage(ctx, repoID, name)
+}
+
 func (s *faultStore) SaveProxyEntry(ctx context.Context, e engine.ProxyEntry) (engine.ProxyEntry, error) {
 	if err := s.injected("SaveProxyEntry"); err != nil {
 		return engine.ProxyEntry{}, err

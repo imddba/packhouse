@@ -9,19 +9,21 @@ import (
 
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/obs"
 )
 
 const grantCacheTTL = 5 * time.Second
 
 type Authorizer struct {
-	svc      *Service
-	mu       sync.Mutex
-	grants   []Grant
-	loadedAt time.Time
+	svc        *Service
+	namespaces *engine.Namespaces
+	mu         sync.Mutex
+	grants     []Grant
+	loadedAt   time.Time
 }
 
-func NewAuthorizer(svc *Service) *Authorizer {
-	return &Authorizer{svc: svc}
+func NewAuthorizer(svc *Service, namespaces *engine.Namespaces) *Authorizer {
+	return &Authorizer{svc: svc, namespaces: namespaces}
 }
 
 func (a *Authorizer) Invalidate() {
@@ -82,6 +84,11 @@ func (a *Authorizer) Can(ctx context.Context, p engine.Principal, repo engine.Re
 	if p.Admin {
 		return true
 	}
+	if action == engine.ActionWrite && repo.Type == engine.TypeHosted {
+		if decided, allowed := a.namespaceWrite(ctx, p, repo, path); decided {
+			return allowed
+		}
+	}
 	for _, g := range a.current(ctx) {
 		if !subjectMatches(g, p) || !repoMatches(g, repo) || !implies(g.Action, action) {
 			continue
@@ -91,6 +98,31 @@ func (a *Authorizer) Can(ctx context.Context, p engine.Principal, repo engine.Re
 		}
 	}
 	return false
+}
+
+func (a *Authorizer) namespaceWrite(ctx context.Context, p engine.Principal, repo engine.Repository, path string) (decided, allowed bool) {
+	if path == "" {
+		owns, err := a.namespaces.OwnsAny(ctx, repo.Format, p.Groups)
+		if err != nil {
+			a.svc.log.WarnContext(ctx, "load namespaces failed", obs.FieldError, err)
+		}
+		return owns, owns
+	}
+	ns, ok, err := a.namespaces.Match(ctx, repo.Format, path)
+	if err != nil {
+		a.svc.log.WarnContext(ctx, "load namespaces failed; denying namespace write", obs.FieldRepo, repo.Name, obs.FieldPath, path, obs.FieldError, err)
+		return true, false
+	}
+	if !ok {
+		return false, false
+	}
+	if slices.Contains(p.Groups, ns.OwnerGroup) {
+		return true, true
+	}
+	a.svc.log.InfoContext(ctx, "write to internal namespace denied for non-owner",
+		obs.FieldRule, "namespace_owner", obs.FieldRepo, repo.Name, obs.FieldPath, path,
+		obs.FieldUser, p.Name(), obs.FieldNamespace, ns.Prefix)
+	return true, false
 }
 
 func (a *Authorizer) IsRepoAdmin(ctx context.Context, p engine.Principal, repo engine.Repository) bool {
