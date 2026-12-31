@@ -290,10 +290,14 @@ func (s *Store) DeleteSession(ctx context.Context, idHash []byte) error {
 	return translate(s.db.WithContext(ctx).Where("id = ?", idHash).Delete(&sessionRow{}).Error, "session")
 }
 
-func (s *Store) DeleteUserSessions(ctx context.Context, userID int64) error {
+func (s *Store) DeleteUserSessions(ctx context.Context, userID int64, keep []byte) error {
 	ctx, cancel := s.ctx(ctx)
 	defer cancel()
-	return translate(s.db.WithContext(ctx).Where("user_id = ?", userID).Delete(&sessionRow{}).Error, "session")
+	q := s.db.WithContext(ctx).Where("user_id = ?", userID)
+	if len(keep) > 0 {
+		q = q.Where("id <> ?", keep)
+	}
+	return translate(q.Delete(&sessionRow{}).Error, "session")
 }
 
 func (s *Store) CreateToken(ctx context.Context, t model.Token) (model.Token, error) {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -120,6 +121,15 @@ func (s *Store) Delete(ctx context.Context, bucket, key string) error {
 			return nil
 		}
 		return mapped
+	}
+	return nil
+}
+
+func (s *Store) Copy(ctx context.Context, bucket, from, to string) error {
+	source := bucket + "/" + (&url.URL{Path: from}).EscapedPath()
+	_, err := s.client.CopyObject(ctx, &s3.CopyObjectInput{Bucket: aws.String(bucket), Key: aws.String(to), CopySource: aws.String(source)})
+	if err != nil {
+		return mapErr(err, "copy object")
 	}
 	return nil
 }

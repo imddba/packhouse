@@ -67,6 +67,7 @@ func (e *Engine) OpenProxy(ctx context.Context, repo Repository, p string, opt P
 		if !apperr.Is(err, apperr.NotFound) {
 			return Content{}, err
 		}
+		found = false
 	}
 	if repo.Config.Proxy != nil && repo.Config.Proxy.Mode == ProxyCacheOnly {
 		if found && !entry.Negative {

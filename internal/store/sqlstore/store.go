@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/pressly/goose/v3"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -135,7 +136,10 @@ func baseOf(p string) string {
 	return p[strings.LastIndex(p, "/")+1:]
 }
 
+const restrictViolation = "23001"
+
 func translate(err error, what string) error {
+	var pgErr *pgconn.PgError
 	switch {
 	case err == nil:
 		return nil
@@ -143,7 +147,7 @@ func translate(err error, what string) error {
 		return apperr.New(apperr.NotFound, what+" not found")
 	case errors.Is(err, gorm.ErrDuplicatedKey):
 		return apperr.Wrap(apperr.Conflict, what+" already exists", err)
-	case errors.Is(err, gorm.ErrForeignKeyViolated):
+	case errors.Is(err, gorm.ErrForeignKeyViolated), errors.As(err, &pgErr) && pgErr.Code == restrictViolation:
 		return apperr.Wrap(apperr.Conflict, what+" is still referenced", err)
 	case errors.Is(err, context.DeadlineExceeded):
 		return apperr.Wrap(apperr.Unavailable, "database timeout", err)

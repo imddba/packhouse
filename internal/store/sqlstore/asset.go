@@ -321,13 +321,13 @@ func (s *Store) ListDirectory(ctx context.Context, repoID int64, dirPath, cursor
 		Path string
 	}
 	var dirs []dirRow
-	if err := s.db.WithContext(ctx).Raw(`SELECT name, path FROM directory WHERE repository_id = ? AND parent_hash = ? AND name > ? ORDER BY name LIMIT ?`,
+	if err := s.db.WithContext(ctx).Raw(`SELECT name, path FROM directory WHERE repository_id = ? AND parent_hash = ? AND name COLLATE "C" > ? ORDER BY name COLLATE "C" LIMIT ?`,
 		repoID, parent, after, limit+1).Scan(&dirs).Error; err != nil {
 		return model.Page[model.DirEntry]{}, translate(err, "directory")
 	}
 	var files []assetRow
-	if err := s.db.WithContext(ctx).Where("repository_id = ? AND parent_hash = ? AND status = ? AND name > ?", repoID, parent, string(model.AssetVisible), after).
-		Order("name").Limit(limit + 1).Find(&files).Error; err != nil {
+	if err := s.db.WithContext(ctx).Where(`repository_id = ? AND parent_hash = ? AND status = ? AND name COLLATE "C" > ?`, repoID, parent, string(model.AssetVisible), after).
+		Order(`name COLLATE "C"`).Limit(limit + 1).Find(&files).Error; err != nil {
 		return model.Page[model.DirEntry]{}, translate(err, "file")
 	}
 	entries := make([]model.DirEntry, 0, len(dirs)+len(files))

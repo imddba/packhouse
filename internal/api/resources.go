@@ -153,7 +153,7 @@ func (s *Server) CreateToken(w http.ResponseWriter, r *http.Request) {
 		scopes = append(scopes, engine.Action(sc))
 	}
 	days := deref(in.ExpiresInDays)
-	if days < 0 || days > 365 {
+	if in.ExpiresInDays != nil && (days < 1 || days > 365) {
 		s.fail(w, r, apperr.New(apperr.Invalid, "expires_in_days must be between 1 and 365"))
 		return
 	}

@@ -37,7 +37,7 @@ type Store interface {
 	GetSession(ctx context.Context, idHash []byte) (Session, error)
 	TouchSession(ctx context.Context, idHash []byte, lastSeen, expires time.Time) error
 	DeleteSession(ctx context.Context, idHash []byte) error
-	DeleteUserSessions(ctx context.Context, userID int64) error
+	DeleteUserSessions(ctx context.Context, userID int64, keep []byte) error
 	CreateToken(ctx context.Context, t Token) (Token, error)
 	FindTokenByHash(ctx context.Context, hash []byte) (Token, error)
 	GetToken(ctx context.Context, id int64) (Token, error)

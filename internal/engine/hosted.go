@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"path"
+	"strconv"
 	"strings"
 
 	"golang.org/x/sync/singleflight"
@@ -140,7 +141,7 @@ func (e *Engine) overwrite(ctx context.Context, req PutRequest, p string, existi
 	if !req.Mutable && repo.Config.WritePolicy != WriteAllowRedeploy {
 		return Asset{}, apperr.New(apperr.Conflict, "file already exists and the repository does not allow redeployment")
 	}
-	sums, size, err := e.upload(ctx, repo, p, req)
+	sums, size, err := e.stagedUpload(ctx, repo, p, req)
 	if err != nil {
 		return Asset{}, err
 	}
@@ -151,6 +152,27 @@ func (e *Engine) overwrite(ctx context.Context, req PutRequest, p string, existi
 		existing.ContentType = req.ContentType
 	}
 	return e.commit(ctx, req, existing, p)
+}
+
+func (e *Engine) stagedUpload(ctx context.Context, repo Repository, p string, req PutRequest) (Checksums, int64, error) {
+	if req.Expected == (Checksums{}) {
+		return e.upload(ctx, repo, p, req)
+	}
+	staging := p + ".pkg-staging-" + strconv.FormatInt(e.clock.Now().UnixNano(), 36)
+	sums, size, err := e.upload(ctx, repo, staging, req)
+	if err != nil {
+		return Checksums{}, 0, err
+	}
+	key := repo.ObjectKey(staging)
+	defer func() {
+		if derr := e.blobs.Delete(context.WithoutCancel(ctx), repo.Bucket, key); derr != nil {
+			e.log.WarnContext(ctx, "delete staging object failed", obs.FieldRepo, repo.Name, obs.FieldPath, staging, obs.FieldError, derr)
+		}
+	}()
+	if err := e.blobs.Copy(ctx, repo.Bucket, key, repo.ObjectKey(p)); err != nil {
+		return Checksums{}, 0, apperr.Wrap(apperr.Unavailable, "storage write failed", err)
+	}
+	return sums, size, nil
 }
 
 func (e *Engine) upload(ctx context.Context, repo Repository, p string, req PutRequest) (Checksums, int64, error) {

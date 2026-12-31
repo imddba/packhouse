@@ -239,7 +239,7 @@ func (s *Server) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if err := s.auth.ChangePassword(r.Context(), id.User.ID, req.CurrentPassword, req.NewPassword); err != nil {
+	if err := s.auth.ChangePassword(r.Context(), id.User.ID, id.SessionID, req.CurrentPassword, req.NewPassword); err != nil {
 		s.fail(w, r, err)
 		return
 	}

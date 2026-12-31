@@ -56,6 +56,7 @@ type Blobs interface {
 	Get(ctx context.Context, bucket, key string, rng *ByteRange) (io.ReadCloser, ObjectInfo, error)
 	Head(ctx context.Context, bucket, key string) (ObjectInfo, error)
 	Delete(ctx context.Context, bucket, key string) error
+	Copy(ctx context.Context, bucket, from, to string) error
 	CheckBucket(ctx context.Context, bucket string) error
 	CreateBucket(ctx context.Context, bucket string) error
 }

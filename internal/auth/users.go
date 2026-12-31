@@ -121,7 +121,7 @@ func (s *Service) UpdateUser(ctx context.Context, actor string, id int64, req Up
 		u.Groups = groups
 	}
 	if disabling {
-		if err := s.store.DeleteUserSessions(ctx, u.ID); err != nil {
+		if err := s.store.DeleteUserSessions(ctx, u.ID, nil); err != nil {
 			return User{}, err
 		}
 	}
@@ -157,7 +157,7 @@ func (s *Service) ResetPassword(ctx context.Context, actor string, id int64, pas
 	if err := s.store.UpdateUser(ctx, u); err != nil {
 		return err
 	}
-	if err := s.store.DeleteUserSessions(ctx, u.ID); err != nil {
+	if err := s.store.DeleteUserSessions(ctx, u.ID, nil); err != nil {
 		return err
 	}
 	s.Audit(ctx, AuditEntry{Actor: actor, Action: "password_reset", Result: "success", Details: map[string]any{"username": u.Username}})

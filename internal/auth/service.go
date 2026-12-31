@@ -177,7 +177,7 @@ func (s *Service) SessionUser(ctx context.Context, sessionID string) (User, engi
 		return User{}, engine.Principal{}, err
 	}
 	if u.Status != StatusActive {
-		_ = s.store.DeleteUserSessions(ctx, u.ID)
+		_ = s.store.DeleteUserSessions(ctx, u.ID, nil)
 		return User{}, engine.Principal{}, apperr.New(apperr.Unauthenticated, "account disabled")
 	}
 	if now.Sub(sess.LastSeenAt) >= sessionTouchInterval {
@@ -243,7 +243,7 @@ func (s *Service) forgetTokens() {
 	s.mu.Unlock()
 }
 
-func (s *Service) ChangePassword(ctx context.Context, userID int64, current, next string) error {
+func (s *Service) ChangePassword(ctx context.Context, userID int64, keepSession, current, next string) error {
 	u, err := s.store.GetUser(ctx, userID)
 	if err != nil {
 		return err
@@ -268,6 +268,13 @@ func (s *Service) ChangePassword(ctx context.Context, userID int64, current, nex
 	u.MustChangePassword = false
 	u.UpdatedAt = s.clock.Now()
 	if err := s.store.UpdateUser(ctx, u); err != nil {
+		return err
+	}
+	var keep []byte
+	if keepSession != "" {
+		keep = HashSecret(keepSession)
+	}
+	if err := s.store.DeleteUserSessions(ctx, u.ID, keep); err != nil {
 		return err
 	}
 	s.Audit(ctx, AuditEntry{Actor: u.Username, Action: "password_change", Result: "success"})
