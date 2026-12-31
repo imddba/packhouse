@@ -44,7 +44,7 @@ func (r repositoryRow) toEngine() (model.Repository, error) {
 	}
 	return model.Repository{
 		ID: r.ID, Name: r.Name, Format: model.Format(r.Format), Type: model.RepoType(r.Type),
-		Config: cfg, Bucket: r.Bucket, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		Config: cfg, Bucket: r.Bucket, Migration: model.MigrationState(r.MigrationState), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}, nil
 }
 
@@ -149,7 +149,7 @@ func (s *Store) CreateRepository(ctx context.Context, r model.Repository) (model
 		return model.Repository{}, apperr.Wrap(apperr.Invalid, "encode repository config", err)
 	}
 	now := s.now()
-	row := repositoryRow{Name: r.Name, Format: string(r.Format), Type: string(r.Type), Config: cfg, Bucket: r.Bucket, MigrationState: "local", CreatedAt: now, UpdatedAt: now}
+	row := repositoryRow{Name: r.Name, Format: string(r.Format), Type: string(r.Type), Config: cfg, Bucket: r.Bucket, MigrationState: string(r.MigrationState()), CreatedAt: now, UpdatedAt: now}
 	ctx, cancel := s.ctx(ctx)
 	defer cancel()
 	err = s.transaction(ctx, func(tx *gorm.DB) error {
@@ -174,7 +174,7 @@ func (s *Store) UpdateRepository(ctx context.Context, r model.Repository) (model
 	ctx, cancel := s.ctx(ctx)
 	defer cancel()
 	err = s.transaction(ctx, func(tx *gorm.DB) error {
-		res := tx.Model(&repositoryRow{}).Where("id = ?", r.ID).Updates(map[string]any{"config": cfg, "updated_at": now})
+		res := tx.Model(&repositoryRow{}).Where("id = ?", r.ID).Updates(map[string]any{"config": cfg, "migration_state": string(r.MigrationState()), "updated_at": now})
 		if res.Error != nil {
 			return translate(res.Error, "repository")
 		}

@@ -18,3 +18,4 @@
 | [0010](0010-internal-namespaces.md) | 内部命名空间与防依赖混淆规则的实现 | 已接受 |
 | [0011](0011-go-modules.md) | Go 模块仓库的实现细节 | 已接受 |
 | [0012](0012-purge-and-webhooks.md) | 立即清除与 webhook 的实现 | 已接受 |
+| [0014](0014-nexus-migration.md) | Nexus 透传、双读与数据迁移任务 | 已接受 |

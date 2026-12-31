@@ -23,49 +23,49 @@ import (
 
 // Defines values for ErrorCode.
 const (
-	AccountLocked          ErrorCode = "account_locked"
-	BadGateway             ErrorCode = "bad_gateway"
-	ChecksumMismatch       ErrorCode = "checksum_mismatch"
-	Conflict               ErrorCode = "conflict"
-	Forbidden              ErrorCode = "forbidden"
-	Internal               ErrorCode = "internal"
-	InvalidArgument        ErrorCode = "invalid_argument"
-	MethodNotAllowed       ErrorCode = "method_not_allowed"
-	NotFound               ErrorCode = "not_found"
-	PasswordChangeRequired ErrorCode = "password_change_required"
-	PayloadTooLarge        ErrorCode = "payload_too_large"
-	Unauthenticated        ErrorCode = "unauthenticated"
-	Unavailable            ErrorCode = "unavailable"
+	ErrorCodeAccountLocked          ErrorCode = "account_locked"
+	ErrorCodeBadGateway             ErrorCode = "bad_gateway"
+	ErrorCodeChecksumMismatch       ErrorCode = "checksum_mismatch"
+	ErrorCodeConflict               ErrorCode = "conflict"
+	ErrorCodeForbidden              ErrorCode = "forbidden"
+	ErrorCodeInternal               ErrorCode = "internal"
+	ErrorCodeInvalidArgument        ErrorCode = "invalid_argument"
+	ErrorCodeMethodNotAllowed       ErrorCode = "method_not_allowed"
+	ErrorCodeNotFound               ErrorCode = "not_found"
+	ErrorCodePasswordChangeRequired ErrorCode = "password_change_required"
+	ErrorCodePayloadTooLarge        ErrorCode = "payload_too_large"
+	ErrorCodeUnauthenticated        ErrorCode = "unauthenticated"
+	ErrorCodeUnavailable            ErrorCode = "unavailable"
 )
 
 // Valid indicates whether the value is a known member of the ErrorCode enum.
 func (e ErrorCode) Valid() bool {
 	switch e {
-	case AccountLocked:
+	case ErrorCodeAccountLocked:
 		return true
-	case BadGateway:
+	case ErrorCodeBadGateway:
 		return true
-	case ChecksumMismatch:
+	case ErrorCodeChecksumMismatch:
 		return true
-	case Conflict:
+	case ErrorCodeConflict:
 		return true
-	case Forbidden:
+	case ErrorCodeForbidden:
 		return true
-	case Internal:
+	case ErrorCodeInternal:
 		return true
-	case InvalidArgument:
+	case ErrorCodeInvalidArgument:
 		return true
-	case MethodNotAllowed:
+	case ErrorCodeMethodNotAllowed:
 		return true
-	case NotFound:
+	case ErrorCodeNotFound:
 		return true
-	case PasswordChangeRequired:
+	case ErrorCodePasswordChangeRequired:
 		return true
-	case PayloadTooLarge:
+	case ErrorCodePayloadTooLarge:
 		return true
-	case Unauthenticated:
+	case ErrorCodeUnauthenticated:
 		return true
-	case Unavailable:
+	case ErrorCodeUnavailable:
 		return true
 	default:
 		return false
@@ -126,6 +126,156 @@ func (e GrantInputSubjectType) Valid() bool {
 	case GrantInputSubjectTypeGroup:
 		return true
 	case GrantInputSubjectTypeUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MigrationAction.
+const (
+	MigrationActionConfigure MigrationAction = "configure"
+	MigrationActionImport    MigrationAction = "import"
+	MigrationActionSkip      MigrationAction = "skip"
+)
+
+// Valid indicates whether the value is a known member of the MigrationAction enum.
+func (e MigrationAction) Valid() bool {
+	switch e {
+	case MigrationActionConfigure:
+		return true
+	case MigrationActionImport:
+		return true
+	case MigrationActionSkip:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MigrationConflict.
+const (
+	MigrationConflictOverwrite MigrationConflict = "overwrite"
+	MigrationConflictSkip      MigrationConflict = "skip"
+)
+
+// Valid indicates whether the value is a known member of the MigrationConflict enum.
+func (e MigrationConflict) Valid() bool {
+	switch e {
+	case MigrationConflictOverwrite:
+		return true
+	case MigrationConflictSkip:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MigrationItemChecksum.
+const (
+	MigrationItemChecksumMatch       MigrationItemChecksum = "match"
+	MigrationItemChecksumMismatch    MigrationItemChecksum = "mismatch"
+	MigrationItemChecksumNotChecked  MigrationItemChecksum = "not_checked"
+	MigrationItemChecksumUnavailable MigrationItemChecksum = "unavailable"
+)
+
+// Valid indicates whether the value is a known member of the MigrationItemChecksum enum.
+func (e MigrationItemChecksum) Valid() bool {
+	switch e {
+	case MigrationItemChecksumMatch:
+		return true
+	case MigrationItemChecksumMismatch:
+		return true
+	case MigrationItemChecksumNotChecked:
+		return true
+	case MigrationItemChecksumUnavailable:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MigrationItemStatus.
+const (
+	MigrationItemStatusFailed   MigrationItemStatus = "failed"
+	MigrationItemStatusImported MigrationItemStatus = "imported"
+	MigrationItemStatusSkipped  MigrationItemStatus = "skipped"
+)
+
+// Valid indicates whether the value is a known member of the MigrationItemStatus enum.
+func (e MigrationItemStatus) Valid() bool {
+	switch e {
+	case MigrationItemStatusFailed:
+		return true
+	case MigrationItemStatusImported:
+		return true
+	case MigrationItemStatusSkipped:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MigrationJobStatus.
+const (
+	MigrationJobStatusCancelled MigrationJobStatus = "cancelled"
+	MigrationJobStatusFailed    MigrationJobStatus = "failed"
+	MigrationJobStatusQueued    MigrationJobStatus = "queued"
+	MigrationJobStatusRunning   MigrationJobStatus = "running"
+	MigrationJobStatusSucceeded MigrationJobStatus = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the MigrationJobStatus enum.
+func (e MigrationJobStatus) Valid() bool {
+	switch e {
+	case MigrationJobStatusCancelled:
+		return true
+	case MigrationJobStatusFailed:
+		return true
+	case MigrationJobStatusQueued:
+		return true
+	case MigrationJobStatusRunning:
+		return true
+	case MigrationJobStatusSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MigrationMode.
+const (
+	MigrationModeAssess MigrationMode = "assess"
+	MigrationModeImport MigrationMode = "import"
+)
+
+// Valid indicates whether the value is a known member of the MigrationMode enum.
+func (e MigrationMode) Valid() bool {
+	switch e {
+	case MigrationModeAssess:
+		return true
+	case MigrationModeImport:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MigrationState.
+const (
+	DualRead    MigrationState = "dual_read"
+	Local       MigrationState = "local"
+	Passthrough MigrationState = "passthrough"
+)
+
+// Valid indicates whether the value is a known member of the MigrationState enum.
+func (e MigrationState) Valid() bool {
+	switch e {
+	case DualRead:
+		return true
+	case Local:
+		return true
+	case Passthrough:
 		return true
 	default:
 		return false
@@ -554,6 +704,152 @@ type MavenUploadForm struct {
 	Version     string                `json:"version"`
 }
 
+// MigrationAction defines model for MigrationAction.
+type MigrationAction string
+
+// MigrationConflict defines model for MigrationConflict.
+type MigrationConflict string
+
+// MigrationCounters defines model for MigrationCounters.
+type MigrationCounters struct {
+	// Bytes Size of the imported
+	Bytes int64 `json:"bytes"`
+
+	// Derived Checksum sidecars and metadata Packhouse generates itself.
+	Derived int64 `json:"derived"`
+	Failed  int64 `json:"failed"`
+
+	// Imported Imported
+	Imported int64 `json:"imported"`
+
+	// Listed Files listed by Nexus.
+	Listed int64 `json:"listed"`
+
+	// OutOfWindow Files outside the since/until window.
+	OutOfWindow int64 `json:"out_of_window"`
+	Skipped     int64 `json:"skipped"`
+}
+
+// MigrationItem defines model for MigrationItem.
+type MigrationItem struct {
+	// Checksum Result of comparing the Nexus checksums with the imported content.
+	Checksum  MigrationItemChecksum `json:"checksum"`
+	CreatedAt time.Time             `json:"created_at"`
+	Id        int64                 `json:"id"`
+	Path      string                `json:"path"`
+	Reason    *string               `json:"reason,omitempty"`
+
+	// Repository Nexus repository.
+	Repository string `json:"repository"`
+
+	// Sha1 SHA-1 reported by Nexus.
+	Sha1 *string `json:"sha1,omitempty"`
+
+	// Sha256 SHA-256 reported by Nexus.
+	Sha256 *string             `json:"sha256,omitempty"`
+	Size   int64               `json:"size"`
+	Status MigrationItemStatus `json:"status"`
+
+	// Target Packhouse repository.
+	Target string `json:"target"`
+}
+
+// MigrationItemChecksum Result of comparing the Nexus checksums with the imported content.
+type MigrationItemChecksum string
+
+// MigrationItemPage defines model for MigrationItemPage.
+type MigrationItemPage struct {
+	Items      []MigrationItem `json:"items"`
+	NextCursor *string         `json:"next_cursor,omitempty"`
+}
+
+// MigrationItemStatus defines model for MigrationItemStatus.
+type MigrationItemStatus string
+
+// MigrationJob defines model for MigrationJob.
+type MigrationJob struct {
+	Conflict                MigrationConflict        `json:"conflict"`
+	CreatedAt               time.Time                `json:"created_at"`
+	CreatedBy               string                   `json:"created_by"`
+	CurrentRepository       *string                  `json:"current_repository,omitempty"`
+	Error                   *string                  `json:"error,omitempty"`
+	FinishedAt              *time.Time               `json:"finished_at,omitempty"`
+	Id                      int64                    `json:"id"`
+	Mode                    MigrationMode            `json:"mode"`
+	Name                    string                   `json:"name"`
+	NexusUrl                string                   `json:"nexus_url"`
+	RateLimitBytesPerSecond *int64                   `json:"rate_limit_bytes_per_second,omitempty"`
+	RateLimitFilesPerSecond *int                     `json:"rate_limit_files_per_second,omitempty"`
+	Repositories            []MigrationJobRepository `json:"repositories"`
+	Since                   *time.Time               `json:"since,omitempty"`
+	StartedAt               *time.Time               `json:"started_at,omitempty"`
+	Status                  MigrationJobStatus       `json:"status"`
+	Totals                  MigrationCounters        `json:"totals"`
+	Until                   *time.Time               `json:"until,omitempty"`
+	UpdatedAt               time.Time                `json:"updated_at"`
+	Username                *string                  `json:"username,omitempty"`
+}
+
+// MigrationJobInput defines model for MigrationJobInput.
+type MigrationJobInput struct {
+	Conflict   *MigrationConflict `json:"conflict,omitempty"`
+	Connection NexusConnection    `json:"connection"`
+	Mode       *MigrationMode     `json:"mode,omitempty"`
+	Name       *string            `json:"name,omitempty"`
+
+	// RateLimitBytesPerSecond 0 for unlimited.
+	RateLimitBytesPerSecond *int64 `json:"rate_limit_bytes_per_second,omitempty"`
+
+	// RateLimitFilesPerSecond 0 for unlimited.
+	RateLimitFilesPerSecond *int                    `json:"rate_limit_files_per_second,omitempty"`
+	Repositories            []MigrationMappingInput `json:"repositories"`
+
+	// Since Only files last modified at or after this time.
+	Since *time.Time `json:"since,omitempty"`
+
+	// Until Only files last modified before this time.
+	Until *time.Time `json:"until,omitempty"`
+}
+
+// MigrationJobPage defines model for MigrationJobPage.
+type MigrationJobPage struct {
+	Items      []MigrationJob `json:"items"`
+	NextCursor *string        `json:"next_cursor,omitempty"`
+}
+
+// MigrationJobRepository defines model for MigrationJobRepository.
+type MigrationJobRepository struct {
+	Action       MigrationAction   `json:"action"`
+	Counters     MigrationCounters `json:"counters"`
+	Done         bool              `json:"done"`
+	Message      *string           `json:"message,omitempty"`
+	Source       string            `json:"source"`
+	SourceFormat string            `json:"source_format"`
+	SourceType   string            `json:"source_type"`
+	Target       string            `json:"target"`
+}
+
+// MigrationJobStatus defines model for MigrationJobStatus.
+type MigrationJobStatus string
+
+// MigrationMappingInput defines model for MigrationMappingInput.
+type MigrationMappingInput struct {
+	// Create Create the target repository when it does not exist.
+	Create *bool `json:"create,omitempty"`
+
+	// Source Nexus repository name.
+	Source string `json:"source"`
+
+	// Target Packhouse repository name; defaults to the source name.
+	Target *string `json:"target,omitempty"`
+}
+
+// MigrationMode defines model for MigrationMode.
+type MigrationMode string
+
+// MigrationState defines model for MigrationState.
+type MigrationState string
+
 // Namespace defines model for Namespace.
 type Namespace struct {
 	CreatedAt  time.Time `json:"created_at"`
@@ -585,6 +881,68 @@ type NamespaceList struct {
 
 // NamespaceStatus defines model for NamespaceStatus.
 type NamespaceStatus string
+
+// NexusConnection defines model for NexusConnection.
+type NexusConnection struct {
+	// Password Write-only.
+	Password *string `json:"password,omitempty"`
+
+	// Url Base URL of the Nexus server.
+	Url string `json:"url"`
+
+	// Username A read-only administrator account.
+	Username *string `json:"username,omitempty"`
+}
+
+// NexusRepository defines model for NexusRepository.
+type NexusRepository struct {
+	// Format Nexus format such as maven2 or go.
+	Format string `json:"format"`
+
+	// Members Group repositories only
+	Members *[]string `json:"members,omitempty"`
+	Name    string    `json:"name"`
+
+	// PackhouseExists Whether a Packhouse repository with this name exists.
+	PackhouseExists bool `json:"packhouse_exists"`
+
+	// PackhouseFormat The Packhouse format
+	PackhouseFormat *string `json:"packhouse_format,omitempty"`
+
+	// PackhouseType Type of the existing Packhouse repository.
+	PackhouseType *string `json:"packhouse_type,omitempty"`
+
+	// RemoteUrl Proxy repositories only.
+	RemoteUrl *string `json:"remote_url,omitempty"`
+
+	// Supported Whether Packhouse supports this format.
+	Supported bool `json:"supported"`
+
+	// Type hosted
+	Type string  `json:"type"`
+	Url  *string `json:"url,omitempty"`
+}
+
+// NexusRepositoryList defines model for NexusRepositoryList.
+type NexusRepositoryList struct {
+	Items []NexusRepository `json:"items"`
+}
+
+// NexusSource defines model for NexusSource.
+type NexusSource struct {
+	// HasPassword Output only. Whether a password is stored.
+	HasPassword *bool `json:"has_password,omitempty"`
+
+	// Password Write-only. An empty or missing password keeps the current one.
+	Password *string `json:"password,omitempty"`
+
+	// Repository Nexus repository name; defaults to the Packhouse repository name.
+	Repository *string `json:"repository,omitempty"`
+
+	// Url Base URL of the Nexus server such as https://nexus.example.com.
+	Url      string  `json:"url"`
+	Username *string `json:"username,omitempty"`
+}
 
 // PasswordReset defines model for PasswordReset.
 type PasswordReset struct {
@@ -633,7 +991,9 @@ type Repository struct {
 	Format            string         `json:"format"`
 	MaxFileSize       *int64         `json:"max_file_size,omitempty"`
 	Members           *[]string      `json:"members,omitempty"`
+	MigrationState    MigrationState `json:"migration_state"`
 	Name              string         `json:"name"`
+	Nexus             *NexusSource   `json:"nexus,omitempty"`
 	Proxy             *ProxySettings `json:"proxy,omitempty"`
 	Type              RepositoryType `json:"type"`
 	UpstreamNameCheck *bool          `json:"upstream_name_check,omitempty"`
@@ -669,6 +1029,12 @@ type RepositoryInput struct {
 // RepositoryList defines model for RepositoryList.
 type RepositoryList struct {
 	Items []Repository `json:"items"`
+}
+
+// RepositoryMigrationInput defines model for RepositoryMigrationInput.
+type RepositoryMigrationInput struct {
+	Nexus *NexusSource   `json:"nexus,omitempty"`
+	State MigrationState `json:"state"`
 }
 
 // RepositorySettings defines model for RepositorySettings.
@@ -896,6 +1262,19 @@ type SearchComponentsParams struct {
 	Limit      *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListMigrationsParams defines parameters for ListMigrations.
+type ListMigrationsParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListMigrationItemsParams defines parameters for ListMigrationItems.
+type ListMigrationItemsParams struct {
+	Status *MigrationItemStatus `form:"status,omitempty" json:"status,omitempty"`
+	Cursor *Cursor              `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit               `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListNamespacesParams defines parameters for ListNamespaces.
 type ListNamespacesParams struct {
 	Status *NamespaceStatus `form:"status,omitempty" json:"status,omitempty"`
@@ -925,6 +1304,12 @@ type ListWebhookDeliveriesParams struct {
 // CreateGrantJSONRequestBody defines body for CreateGrant for application/json ContentType.
 type CreateGrantJSONRequestBody = GrantInput
 
+// CreateMigrationJSONRequestBody defines body for CreateMigration for application/json ContentType.
+type CreateMigrationJSONRequestBody = MigrationJobInput
+
+// ConnectNexusJSONRequestBody defines body for ConnectNexus for application/json ContentType.
+type ConnectNexusJSONRequestBody = NexusConnection
+
 // RequestNamespaceJSONRequestBody defines body for RequestNamespace for application/json ContentType.
 type RequestNamespaceJSONRequestBody = NamespaceInput
 
@@ -939,6 +1324,9 @@ type UploadGoModuleMultipartRequestBody = GoUploadForm
 
 // UploadMavenComponentMultipartRequestBody defines body for UploadMavenComponent for multipart/form-data ContentType.
 type UploadMavenComponentMultipartRequestBody = MavenUploadForm
+
+// SetRepositoryMigrationJSONRequestBody defines body for SetRepositoryMigration for application/json ContentType.
+type SetRepositoryMigrationJSONRequestBody = RepositoryMigrationInput
 
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
@@ -987,6 +1375,35 @@ type ServerInterface interface {
 	// ListGroups Known group names. Requires the platform administrator role.
 	// (GET /groups)
 	ListGroups(w http.ResponseWriter, r *http.Request)
+	// ListMigrations Migration jobs, newest first. Requires the platform administrator role.
+	// (GET /migrations)
+	ListMigrations(w http.ResponseWriter, r *http.Request, params ListMigrationsParams)
+	// CreateMigration Create a migration job. Missing target repositories are created right away: hosted
+	// sources become hosted repositories whose files the job imports, proxy sources become proxy
+	// repositories with the same remote URL (no cache is copied), and group sources become groups
+	// with the members in the Nexus order. The file import runs in the background. Requires the
+	// platform administrator role.
+	// (POST /migrations)
+	CreateMigration(w http.ResponseWriter, r *http.Request)
+	// ConnectNexus Test the connection to a Nexus server and list its repositories with their format and
+	// type, marking the formats Packhouse cannot import. Requires the platform administrator role.
+	// (POST /migrations/connect)
+	ConnectNexus(w http.ResponseWriter, r *http.Request)
+	// GetMigration A migration job with its progress. Requires the platform administrator role.
+	// (GET /migrations/{id})
+	GetMigration(w http.ResponseWriter, r *http.Request, id ID)
+	// CancelMigration Cancel a queued or running job. The worker stops after the file it is importing; the
+	// progress is kept and the job can be resumed. Requires the platform administrator role.
+	// (POST /migrations/{id}/cancel)
+	CancelMigration(w http.ResponseWriter, r *http.Request, id ID)
+	// ListMigrationItems The report of a job: imported, skipped and failed files with reasons and the checksum
+	// comparison, oldest first. Requires the platform administrator role.
+	// (GET /migrations/{id}/items)
+	ListMigrationItems(w http.ResponseWriter, r *http.Request, id ID, params ListMigrationItemsParams)
+	// ResumeMigration Queue a cancelled or failed job again; it continues from the last saved page. Requires the
+	// platform administrator role.
+	// (POST /migrations/{id}/resume)
+	ResumeMigration(w http.ResponseWriter, r *http.Request, id ID)
 	// ListNamespaces List internal namespace registrations. Requires a logged-in user.
 	// (GET /namespaces)
 	ListNamespaces(w http.ResponseWriter, r *http.Request, params ListNamespacesParams)
@@ -1034,6 +1451,13 @@ type ServerInterface interface {
 	// UploadMavenComponent Upload a Maven component from the portal. Requires write access to the target hosted repository.
 	// (POST /repositories/{name}/maven/upload)
 	UploadMavenComponent(w http.ResponseWriter, r *http.Request, name RepositoryName)
+	// SetRepositoryMigration Switch the Nexus migration state of a repository and set the Nexus repository it reads
+	// from or forwards to. `passthrough` forwards every request to Nexus, `dual_read` serves
+	// local content first and falls back to Nexus on a miss (hosted repositories only), and
+	// `local` serves only local content. Switching back to `passthrough` is the rollback.
+	// Requires the platform administrator role.
+	// (PUT /repositories/{name}/migration)
+	SetRepositoryMigration(w http.ResponseWriter, r *http.Request, name RepositoryName)
 	// Logout Log out. Requires a portal session.
 	// (DELETE /session)
 	Logout(w http.ResponseWriter, r *http.Request)
@@ -1141,6 +1565,56 @@ func (_ Unimplemented) ListGroups(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListMigrations Migration jobs, newest first. Requires the platform administrator role.
+// (GET /migrations)
+func (_ Unimplemented) ListMigrations(w http.ResponseWriter, r *http.Request, params ListMigrationsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateMigration Create a migration job. Missing target repositories are created right away: hosted
+// sources become hosted repositories whose files the job imports, proxy sources become proxy
+// repositories with the same remote URL (no cache is copied), and group sources become groups
+// with the members in the Nexus order. The file import runs in the background. Requires the
+// platform administrator role.
+// (POST /migrations)
+func (_ Unimplemented) CreateMigration(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ConnectNexus Test the connection to a Nexus server and list its repositories with their format and
+// type, marking the formats Packhouse cannot import. Requires the platform administrator role.
+// (POST /migrations/connect)
+func (_ Unimplemented) ConnectNexus(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetMigration A migration job with its progress. Requires the platform administrator role.
+// (GET /migrations/{id})
+func (_ Unimplemented) GetMigration(w http.ResponseWriter, r *http.Request, id ID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CancelMigration Cancel a queued or running job. The worker stops after the file it is importing; the
+// progress is kept and the job can be resumed. Requires the platform administrator role.
+// (POST /migrations/{id}/cancel)
+func (_ Unimplemented) CancelMigration(w http.ResponseWriter, r *http.Request, id ID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListMigrationItems The report of a job: imported, skipped and failed files with reasons and the checksum
+// comparison, oldest first. Requires the platform administrator role.
+// (GET /migrations/{id}/items)
+func (_ Unimplemented) ListMigrationItems(w http.ResponseWriter, r *http.Request, id ID, params ListMigrationItemsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ResumeMigration Queue a cancelled or failed job again; it continues from the last saved page. Requires the
+// platform administrator role.
+// (POST /migrations/{id}/resume)
+func (_ Unimplemented) ResumeMigration(w http.ResponseWriter, r *http.Request, id ID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListNamespaces List internal namespace registrations. Requires a logged-in user.
 // (GET /namespaces)
 func (_ Unimplemented) ListNamespaces(w http.ResponseWriter, r *http.Request, params ListNamespacesParams) {
@@ -1230,6 +1704,16 @@ func (_ Unimplemented) UploadGoModule(w http.ResponseWriter, r *http.Request, na
 // UploadMavenComponent Upload a Maven component from the portal. Requires write access to the target hosted repository.
 // (POST /repositories/{name}/maven/upload)
 func (_ Unimplemented) UploadMavenComponent(w http.ResponseWriter, r *http.Request, name RepositoryName) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SetRepositoryMigration Switch the Nexus migration state of a repository and set the Nexus repository it reads
+// from or forwards to. `passthrough` forwards every request to Nexus, `dual_read` serves
+// local content first and falls back to Nexus on a miss (hosted repositories only), and
+// `local` serves only local content. Switching back to `passthrough` is the rollback.
+// Requires the platform administrator role.
+// (PUT /repositories/{name}/migration)
+func (_ Unimplemented) SetRepositoryMigration(w http.ResponseWriter, r *http.Request, name RepositoryName) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1575,6 +2059,226 @@ func (siw *ServerInterfaceWrapper) ListGroups(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListGroups(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMigrations operation middleware
+func (siw *ServerInterfaceWrapper) ListMigrations(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMigrationsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMigrations(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateMigration operation middleware
+func (siw *ServerInterfaceWrapper) CreateMigration(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateMigration(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ConnectNexus operation middleware
+func (siw *ServerInterfaceWrapper) ConnectNexus(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ConnectNexus(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMigration operation middleware
+func (siw *ServerInterfaceWrapper) GetMigration(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMigration(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CancelMigration operation middleware
+func (siw *ServerInterfaceWrapper) CancelMigration(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelMigration(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMigrationItems operation middleware
+func (siw *ServerInterfaceWrapper) ListMigrationItems(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMigrationItemsParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMigrationItems(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResumeMigration operation middleware
+func (siw *ServerInterfaceWrapper) ResumeMigration(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResumeMigration(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2009,6 +2713,32 @@ func (siw *ServerInterfaceWrapper) UploadMavenComponent(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UploadMavenComponent(w, r, name)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetRepositoryMigration operation middleware
+func (siw *ServerInterfaceWrapper) SetRepositoryMigration(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "name" -------------
+	var name RepositoryName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", chi.URLParam(r, "name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetRepositoryMigration(w, r, name)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2599,6 +3329,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Put(options.BaseURL+"/repositories/{name}", wrapper.UpdateRepository)
 	})
 	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/repositories/{name}/migration", wrapper.SetRepositoryMigration)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/repositories/{name}/browse", wrapper.BrowseRepository)
 	})
 	r.Group(func(r chi.Router) {
@@ -2689,6 +3422,27 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/webhooks/{id}/deliveries", wrapper.ListWebhookDeliveries)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/migrations/connect", wrapper.ConnectNexus)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/migrations", wrapper.ListMigrations)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/migrations", wrapper.CreateMigration)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/migrations/{id}", wrapper.GetMigration)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/migrations/{id}/cancel", wrapper.CancelMigration)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/migrations/{id}/resume", wrapper.ResumeMigration)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/migrations/{id}/items", wrapper.ListMigrationItems)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/audit", wrapper.ListAudit)
 	})
 
@@ -2700,97 +3454,129 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"/zsA",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

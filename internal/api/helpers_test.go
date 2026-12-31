@@ -126,8 +126,7 @@ func TestRepoURLTrimsTrailingSlash(t *testing.T) {
 
 func TestBucketForTypes(t *testing.T) {
 	t.Parallel()
-	s := New(Deps{Config: Config{BucketPrefix: "p-"}})
-	if s.bucketFor(engine.FormatMaven, engine.TypeHosted) != "p-maven-hosted" || s.bucketFor(engine.FormatMaven, engine.TypeProxy) != "p-cache" || s.bucketFor(engine.FormatMaven, engine.TypeGroup) != "" {
+	if bucketFor("p-", engine.FormatMaven, engine.TypeHosted) != "p-maven-hosted" || bucketFor("p-", engine.FormatMaven, engine.TypeProxy) != "p-cache" || bucketFor("p-", engine.FormatMaven, engine.TypeGroup) != "" {
 		t.Fatal("bucketFor")
 	}
 }

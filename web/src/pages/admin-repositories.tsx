@@ -9,6 +9,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useDeleteRepository, useRepositories } from "@/features/repositories";
+import { MigrationStateBadge } from "@/pages/admin-repository-migration";
 
 export function AdminRepositoriesPage() {
   const { t } = useTranslation();
@@ -38,6 +39,7 @@ export function AdminRepositoriesPage() {
                   <TableHead>{t("repositories.type")}</TableHead>
                   <TableHead>{t("admin.visibility")}</TableHead>
                   <TableHead>{t("admin.bucket")}</TableHead>
+                  <TableHead>{t("repositoryMigration.column")}</TableHead>
                   <TableHead />
                 </TableRow>
               </TableHeader>
@@ -50,6 +52,9 @@ export function AdminRepositoriesPage() {
                     </TableCell>
                     <TableCell>{t(`visibility.${r.visibility}`)}</TableCell>
                     <TableCell className="font-mono text-xs">{r.bucket || "-"}</TableCell>
+                    <TableCell>
+                      <MigrationStateBadge state={r.migration_state} />
+                    </TableCell>
                     <TableCell className="text-right">
                       <Link
                         className={buttonVariants({ variant: "ghost", size: "icon" })}

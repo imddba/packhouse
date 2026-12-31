@@ -258,11 +258,9 @@ func (a *Adapter) list(ctx context.Context, repo engine.Repository, srcs []engin
 		var err error
 		switch m.Type {
 		case engine.TypeHosted:
-			var infos []Info
-			infos, err = a.hostedVersions(ctx, m, gp.EscModule)
-			for _, in := range infos {
-				versions = append(versions, in.Version)
-			}
+			var body []byte
+			body, err = a.eng.ReadThrough(ctx, m, gp.Raw, maxSmallBody, func() ([]byte, error) { return a.hostedList(ctx, m, gp.EscModule) })
+			versions = ParseList(body)
 		case engine.TypeProxy:
 			var body []byte
 			body, err = a.proxySmall(ctx, m, gp.Raw, true)
@@ -298,10 +296,10 @@ func (a *Adapter) latest(ctx context.Context, repo engine.Repository, srcs []eng
 		var err error
 		switch m.Type {
 		case engine.TypeHosted:
-			var infos []Info
-			infos, err = a.hostedVersions(ctx, m, gp.EscModule)
-			if in, ok := Latest(infos); ok {
-				cand = &latestCandidate{info: in, body: in.Marshal()}
+			var body []byte
+			body, err = a.eng.ReadThrough(ctx, m, gp.Raw, maxSmallBody, func() ([]byte, error) { return a.hostedLatest(ctx, m, gp.EscModule) })
+			if in, ok := ParseInfo(body); ok {
+				cand = &latestCandidate{info: in, body: body}
 			}
 		case engine.TypeProxy:
 			var body []byte
@@ -330,7 +328,7 @@ func (a *Adapter) info(ctx context.Context, srcs []engine.Repository, gp Path) (
 		var err error
 		switch m.Type {
 		case engine.TypeHosted:
-			body, err = a.hostedInfo(ctx, m, gp)
+			body, err = a.eng.ReadThrough(ctx, m, gp.Raw, maxSmallBody, func() ([]byte, error) { return a.hostedInfo(ctx, m, gp) })
 		case engine.TypeProxy:
 			body, err = a.proxySmall(ctx, m, gp.Raw, !gp.Canonical())
 		default:
@@ -368,6 +366,27 @@ func (a *Adapter) hostedInfo(ctx context.Context, repo engine.Repository, gp Pat
 		return nil, err
 	}
 	return Info{Version: gp.Version, Time: infoTime(gp.Version, zipAsset.CreatedAt)}.Marshal(), nil
+}
+
+func (a *Adapter) hostedList(ctx context.Context, repo engine.Repository, escModule string) ([]byte, error) {
+	infos, err := a.hostedVersions(ctx, repo, escModule)
+	if err != nil {
+		return nil, err
+	}
+	versions := make([]string, 0, len(infos))
+	for _, in := range infos {
+		versions = append(versions, in.Version)
+	}
+	return FormatList(versions), nil
+}
+
+func (a *Adapter) hostedLatest(ctx context.Context, repo engine.Repository, escModule string) ([]byte, error) {
+	infos, err := a.hostedVersions(ctx, repo, escModule)
+	if err != nil {
+		return nil, err
+	}
+	in, _ := Latest(infos)
+	return in.Marshal(), nil
 }
 
 func (a *Adapter) hostedVersions(ctx context.Context, repo engine.Repository, escModule string) ([]Info, error) {

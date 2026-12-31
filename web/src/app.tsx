@@ -8,6 +8,8 @@ import { AdminLayout, Layout } from "@/components/layout";
 import { Empty } from "@/components/page";
 import { AdminAuditPage } from "@/pages/admin-audit";
 import { AdminGrantsPage } from "@/pages/admin-grants";
+import { AdminMigrationPage } from "@/pages/admin-migration";
+import { AdminMigrationsPage, NewMigrationPage } from "@/pages/admin-migrations";
 import { AdminRepositoriesPage } from "@/pages/admin-repositories";
 import { EditRepositoryPage, NewRepositoryPage } from "@/pages/admin-repository-form";
 import { AdminUsersPage } from "@/pages/admin-users";
@@ -84,6 +86,9 @@ export const routes: RouteObject[] = [
           { path: "users", element: <AdminUsersPage /> },
           { path: "grants", element: <AdminGrantsPage /> },
           { path: "webhooks", element: <AdminWebhooksPage /> },
+          { path: "migrations", element: <AdminMigrationsPage /> },
+          { path: "migrations/new", element: <NewMigrationPage /> },
+          { path: "migrations/:id", element: <AdminMigrationPage /> },
           { path: "audit", element: <AdminAuditPage /> },
         ],
       },

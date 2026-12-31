@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -32,6 +33,11 @@ type Adapter interface {
 	ServeRepository(w http.ResponseWriter, r *http.Request, repo engine.Repository, p string, who engine.Principal)
 }
 
+type Nexus interface {
+	Passthrough(ctx context.Context, repo engine.Repository, in engine.PassthroughRequest) (*http.Response, error)
+	PassthroughResponseHeader(repo engine.Repository, localBase string, src http.Header) http.Header
+}
+
 type Pinger interface {
 	Ping(ctx context.Context) error
 }
@@ -46,6 +52,7 @@ type Deps struct {
 	Auth     *auth.Service
 	API      *api.Server
 	Adapters []Adapter
+	Nexus    Nexus
 	Portal   fs.FS
 }
 
@@ -293,14 +300,19 @@ func (s *Server) repository(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, apperr.MessageOf(err), status)
 		return
 	}
-	adapter, ok := s.adapters[repo.Format]
-	if !ok {
-		http.Error(w, "format not supported", http.StatusNotImplemented)
-		return
-	}
 	clean, err := engine.CleanPath(p)
 	if err != nil {
 		http.Error(w, apperr.MessageOf(err), http.StatusBadRequest)
+		return
+	}
+	if repo.MigrationState() == engine.MigrationPassthrough && s.d.Nexus != nil {
+		annotate(r, repo.Name, string(repo.Format), "")
+		s.passthrough(w, r, repo)
+		return
+	}
+	adapter, ok := s.adapters[repo.Format]
+	if !ok {
+		http.Error(w, "format not supported", http.StatusNotImplemented)
 		return
 	}
 	who := engine.Anonymous()
@@ -317,6 +329,29 @@ func (s *Server) repository(w http.ResponseWriter, r *http.Request) {
 	}
 	annotate(r, repo.Name, string(repo.Format), who.Name())
 	adapter.ServeRepository(w, r, repo, clean, who)
+}
+
+func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, repo engine.Repository) {
+	_, rawPath, _ := strings.Cut(strings.TrimPrefix(r.URL.EscapedPath(), "/repository/"), "/")
+	resp, err := s.d.Nexus.Passthrough(r.Context(), repo, engine.PassthroughRequest{
+		Method: r.Method, RawPath: rawPath, RawQuery: r.URL.RawQuery, Header: r.Header, Body: r.Body, ContentLength: r.ContentLength,
+	})
+	if err != nil {
+		http.Error(w, apperr.MessageOf(err), apperr.HTTPStatus(apperr.CodeOf(err)))
+		return
+	}
+	defer func() { _ = resp.Body.Close() }()
+	h := w.Header()
+	for k, vs := range s.d.Nexus.PassthroughResponseHeader(repo, "/repository/"+url.PathEscape(repo.Name)+"/", resp.Header) {
+		h[k] = vs
+	}
+	w.WriteHeader(resp.StatusCode)
+	if r.Method == http.MethodHead {
+		return
+	}
+	if _, err := io.Copy(w, resp.Body); err != nil {
+		s.d.Logger.DebugContext(r.Context(), "nexus passthrough response interrupted", obs.FieldRepo, repo.Name, obs.FieldPath, rawPath, obs.FieldError, err)
+	}
 }
 
 func (s *Server) portal() http.Handler {

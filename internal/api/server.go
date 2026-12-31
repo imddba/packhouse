@@ -19,6 +19,7 @@ import (
 	"example.com/packhouse/internal/auth"
 	"example.com/packhouse/internal/clock"
 	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/migration"
 	"example.com/packhouse/internal/model"
 	"example.com/packhouse/internal/obs"
 	"example.com/packhouse/internal/webhook"
@@ -44,18 +45,19 @@ type Config struct {
 }
 
 type Server struct {
-	cfg      Config
-	eng      *engine.Engine
-	repos    *engine.RepoCache
-	blobs    engine.Blobs
-	auth     *auth.Service
-	authz    *auth.Authorizer
-	audit    AuditLister
-	maven    *maven.Adapter
-	gomod    *gomod.Adapter
-	webhooks *webhook.Service
-	clock    clock.Clock
-	log      *slog.Logger
+	cfg        Config
+	eng        *engine.Engine
+	repos      *engine.RepoCache
+	blobs      engine.Blobs
+	auth       *auth.Service
+	authz      *auth.Authorizer
+	audit      AuditLister
+	maven      *maven.Adapter
+	gomod      *gomod.Adapter
+	webhooks   *webhook.Service
+	migrations *migration.Service
+	clock      clock.Clock
+	log        *slog.Logger
 }
 
 type Deps struct {
@@ -69,6 +71,7 @@ type Deps struct {
 	Maven      *maven.Adapter
 	Webhooks   *webhook.Service
 	Go         *gomod.Adapter
+	Migrations *migration.Service
 	Clock      clock.Clock
 	Logger     *slog.Logger
 }
@@ -76,7 +79,7 @@ type Deps struct {
 func New(d Deps) *Server {
 	return &Server{
 		cfg: d.Config, eng: d.Engine, repos: d.Repos, blobs: d.Blobs, auth: d.Auth, authz: d.Authorizer,
-		audit: d.Audit, maven: d.Maven, gomod: d.Go, webhooks: d.Webhooks, clock: d.Clock, log: d.Logger,
+		audit: d.Audit, maven: d.Maven, gomod: d.Go, webhooks: d.Webhooks, migrations: d.Migrations, clock: d.Clock, log: d.Logger,
 	}
 }
 
