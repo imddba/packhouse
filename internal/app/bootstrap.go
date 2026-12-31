@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"example.com/packhouse/internal/adapter/gomod"
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/engine"
 )
@@ -14,11 +15,13 @@ type BootstrapOptions struct {
 	CreateBuckets bool
 	SampleRepos   bool
 	MavenUpstream string
+	GoUpstream    string
+	GoSumDBURL    string
 }
 
 func (a *App) Bootstrap(ctx context.Context, o BootstrapOptions) error {
 	prefix := a.Config.S3.BucketPrefix
-	buckets := []string{prefix + "maven-hosted", prefix + "cache", prefix + "meta"}
+	buckets := []string{prefix + "maven-hosted", prefix + "go-hosted", prefix + "cache", prefix + "meta"}
 	for _, b := range buckets {
 		err := a.Blobs.CheckBucket(ctx, b)
 		if err == nil {
@@ -44,7 +47,17 @@ func (a *App) Bootstrap(ctx context.Context, o BootstrapOptions) error {
 	if !o.SampleRepos {
 		return nil
 	}
-	upstream := o.MavenUpstream
+	if err := a.bootstrapMaven(ctx, prefix, o.MavenUpstream); err != nil {
+		return err
+	}
+	if err := a.bootstrapGo(ctx, prefix, o.GoUpstream, o.GoSumDBURL); err != nil {
+		return err
+	}
+	a.Repos.Invalidate()
+	return nil
+}
+
+func (a *App) bootstrapMaven(ctx context.Context, prefix, upstream string) error {
 	if upstream == "" {
 		upstream = "https://repo1.maven.org/maven2/"
 	}
@@ -62,27 +75,44 @@ func (a *App) Bootstrap(ctx context.Context, o BootstrapOptions) error {
 			Config: engine.RepoConfig{Visibility: engine.VisibilityPublic, Proxy: &engine.ProxyConfig{UpstreamURL: upstream, Mode: engine.ProxyOnline}},
 		},
 	}
-	byName := map[string]engine.Repository{}
-	for _, d := range defs {
-		r, err := a.ensureRepo(ctx, d)
-		if err != nil {
-			return err
-		}
-		byName[r.Name] = r
-	}
 	group := engine.Repository{
 		Name: "maven-public", Format: engine.FormatMaven, Type: engine.TypeGroup,
 		Config: engine.RepoConfig{Visibility: engine.VisibilityPublic, Group: &engine.GroupConfig{WriteMember: "maven-releases"}},
 	}
-	for i, n := range []string{"maven-releases", "maven-snapshots", "maven-central"} {
-		m := byName[n]
+	return a.ensureGroup(ctx, defs, group)
+}
+
+func (a *App) bootstrapGo(ctx context.Context, prefix, upstream, sumdb string) error {
+	if upstream == "" {
+		upstream = gomod.DefaultUpstream
+	}
+	defs := []engine.Repository{
+		{
+			Name: "go-hosted", Format: engine.FormatGo, Type: engine.TypeHosted, Bucket: prefix + "go-hosted",
+			Config: engine.RepoConfig{Visibility: engine.VisibilityPublic, WritePolicy: engine.WriteDenyRedeploy, VersionPolicy: engine.VersionMixed},
+		},
+		{
+			Name: "go-proxy", Format: engine.FormatGo, Type: engine.TypeProxy, Bucket: prefix + "cache",
+			Config: engine.RepoConfig{Visibility: engine.VisibilityPublic, Proxy: &engine.ProxyConfig{UpstreamURL: upstream, Mode: engine.ProxyOnline, SumDBURL: sumdb}},
+		},
+	}
+	group := engine.Repository{
+		Name: "go-group", Format: engine.FormatGo, Type: engine.TypeGroup,
+		Config: engine.RepoConfig{Visibility: engine.VisibilityPublic, Group: &engine.GroupConfig{WriteMember: "go-hosted"}},
+	}
+	return a.ensureGroup(ctx, defs, group)
+}
+
+func (a *App) ensureGroup(ctx context.Context, members []engine.Repository, group engine.Repository) error {
+	for i, d := range members {
+		m, err := a.ensureRepo(ctx, d)
+		if err != nil {
+			return err
+		}
 		group.Members = append(group.Members, engine.Member{RepositoryID: m.ID, Name: m.Name, Type: m.Type, Priority: (i + 1) * 10})
 	}
-	if _, err := a.ensureRepo(ctx, group); err != nil {
-		return err
-	}
-	a.Repos.Invalidate()
-	return nil
+	_, err := a.ensureRepo(ctx, group)
+	return err
 }
 
 func (a *App) ensureRepo(ctx context.Context, r engine.Repository) (engine.Repository, error) {

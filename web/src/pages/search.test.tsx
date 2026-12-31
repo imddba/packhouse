@@ -2,7 +2,13 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { renderAt } from "@/test/render";
-import { db } from "@/test/server";
+import { asset, db } from "@/test/server";
+
+const goAsset = (path: string, id: number) => ({
+  ...asset(path, id),
+  repository: "go-hosted",
+  download_url: `/repository/go-hosted/${path}`,
+});
 
 describe("search and component", () => {
   it("searches by name and opens the component", async () => {
@@ -57,6 +63,39 @@ describe("search and component", () => {
       ).toBe(true),
     );
     expect(confirm).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows go get for Go modules", async () => {
+    db.component = {
+      ...db.component,
+      id: 11,
+      repository: "go-hosted",
+      format: "go",
+      name: "git.example.com/team/Lib",
+      namespace: "",
+      latest_version: "v1.2.3",
+      versions: [
+        {
+          version: "v1.2.3",
+          status: "normal",
+          published_by: "admin",
+          published_at: "2026-12-31T10:00:00Z",
+          assets: [
+            goAsset("git.example.com/team/!lib/@v/v1.2.3.mod", 41),
+            goAsset("git.example.com/team/!lib/@v/v1.2.3.zip", 42),
+          ],
+        },
+      ],
+    };
+    renderAt("/components/11");
+    expect(await screen.findByText("go get git.example.com/team/Lib@v1.2.3")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "git.example.com/team/Lib" })).toBeInTheDocument();
+    expect(screen.getByText("go")).toBeInTheDocument();
+    expect(screen.queryByText(/<dependency>/)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "v1.2.3.zip" })).toHaveAttribute(
+      "href",
+      "/repository/go-hosted/git.example.com/team/!lib/@v/v1.2.3.zip",
+    );
   });
 
   it("hides delete without permission and reports unknown components", async () => {

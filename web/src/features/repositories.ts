@@ -57,12 +57,14 @@ export function useDeleteRepository() {
   });
 }
 
+function canUpload(r: Repository): boolean {
+  if (!r.can_write) return false;
+  if (r.type === "group") return !!r.write_member && (r.format === "maven" || r.format === "go");
+  if (r.type !== "hosted" || r.write_policy === "read_only") return false;
+  if (r.format === "go") return true;
+  return r.format === "maven" && r.version_policy !== "snapshot";
+}
+
 export function uploadTargets(repos: Repository[] | undefined): Repository[] {
-  return (repos ?? []).filter(
-    (r) =>
-      r.format === "maven" &&
-      r.can_write &&
-      ((r.type === "hosted" && r.version_policy !== "snapshot" && r.write_policy !== "read_only") ||
-        (r.type === "group" && !!r.write_member)),
-  );
+  return (repos ?? []).filter(canUpload);
 }

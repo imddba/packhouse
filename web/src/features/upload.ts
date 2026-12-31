@@ -39,15 +39,27 @@ export function buildUploadForm(fields: UploadFields, files: UploadFile[]): Form
   return form;
 }
 
-export function uploadMaven(
-  repository: string,
-  fields: UploadFields,
-  files: UploadFile[],
+export type GoUploadFields = { module: string; version: string };
+
+export type GoUploadFiles = { zip: File; mod?: File };
+
+export function buildGoUploadForm(fields: GoUploadFields, files: GoUploadFiles): FormData {
+  const form = new FormData();
+  form.append("module", fields.module.trim());
+  form.append("version", fields.version.trim());
+  if (files.mod) form.append("mod", files.mod, files.mod.name);
+  form.append("zip", files.zip, files.zip.name);
+  return form;
+}
+
+function postUpload(
+  url: string,
+  body: FormData,
   onProgress?: (fraction: number) => void,
 ): Promise<UploadResult> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", `/api/v1/repositories/${encodeURIComponent(repository)}/maven/upload`);
+    xhr.open("POST", url);
     xhr.setRequestHeader(CLIENT_HEADER, "portal");
     xhr.responseType = "json";
     xhr.upload.addEventListener("progress", (e) => {
@@ -58,6 +70,28 @@ export function uploadMaven(
       else reject(toApiError(xhr.status, xhr.response));
     });
     xhr.addEventListener("error", () => reject(new Error("network error")));
-    xhr.send(buildUploadForm(fields, files));
+    xhr.send(body);
   });
+}
+
+function uploadUrl(repository: string, format: string): string {
+  return `/api/v1/repositories/${encodeURIComponent(repository)}/${format}/upload`;
+}
+
+export function uploadMaven(
+  repository: string,
+  fields: UploadFields,
+  files: UploadFile[],
+  onProgress?: (fraction: number) => void,
+): Promise<UploadResult> {
+  return postUpload(uploadUrl(repository, "maven"), buildUploadForm(fields, files), onProgress);
+}
+
+export function uploadGo(
+  repository: string,
+  fields: GoUploadFields,
+  files: GoUploadFiles,
+  onProgress?: (fraction: number) => void,
+): Promise<UploadResult> {
+  return postUpload(uploadUrl(repository, "go"), buildGoUploadForm(fields, files), onProgress);
 }

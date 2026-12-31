@@ -32,10 +32,17 @@ type Values = {
   authUsername: string;
   authSecret: string;
   authHeader: string;
+  sumdbName: string;
+  sumdbUrl: string;
   writeMember: string;
 };
 
 const MIB = 1024 * 1024;
+
+const UPSTREAM_PLACEHOLDER: Record<string, string> = {
+  maven: "https://repo1.maven.org/maven2/",
+  go: "https://proxy.golang.org",
+};
 
 export function toValues(r?: Repository): Values {
   return {
@@ -56,6 +63,8 @@ export function toValues(r?: Repository): Values {
     authUsername: r?.proxy?.auth_username ?? "",
     authSecret: "",
     authHeader: r?.proxy?.auth_header ?? "",
+    sumdbName: r?.proxy?.sumdb_name ?? "",
+    sumdbUrl: r?.proxy?.sumdb_url ?? "",
     writeMember: r?.write_member ?? "",
   };
 }
@@ -71,7 +80,7 @@ export function toInput(v: Values, members: string[]): RepositoryInput {
     return {
       ...base,
       write_policy: v.writePolicy,
-      version_policy: v.versionPolicy,
+      version_policy: v.format === "maven" ? v.versionPolicy : undefined,
       allowed_names: splitList(v.allowedNames),
       max_file_size: v.maxFileSizeMiB ? Number(v.maxFileSizeMiB) * MIB : undefined,
     };
@@ -89,6 +98,9 @@ export function toInput(v: Values, members: string[]): RepositoryInput {
         auth_username: v.authUsername || undefined,
         auth_secret: v.authSecret || undefined,
         auth_header: v.authHeader || undefined,
+        ...(v.format === "go"
+          ? { sumdb_name: v.sumdbName.trim() || undefined, sumdb_url: v.sumdbUrl.trim() || undefined }
+          : {}),
       },
     };
   }
@@ -239,16 +251,21 @@ function RepositoryForm({ existing }: { existing?: Repository }) {
                 ))}
               </Select>
             </Field>
-            <Field label={t("admin.versionPolicy")}>
-              <Select {...form.register("versionPolicy")}>
-                {(["release", "snapshot", "mixed"] as const).map((v) => (
-                  <option key={v} value={v}>
-                    {t(`versionPolicy.${v}`)}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label={t("admin.allowedNames")} hint={t("admin.allowedNamesHint")}>
+            {format === "maven" ? (
+              <Field label={t("admin.versionPolicy")}>
+                <Select {...form.register("versionPolicy")}>
+                  {(["release", "snapshot", "mixed"] as const).map((v) => (
+                    <option key={v} value={v}>
+                      {t(`versionPolicy.${v}`)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            ) : null}
+            <Field
+              label={t("admin.allowedNames")}
+              hint={t(format === "go" ? "admin.allowedNamesHintGo" : "admin.allowedNamesHint")}
+            >
               <Textarea rows={3} {...form.register("allowedNames")} />
             </Field>
             <Field label={t("admin.maxFileSize")}>
@@ -265,7 +282,7 @@ function RepositoryForm({ existing }: { existing?: Repository }) {
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <Field label={t("admin.upstreamUrl")}>
               <Input
-                placeholder="https://repo1.maven.org/maven2/"
+                placeholder={UPSTREAM_PLACEHOLDER[format] ?? UPSTREAM_PLACEHOLDER.maven}
                 {...form.register("upstreamUrl", { required: true })}
               />
             </Field>
@@ -306,6 +323,16 @@ function RepositoryForm({ existing }: { existing?: Repository }) {
               <Field label={t("admin.authSecret")} hint={editing ? t("admin.secretUnchanged") : undefined}>
                 <Input type="password" autoComplete="off" {...form.register("authSecret")} />
               </Field>
+            ) : null}
+            {format === "go" ? (
+              <>
+                <Field label={t("admin.sumdbName")} hint={t("admin.sumdbNameHint")}>
+                  <Input placeholder="sum.golang.org" {...form.register("sumdbName")} />
+                </Field>
+                <Field label={t("admin.sumdbUrl")} hint={t("admin.sumdbUrlHint")}>
+                  <Input placeholder="https://sum.golang.org" {...form.register("sumdbUrl")} />
+                </Field>
+              </>
             ) : null}
           </CardContent>
         </Card>

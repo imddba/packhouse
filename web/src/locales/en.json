@@ -74,7 +74,15 @@
     "title": "Client setup",
     "deploy": "Add this to pom.xml and publish with mvn deploy.",
     "resolve": "Add this to ~/.m2/settings.xml to resolve every dependency through this repository.",
-    "tokenHint": "PKG_TOKEN is a token created on the Tokens page; any username works."
+    "tokenHint": "PKG_TOKEN is a token created on the Tokens page; any username works.",
+    "goResolve": "Run these commands to resolve Go modules through this repository.",
+    "goUseGroup": "Recommended: point GOPROXY at the group {{name}} ({{url}}) so internal and public modules resolve through one URL.",
+    "goPrefixPlaceholder": "Replace git.example.com with your internal module prefixes, comma separated.",
+    "goProxyOnly": "GOPROXY must list only this platform: do not append ,https://proxy.golang.org or direct.",
+    "goNoPrivate": "Do not put internal module prefixes in GOPRIVATE or GONOPROXY, otherwise go bypasses the proxy and fetches from version control directly.",
+    "goNetrc": "For private repositories, add your credentials to ~/.netrc:",
+    "goPublish": "Publish a module version from its source directory with the packhouse CLI:",
+    "goTokenHint": "Replace <token> with a token created on the Tokens page; any username works."
   },
   "search": {
     "title": "Search",
@@ -100,9 +108,9 @@
     "confirmDelete": "Delete {{name}}? The file moves to the recycle bin and can be restored during the retention period."
   },
   "upload": {
-    "title": "Upload a Maven component",
-    "description": "Upload artifacts from the browser. It works like mvn deploy: repository version and redeploy policies apply, metadata and checksums are generated.",
-    "noTargets": "There is no repository you can upload to. You need write access to a release hosted repository.",
+    "title": "Upload a component",
+    "description": "Upload packages from the browser. Repository version and redeploy policies apply, metadata and checksums are generated.",
+    "noTargets": "There is no repository you can upload to. You need write access to a Maven release or Go hosted repository.",
     "coordinates": "Coordinates",
     "repository": "Target repository",
     "releaseOnly": "Release versions only; publish snapshots with mvn deploy.",
@@ -117,7 +125,16 @@
     "noFiles": "Choose at least one file",
     "submit": "Upload",
     "done": "Uploaded {{count}} files to {{repository}}",
-    "viewComponent": "View component"
+    "viewComponent": "View component",
+    "goModule": "Module",
+    "modulePath": "Module path",
+    "goVersionHint": "Canonical semantic version, e.g. v1.2.3 or v1.2.3-rc.1.",
+    "invalidModule": "Not a valid module path",
+    "invalidGoVersion": "Use a semantic version starting with v, e.g. v1.2.3",
+    "goFilesHint": "Entries in the module zip must start with <module>@<version>/; module path and version are filled in from the zip. Without a go.mod file the one in the zip is used.",
+    "moduleZip": "Module zip",
+    "goMod": "go.mod (optional)",
+    "noZip": "Choose the module zip"
   },
   "tokens": {
     "title": "Access tokens",
@@ -136,7 +153,7 @@
     "allRepositories": "All",
     "create": "Create token",
     "created": "Token {{name}} created. Copy it now, it cannot be shown again:",
-    "usage": "Use it as the password of a <server> in Maven settings.xml; any username works.",
+    "usage": "Use it as the password of a <server> in Maven settings.xml, or in ~/.netrc for Go; any username works.",
     "empty": "No tokens yet",
     "expiresAt": "Expires",
     "lastUsed": "Last used",
@@ -218,6 +235,11 @@
     "time": "Time",
     "actor": "Actor",
     "target": "Target",
-    "result": "Result"
+    "result": "Result",
+    "allowedNamesHintGo": "One glob per line, e.g. git.example.com/team/*. Empty means unrestricted.",
+    "sumdbName": "Checksum database name",
+    "sumdbNameHint": "Served to go clients under /sumdb/; defaults to sum.golang.org.",
+    "sumdbUrl": "Checksum database URL",
+    "sumdbUrlHint": "Checksum database requests are forwarded here; defaults to https://sum.golang.org."
   }
 }

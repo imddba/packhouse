@@ -75,15 +75,20 @@ type upstream struct {
 	breaker *breaker
 }
 
+type upstreamKey struct {
+	repo int64
+	base string
+}
+
 type Upstreams struct {
 	mu        sync.Mutex
 	clock     clock.Clock
 	transport http.RoundTripper
-	byRepo    map[int64]*upstream
+	byRepo    map[upstreamKey]*upstream
 }
 
 func NewUpstreams(c clock.Clock, transport http.RoundTripper) *Upstreams {
-	return &Upstreams{clock: c, transport: transport, byRepo: map[int64]*upstream{}}
+	return &Upstreams{clock: c, transport: transport, byRepo: map[upstreamKey]*upstream{}}
 }
 
 func (u *Upstreams) get(repo Repository) (*upstream, error) {
@@ -91,9 +96,24 @@ func (u *Upstreams) get(repo Repository) (*upstream, error) {
 	if cfg == nil || cfg.UpstreamURL == "" {
 		return nil, apperr.New(apperr.Invalid, "proxy repository has no upstream configured")
 	}
+	return u.lookup(upstreamKey{repo: repo.ID}, *cfg)
+}
+
+func (u *Upstreams) getFor(repo Repository, baseURL string) (*upstream, error) {
+	cfg := repo.Config.Proxy
+	if cfg == nil {
+		return nil, apperr.New(apperr.Invalid, "proxy repository has no upstream configured")
+	}
+	alt := *cfg
+	alt.UpstreamURL = baseURL
+	alt.Auth = UpstreamAuth{}
+	return u.lookup(upstreamKey{repo: repo.ID, base: baseURL}, alt)
+}
+
+func (u *Upstreams) lookup(key upstreamKey, cfg ProxyConfig) (*upstream, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if existing, ok := u.byRepo[repo.ID]; ok && existing.cfg == *cfg {
+	if existing, ok := u.byRepo[key]; ok && existing.cfg == cfg {
 		return existing, nil
 	}
 	base, err := url.Parse(strings.TrimSuffix(cfg.UpstreamURL, "/") + "/")
@@ -101,16 +121,16 @@ func (u *Upstreams) get(repo Repository) (*upstream, error) {
 		return nil, apperr.New(apperr.Invalid, "proxy upstream URL is invalid")
 	}
 	up := &upstream{
-		cfg:     *cfg,
+		cfg:     cfg,
 		base:    base,
 		sem:     make(chan struct{}, positiveOr(cfg.MaxConcurrency, defaultMaxConcurrency)),
 		breaker: &breaker{},
 	}
 	up.client = &http.Client{
-		Transport:     u.transportFor(*cfg),
+		Transport:     u.transportFor(cfg),
 		CheckRedirect: sameHostRedirects(base.Host),
 	}
-	u.byRepo[repo.ID] = up
+	u.byRepo[key] = up
 	return up, nil
 }
 
@@ -137,7 +157,7 @@ func (u *Upstreams) transportFor(cfg ProxyConfig) http.RoundTripper {
 
 func (u *Upstreams) BreakerOpen(repoID int64) bool {
 	u.mu.Lock()
-	up, ok := u.byRepo[repoID]
+	up, ok := u.byRepo[upstreamKey{repo: repoID}]
 	u.mu.Unlock()
 	return ok && up.breaker.open(u.clock.Now())
 }
@@ -167,6 +187,10 @@ func (u *Upstreams) do(ctx context.Context, repo Repository, r upstreamRequest) 
 	if err != nil {
 		return nil, err
 	}
+	return u.send(ctx, up, r)
+}
+
+func (u *Upstreams) send(ctx context.Context, up *upstream, r upstreamRequest) (*http.Response, error) {
 	now := u.clock.Now()
 	if !up.breaker.allow(now) {
 		return nil, fmt.Errorf("%w: circuit open", errUpstreamDown)

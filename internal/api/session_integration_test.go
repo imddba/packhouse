@@ -24,7 +24,7 @@ func TestSystemInfoIsPublic(t *testing.T) {
 	if status := c.JSON(http.MethodGet, "/api/v1/system/info", nil, &info); status != http.StatusOK {
 		t.Fatalf("system info: %d", status)
 	}
-	if info.BaseURL != env.Config.HTTP.BaseURL || len(info.Formats) != 1 || info.Formats[0] != "maven" || info.PasswordMinLength != 12 {
+	if info.BaseURL != env.Config.HTTP.BaseURL || strings.Join(info.Formats, ",") != "maven,go" || info.PasswordMinLength != 12 {
 		t.Fatalf("info = %+v", info)
 	}
 }

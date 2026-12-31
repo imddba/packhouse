@@ -37,6 +37,7 @@ type (
 
 const (
 	FormatMaven        = model.FormatMaven
+	FormatGo           = model.FormatGo
 	TypeHosted         = model.TypeHosted
 	TypeProxy          = model.TypeProxy
 	TypeGroup          = model.TypeGroup

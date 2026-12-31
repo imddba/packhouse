@@ -7,7 +7,10 @@ import (
 
 type Format string
 
-const FormatMaven Format = "maven"
+const (
+	FormatMaven Format = "maven"
+	FormatGo    Format = "go"
+)
 
 type RepoType string
 
@@ -68,6 +71,8 @@ type ProxyConfig struct {
 	ReadTimeoutSeconds    int          `json:"read_timeout_seconds"`
 	MaxConcurrency        int          `json:"max_concurrency"`
 	HTTPProxy             string       `json:"http_proxy,omitempty"`
+	SumDBName             string       `json:"sumdb_name,omitempty"`
+	SumDBURL              string       `json:"sumdb_url,omitempty"`
 }
 
 type GroupConfig struct {
