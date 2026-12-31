@@ -1,0 +1,136 @@
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo 0.0.0-dev)
+COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
+LDFLAGS := -s -w -X example.com/packhouse/internal/buildinfo.Version=$(VERSION) -X example.com/packhouse/internal/buildinfo.Commit=$(COMMIT)
+
+DEPS ?= $(shell command -v docker >/dev/null 2>&1 && echo compose || echo native)
+DB ?= postgres
+FORMAT ?=
+FORMATS := $(if $(FORMAT),$(FORMAT),$(notdir $(wildcard test/e2e/formats/*)))
+DEV_CONFIG ?= dev/packhouse.dev.yaml
+BOOTSTRAP_ADMIN_PASSWORD ?= admin-dev-password
+
+export PKG_TEST_POSTGRES_DSN ?= postgres://packhouse:packhouse@127.0.0.1:5432/postgres?sslmode=disable
+export PKG_TEST_S3_ENDPOINT ?= http://127.0.0.1:8333
+export PKG_TEST_S3_ACCESS_KEY ?= packhouse
+export PKG_TEST_S3_SECRET_KEY ?= packhouse-dev-secret
+
+GO_COVERPKG := ./internal/...
+BIN := bin/packhouse
+PACKHOUSE := go run ./cmd/packhouse --config $(DEV_CONFIG)
+
+.PHONY: help setup dev deps-up down reset gen fmt lint lint-go lint-web test test-go test-web \
+	test-integration test-e2e cover check build build-web build-go migrate-new list-formats \
+	migrate bootstrap gen-check tidy-check
+
+help: ## List targets
+	@grep -hE '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
+
+setup: ## Install pinned tools and dependencies, install git hooks
+	mise install
+	go mod download
+	pnpm install --frozen-lockfile
+	lefthook install
+
+deps-up: ## Start PostgreSQL and SeaweedFS (DEPS=compose|native)
+ifeq ($(DEPS),compose)
+	docker compose up -d --wait
+else
+	dev/native.sh up
+endif
+
+down: ## Stop development dependencies
+ifeq ($(DEPS),compose)
+	docker compose down
+else
+	dev/native.sh down
+endif
+
+reset: ## Wipe development data and start again
+ifeq ($(DEPS),compose)
+	docker compose down -v
+	docker compose up -d --wait
+else
+	dev/native.sh reset
+endif
+
+migrate: ## Apply database migrations to the development database
+	$(PACKHOUSE) migrate
+
+bootstrap: ## Create buckets, the admin account and sample repositories
+	PKG_BOOTSTRAP_ADMIN_PASSWORD=$(BOOTSTRAP_ADMIN_PASSWORD) $(PACKHOUSE) bootstrap --create-buckets --default-repositories
+
+dev: deps-up migrate bootstrap ## Start the full development environment
+	@trap 'kill 0' EXIT; \
+	$(PACKHOUSE) serve & \
+	pnpm --dir web dev & \
+	wait
+
+gen: ## Generate server and client code from the OpenAPI spec
+	go tool oapi-codegen -config internal/api/gen/config.yaml api/openapi.yaml
+	pnpm --dir web gen
+
+gen-check: gen ## Verify generated code is up to date
+	git diff --exit-code -- internal/api/gen web/src/api
+
+tidy-check: ## Verify go.mod and go.sum are tidy
+	go mod tidy -diff
+
+fmt: ## Format Go and frontend code
+	golangci-lint fmt ./...
+	pnpm --dir web fmt
+
+lint: lint-go lint-web ## Run all static checks
+	go run ./tools/commentlint .
+
+lint-go:
+	golangci-lint run ./...
+
+lint-web:
+	pnpm --dir web lint
+
+test: test-go test-web ## Unit tests for backend and frontend
+
+test-go:
+	go test -race -shuffle=on ./...
+
+test-web:
+	pnpm --dir web test
+
+test-integration: ## Integration tests against PostgreSQL and S3 (DB=postgres)
+	go test -race -tags integration -count=1 ./...
+
+test-e2e: ## Protocol end-to-end tests against a running server (FORMAT=...)
+	@for f in $(FORMATS); do echo "== $$f"; test/e2e/formats/$$f/run.sh || exit 1; done
+
+cover: ## Merge unit and integration coverage and enforce thresholds
+	rm -rf coverage && mkdir -p coverage/unit coverage/integration
+	go test -cover -coverpkg=$(GO_COVERPKG) ./... -args -test.gocoverdir=$(CURDIR)/coverage/unit
+	go test -count=1 -tags integration -cover -coverpkg=$(GO_COVERPKG) ./... -args -test.gocoverdir=$(CURDIR)/coverage/integration
+	go tool covdata textfmt -i=coverage/unit,coverage/integration -o coverage/go.out
+	go run ./tools/covercheck coverage/go.out coverage.thresholds
+	pnpm --dir web test:cover
+
+check: tidy-check gen-check lint test cover ## Everything CI runs on push
+
+build: build-web build-go ## Build the single binary with the embedded portal
+
+build-web:
+	pnpm --dir web build
+
+build-go:
+	CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd/packhouse
+
+migrate-new: ## Create an empty migration in every database directory (NAME=...)
+	@test -n "$(NAME)" || { echo "NAME is required" >&2; exit 1; }
+	@n=$$(ls migrations/postgres | sed -n 's/^\([0-9]\{5\}\)_.*/\1/p' | sort | tail -1); \
+	next=$$(printf '%05d' $$((10#$${n:-0} + 1))); \
+	for d in migrations/*/; do \
+	  printf -- '-- +goose Up\n\n-- +goose Down\n' > "$$d$${next}_$(NAME).sql"; \
+	  echo "created $$d$${next}_$(NAME).sql"; \
+	done
+
+list-formats: ## List protocol formats that have end-to-end tests
+	@for f in $(FORMATS); do echo $$f; done

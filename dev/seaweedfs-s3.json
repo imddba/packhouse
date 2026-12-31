@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "packhouse",
+      "credentials": [{ "accessKey": "packhouse", "secretKey": "packhouse-dev-secret" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

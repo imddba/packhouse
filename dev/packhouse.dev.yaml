@@ -1,0 +1,16 @@
+http:
+  listen: ":8080"
+  base_url: "http://localhost:8080"
+database:
+  driver: postgres
+  dsn: "postgres://packhouse:packhouse@127.0.0.1:5432/packhouse?sslmode=disable"
+s3:
+  endpoint: "http://127.0.0.1:8333"
+  access_key: "packhouse"
+  secret_key: "packhouse-dev-secret"
+  auto_create_buckets: true
+auth:
+  secure_cookies: false
+log:
+  level: info
+  format: text

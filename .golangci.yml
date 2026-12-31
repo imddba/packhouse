@@ -1,0 +1,114 @@
+version: "2"
+
+run:
+  timeout: 5m
+  tests: true
+
+linters:
+  default: none
+  enable:
+    - bodyclose
+    - depguard
+    - errcheck
+    - errorlint
+    - forbidigo
+    - gosec
+    - govet
+    - ineffassign
+    - misspell
+    - nolintlint
+    - revive
+    - sqlclosecheck
+    - staticcheck
+    - unused
+  settings:
+    nolintlint:
+      require-explanation: false
+      require-specific: true
+    revive:
+      rules:
+        - name: exported
+          disabled: true
+        - name: package-comments
+          disabled: true
+        - name: var-naming
+        - name: receiver-naming
+        - name: indent-error-flow
+        - name: errorf
+        - name: error-strings
+        - name: error-return
+        - name: context-as-argument
+        - name: unused-parameter
+          disabled: true
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^time\.(Now|Since|Until|After|AfterFunc|NewTimer|NewTicker|Tick|Sleep)$
+          msg: use the injected clock.Clock
+        - pattern: ^fmt\.Print(f|ln)?$
+          msg: use slog or write to an explicit io.Writer
+    depguard:
+      rules:
+        store-independent:
+          files:
+            - "**/internal/store/**"
+          deny:
+            - pkg: example.com/packhouse/internal/engine
+              desc: store must not depend on the engine
+            - pkg: example.com/packhouse/internal/auth
+              desc: store must not depend on auth
+            - pkg: example.com/packhouse/internal/adapter
+              desc: store must not depend on adapters
+            - pkg: example.com/packhouse/internal/api
+              desc: store must not depend on the management api
+        engine-independent:
+          files:
+            - "**/internal/engine/**"
+          deny:
+            - pkg: example.com/packhouse/internal/adapter
+              desc: the engine is format agnostic
+            - pkg: example.com/packhouse/internal/api
+              desc: the engine must not depend on the management api
+            - pkg: example.com/packhouse/internal/store
+              desc: the engine depends on store interfaces only
+        gorm-only-in-store:
+          files:
+            - "!**/internal/store/**"
+          deny:
+            - pkg: gorm.io
+              desc: GORM is only used inside internal/store
+        viper-only-in-config:
+          files:
+            - "!**/internal/config/**"
+          deny:
+            - pkg: github.com/spf13/viper
+              desc: configuration is read only by internal/config
+  exclusions:
+    generated: strict
+    rules:
+      - path: internal/clock/
+        linters:
+          - forbidigo
+      - path: internal/engine/hash\.go
+        text: (G401|G501|G505)
+        linters:
+          - gosec
+      - path: tools/
+        text: (G304|G703)
+        linters:
+          - gosec
+      - path: (cmd|tools)/
+        text: fmt\.Print
+        linters:
+          - forbidigo
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - example.com/packhouse
+  exclusions:
+    generated: strict

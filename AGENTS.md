@@ -1,0 +1,92 @@
+# AGENTS.md
+
+Packhouse 是公司内部统一的包管理服务，替换 Nexus。本文件是给编码代理（Claude Code、Codex、Cursor 等）和新成员的工作指引；`CLAUDE.md` 只引用本文件，规则只在这里维护。
+
+## 先读这些
+
+| 文档 | 内容 | 优先级 |
+| --- | --- | --- |
+| `docs/pkg-platform-functional-design.md` | 功能设计，正式的开发依据 | 最高 |
+| `docs/pkg-platform-tech-selection.md` | 技术选型、工程规范、测试方案 | 与功能设计冲突时以功能设计为准 |
+| `docs/pkg-platform-functional-research.md` | 调研记录 | 只作背景参考 |
+| `docs/adr/` | 开工后的决策记录，记录偏离上面文档的地方 | 比上面三份文档新 |
+
+偏离功能设计或技术选型的改动必须在 `docs/adr/` 新增一条 ADR，与改动放在同一个提交里。
+
+## 仓库结构
+
+```
+cmd/packhouse/          入口：serve、migrate、bootstrap、config-reference
+internal/model/         领域类型，被 store 与上层共同依赖
+internal/engine/        仓库引擎：hosted、proxy、group，与格式无关
+internal/adapter/<格式>/ 协议适配器，每种格式一个包
+internal/auth/          登录、会话、Token、授权
+internal/store/sqlstore 数据访问层（GORM 只在这里出现）
+internal/store/s3store  S3 存储层
+internal/api/           管理接口 /api/v1，gen/ 下是 oapi-codegen 生成的代码
+internal/server/        HTTP 路由、中间件、门户静态文件
+internal/app/           组装依赖、启动、bootstrap
+internal/clock/         可注入的时钟
+api/openapi.yaml        管理接口规范，先改规范再改代码
+migrations/postgres/    goose 迁移脚本
+web/                    门户：React + Vite + Tailwind + shadcn/ui
+test/e2e/formats/<格式>/ 协议端到端测试和夹具
+tools/                  commentlint、covercheck
+docs/                   设计文档与 ADR
+```
+
+## 常用命令
+
+Makefile 是唯一入口，`make help` 列出全部目标。
+
+| 命令 | 作用 |
+| --- | --- |
+| `make setup` | 安装 mise 固定的工具、Go 和前端依赖、Git 钩子 |
+| `make dev` | 启动依赖、迁移、bootstrap，然后启动后端和 Vite |
+| `make gen` | 由 `api/openapi.yaml` 生成后端和前端代码 |
+| `make fmt` / `make lint` | 格式化 / 全部静态检查，含 commentlint |
+| `make test` | 单元测试（不需要数据库） |
+| `make test-integration` | 集成测试，需要 PostgreSQL 与 S3 |
+| `make test-e2e FORMAT=maven` | 用真实客户端对运行中的服务做协议端到端测试 |
+| `make cover` | 合并覆盖率并按 `coverage.thresholds` 判断 |
+| `make check` | 推送前必须通过的全部检查 |
+| `make build` | 构建前端并嵌入，产出 `bin/packhouse` |
+
+工具版本由 `mise.toml` 固定；在 shell 里执行 `eval "$(mise env -s bash)"` 后再调用 go、golangci-lint 等命令。
+
+## 本机依赖
+
+- 有 Docker 时 `make dev` 用 `compose.yaml` 启动 PostgreSQL 和 SeaweedFS。
+- 没有 Docker 时自动走 `DEPS=native`：需要本机安装 PostgreSQL（角色和库都叫 `packhouse`，密码 `packhouse`，带 CREATEDB）和 `weed` 二进制，`dev/native.sh` 负责启动 SeaweedFS。见 ADR 0004。
+- 开发配置在 `dev/packhouse.dev.yaml`，服务地址 `http://localhost:8080`，bootstrap 创建的管理员是 `admin`，初始密码 `admin-dev-password`，首次登录必须改密码。
+- 集成测试读取 `PKG_TEST_POSTGRES_DSN`、`PKG_TEST_S3_ENDPOINT`、`PKG_TEST_S3_ACCESS_KEY`、`PKG_TEST_S3_SECRET_KEY`，Makefile 里有本机默认值；每个测试创建独立的数据库和桶。
+
+## 硬性规则
+
+这些规则都有工具检查，违反时 `make check` 失败。
+
+1. **禁止注释。** 手写的 Go、TS、TSX、CSS、SQL 文件里不写任何注释，包括文档注释、TODO、被注释掉的代码。只允许工具指令：`//go:build`、`//go:embed`、`//go:generate`、`//nolint:<检查器>`、`/// <reference ... />`、`// oxlint-disable-next-line <规则>`、`// @ts-expect-error`、goose 的 `-- +goose Up|Down|StatementBegin|StatementEnd|NO TRANSACTION`，指令后面不能跟说明。意图靠命名、类型和测试表达，需要解释的写进 ADR 或提交说明。
+2. **不直接读系统时间。** 业务代码通过注入的 `clock.Clock` 取时间和等待，`time.Now`、`time.Since`、`time.Sleep`、`time.NewTimer` 等被 forbidigo 禁止。SQL 里不用 `NOW()`，时间由程序作为参数传入。时间一律 UTC。
+3. **依赖方向。** `store` 不依赖 `engine`、`auth`、`adapter`、`api`；`engine` 不依赖 `adapter`、`api`、具体的 `store` 实现；GORM 只在 `internal/store`，viper 只在 `internal/config`。由 depguard 检查。
+4. **错误。** 对外的错误用 `internal/apperr` 的稳定错误码；内部错误不把细节暴露给客户端。
+5. **日志。** 用 slog，字段名用 `internal/obs` 里的常量；不用 `fmt.Print`。
+6. **管理接口先写规范。** 改 `/api/v1` 时先改 `api/openapi.yaml`，再 `make gen`，生成的代码不手改。
+7. **迁移。** 用 `make migrate-new NAME=...` 新建，已发布的迁移不修改；表结构变更要兼容滚动升级（先加后删）。
+8. **覆盖率只升不降。** 门槛在 `coverage.thresholds`：Go 总体 75%，核心包（engine、sqlstore、s3store、auth、各适配器）85%，前端 70%。
+9. **界面文案中英文都有**，放在 `web/src/locales/`。
+
+## 提交
+
+- 约定式提交：`<类型>(<范围>): <说明>`。类型：feat、fix、perf、refactor、test、docs、build、ci、chore。范围：模块名（engine、store、auth、api、web、deploy、ci、docs、config、app、tools、test）或格式名（`make list-formats`）。
+- 每个提交保持 `make check` 可通过；破坏性变更加 `!`。
+- 不提交密钥、`.env`、本机配置；gitleaks 会检查。
+
+## 完成标准
+
+1. `make check` 通过。
+2. 测试加在正确的层次；新的协议行为有端到端场景。
+3. 改表结构时迁移脚本齐全并兼容滚动升级。
+4. 改管理接口时规范和生成代码同步。
+5. 新增界面文案中英文都有。
+6. 新功能有日志和指标，新配置项有默认值和说明（`packhouse config-reference` 输出）。
+7. 偏离设计文档的地方写了 ADR。

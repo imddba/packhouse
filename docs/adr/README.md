@@ -1,0 +1,15 @@
+# 架构决策记录
+
+开工后偏离功能设计或技术选型的决定记在这里，一条决定一个文件，编号递增，已接受的记录不修改，推翻时新增一条并在旧记录的状态里注明。
+
+格式：标题、状态、日期、背景、决定、后果。
+
+| 编号 | 标题 | 状态 |
+| --- | --- | --- |
+| [0001](0001-first-release-scope.md) | 第一个版本的范围 | 已接受 |
+| [0002](0002-portal-upload-in-first-release.md) | 门户上传提前到第一个版本 | 已接受 |
+| [0003](0003-shared-model-package.md) | 用 internal/model 存放共享领域类型 | 已接受 |
+| [0004](0004-native-dev-dependencies.md) | 没有 Docker 时用本机安装的依赖 | 已接受 |
+| [0005](0005-defer-memory-store.md) | 暂不实现内存版数据访问层 | 已接受 |
+| [0006](0006-schema-and-tooling-details.md) | 表名、校验和字段与开发工具的细节 | 已接受 |
+| [0007](0007-legacy-checksums.md) | Maven 协议要求的 MD5 与 SHA-1 | 已接受 |
