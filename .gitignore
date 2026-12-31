@@ -1,0 +1,17 @@
+/bin/
+/dist/
+/coverage/
+/web/dist/*
+!/web/dist/.gitkeep
+node_modules/
+/web/coverage/
+/web/test-results/
+/web/playwright-report/
+target/
+*.out
+*.test
+.env
+.env.*
+.DS_Store
+.idea/
+.vscode/
