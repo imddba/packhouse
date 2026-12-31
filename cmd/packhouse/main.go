@@ -102,7 +102,7 @@ func bootstrapCmd(load func() (config.Config, error)) *cobra.Command {
 				return err
 			}
 			defer func() { _ = a.Close() }()
-			if err := sqlstore.CheckSchema(cmd.Context(), a.Store.DB()); err != nil {
+			if err := sqlstore.CheckSchema(cmd.Context(), a.Store.DB(), a.Store.Driver()); err != nil {
 				return err
 			}
 			return a.Bootstrap(cmd.Context(), o)

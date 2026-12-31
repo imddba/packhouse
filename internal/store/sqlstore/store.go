@@ -7,22 +7,21 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"io/fs"
 	"strings"
 	"time"
 
+	mysqldriver "github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/pressly/goose/v3"
-	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/clock"
-	"example.com/packhouse/migrations"
 )
 
 type Store struct {
+	driver       Driver
 	db           *gorm.DB
 	sqlDB        *sql.DB
 	clock        clock.Clock
@@ -30,6 +29,7 @@ type Store struct {
 }
 
 type Options struct {
+	Driver       Driver
 	DSN          string
 	MaxOpenConns int
 	QueryTimeout time.Duration
@@ -37,7 +37,11 @@ type Options struct {
 }
 
 func Open(o Options) (*Store, error) {
-	db, err := gorm.Open(postgres.Open(o.DSN), &gorm.Config{
+	dialector, err := o.Driver.dialector(o.DSN)
+	if err != nil {
+		return nil, err
+	}
+	db, err := gorm.Open(dialector, &gorm.Config{
 		TranslateError:         true,
 		SkipDefaultTransaction: true,
 		Logger:                 logger.Discard,
@@ -58,7 +62,7 @@ func Open(o Options) (*Store, error) {
 	if timeout <= 0 {
 		timeout = 5 * time.Second
 	}
-	return &Store{db: db, sqlDB: sqlDB, clock: o.Clock, queryTimeout: timeout}, nil
+	return &Store{driver: o.Driver.orDefault(), db: db, sqlDB: sqlDB, clock: o.Clock, queryTimeout: timeout}, nil
 }
 
 func (s *Store) Close() error {
@@ -75,12 +79,20 @@ func (s *Store) DB() *sql.DB {
 	return s.sqlDB
 }
 
-func gooseProvider(db *sql.DB) (*goose.Provider, error) {
-	return goose.NewProvider(goose.DialectPostgres, db, mustSub())
+func (s *Store) Driver() Driver {
+	return s.driver
 }
 
-func Migrate(ctx context.Context, db *sql.DB) error {
-	p, err := gooseProvider(db)
+func gooseProvider(db *sql.DB, d Driver) (*goose.Provider, error) {
+	sub, err := d.migrations()
+	if err != nil {
+		return nil, err
+	}
+	return goose.NewProvider(d.goose(), db, sub)
+}
+
+func Migrate(ctx context.Context, db *sql.DB, d Driver) error {
+	p, err := gooseProvider(db, d)
 	if err != nil {
 		return fmt.Errorf("prepare migrations: %w", err)
 	}
@@ -90,8 +102,8 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
-func CheckSchema(ctx context.Context, db *sql.DB) error {
-	p, err := gooseProvider(db)
+func CheckSchema(ctx context.Context, db *sql.DB, d Driver) error {
+	p, err := gooseProvider(db, d)
 	if err != nil {
 		return fmt.Errorf("prepare migrations: %w", err)
 	}
@@ -110,12 +122,45 @@ func CheckSchema(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
+const transactionAttempts = 3
+
+func (s *Store) transaction(ctx context.Context, fn func(tx *gorm.DB) error) error {
+	for attempt := 1; ; attempt++ {
+		err := s.db.WithContext(ctx).Transaction(fn)
+		if err == nil || attempt == transactionAttempts || !retryable(err) {
+			return err
+		}
+	}
+}
+
+const (
+	pgDeadlock            = "40P01"
+	pgSerializationFailed = "40001"
+	mysqlDeadlock         = 1213
+)
+
+func retryable(err error) bool {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return pgErr.Code == pgDeadlock || pgErr.Code == pgSerializationFailed
+	}
+	var myErr *mysqldriver.MySQLError
+	return errors.As(err, &myErr) && myErr.Number == mysqlDeadlock
+}
+
 func (s *Store) ctx(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(ctx, s.queryTimeout)
 }
 
 func (s *Store) now() time.Time {
 	return s.clock.Now()
+}
+
+func nullTime(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return &t
 }
 
 func pathHash(p string) []byte {
@@ -173,14 +218,16 @@ func decodeCursor(c string) (string, error) {
 	return string(b), nil
 }
 
+const likeEscape = ` ESCAPE '!'`
+
+var likeEscaper = strings.NewReplacer(`!`, `!!`, `%`, `!%`, `_`, `!_`)
+
 func likePrefix(s string) string {
-	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
-	return r.Replace(s) + "%"
+	return likeEscaper.Replace(s) + "%"
 }
 
 func likeContains(s string) string {
-	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
-	return "%" + r.Replace(s) + "%"
+	return "%" + likeEscaper.Replace(s) + "%"
 }
 
 func clampLimit(n, def, max int) int {
@@ -191,12 +238,4 @@ func clampLimit(n, def, max int) int {
 		return max
 	}
 	return n
-}
-
-func mustSub() fs.FS {
-	sub, err := fs.Sub(migrations.Postgres, "postgres")
-	if err != nil {
-		panic(err)
-	}
-	return sub
 }

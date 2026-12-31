@@ -13,3 +13,5 @@
 | [0005](0005-defer-memory-store.md) | 暂不实现内存版数据访问层 | 已接受 |
 | [0006](0006-schema-and-tooling-details.md) | 表名、校验和字段与开发工具的细节 | 已接受 |
 | [0007](0007-legacy-checksums.md) | Maven 协议要求的 MD5 与 SHA-1 | 已接受 |
+| [0008](0008-second-release-scope.md) | 第二个版本的范围 | 已接受 |
+| [0009](0009-mysql-implementation.md) | MySQL 实现的细节 | 已接受 |

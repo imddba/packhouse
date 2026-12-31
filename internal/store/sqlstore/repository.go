@@ -152,7 +152,7 @@ func (s *Store) CreateRepository(ctx context.Context, r model.Repository) (model
 	row := repositoryRow{Name: r.Name, Format: string(r.Format), Type: string(r.Type), Config: cfg, Bucket: r.Bucket, MigrationState: "local", CreatedAt: now, UpdatedAt: now}
 	ctx, cancel := s.ctx(ctx)
 	defer cancel()
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = s.transaction(ctx, func(tx *gorm.DB) error {
 		if err := tx.Create(&row).Error; err != nil {
 			return translate(err, "repository")
 		}
@@ -173,7 +173,7 @@ func (s *Store) UpdateRepository(ctx context.Context, r model.Repository) (model
 	now := s.now()
 	ctx, cancel := s.ctx(ctx)
 	defer cancel()
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = s.transaction(ctx, func(tx *gorm.DB) error {
 		res := tx.Model(&repositoryRow{}).Where("id = ?", r.ID).Updates(map[string]any{"config": cfg, "updated_at": now})
 		if res.Error != nil {
 			return translate(res.Error, "repository")

@@ -185,7 +185,7 @@ func (s *Store) ListUsers(ctx context.Context, query, cursor string, limit int) 
 	defer cancel()
 	db := s.db.WithContext(ctx).Where("username > ?", after)
 	if query != "" {
-		db = db.Where(`lower(username) LIKE ? ESCAPE '\'`, likeContains(strings.ToLower(query)))
+		db = db.Where(`lower(username) LIKE ?`+likeEscape, likeContains(strings.ToLower(query)))
 	}
 	var rows []userRow
 	if err := db.Order("username").Limit(limit + 1).Find(&rows).Error; err != nil {
@@ -231,7 +231,7 @@ func (s *Store) SetUserGroups(ctx context.Context, userID int64, groups []string
 	ctx, cancel := s.ctx(ctx)
 	defer cancel()
 	now := s.now()
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return s.transaction(ctx, func(tx *gorm.DB) error {
 		if err := tx.Where("user_id = ?", userID).Delete(&userGroupRow{}).Error; err != nil {
 			return translate(err, "user groups")
 		}

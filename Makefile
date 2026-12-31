@@ -18,7 +18,10 @@ ifneq ($(DOCKER),)
 export PATH := $(dir $(DOCKER)):$(PATH)
 endif
 DEPS ?= $(if $(DOCKER),compose,native)
-DB ?= postgres
+DB ?=
+DEV_DB := $(or $(DB),postgres)
+INTEGRATION_DBS := $(or $(DB),postgres mysql)
+DEV_MYSQL_DSN := packhouse:packhouse@tcp(127.0.0.1:3306)/packhouse
 FORMAT ?=
 FORMATS := $(if $(FORMAT),$(FORMAT),$(notdir $(wildcard test/e2e/formats/*)))
 DEV_CONFIG ?= dev/packhouse.dev.yaml
@@ -28,10 +31,12 @@ export PKG_TEST_POSTGRES_DSN ?= postgres://packhouse:packhouse@127.0.0.1:5432/po
 export PKG_TEST_S3_ENDPOINT ?= http://127.0.0.1:8333
 export PKG_TEST_S3_ACCESS_KEY ?= packhouse
 export PKG_TEST_S3_SECRET_KEY ?= packhouse-dev-secret
+export PKG_TEST_MYSQL_DSN ?= packhouse:packhouse@tcp(127.0.0.1:3306)/
 
 GO_COVERPKG := ./internal/...
 BIN := bin/packhouse
-PACKHOUSE := go run ./cmd/packhouse --config $(DEV_CONFIG)
+PACKHOUSE_ENV := $(if $(filter mysql,$(DEV_DB)),PKG_DATABASE_DRIVER=mysql PKG_DATABASE_DSN='$(DEV_MYSQL_DSN)')
+PACKHOUSE := $(PACKHOUSE_ENV) go run ./cmd/packhouse --config $(DEV_CONFIG)
 
 .PHONY: help setup dev deps-up down reset gen fmt lint lint-go lint-web test test-go test-web \
 	test-integration test-e2e cover check build build-web build-go migrate-new list-formats \
@@ -48,12 +53,12 @@ setup: ## Install pinned tools and dependencies, install git hooks
 	$(MISE) exec -- pnpm install --frozen-lockfile
 	$(MISE) exec -- lefthook install
 
-deps-up: ## Start PostgreSQL and SeaweedFS (DEPS=compose|native)
+deps-up: ## Start PostgreSQL, MySQL and SeaweedFS (DEPS=compose|native)
 ifeq ($(DEPS),compose)
 	$(DOCKER) compose up -d --wait
 else
-	@echo "docker not found, starting native PostgreSQL and SeaweedFS (DEPS=native); install OrbStack or Docker Desktop to use compose.yaml instead" >&2
-	dev/native.sh up
+	@echo "docker not found, starting native databases and SeaweedFS (DEPS=native); install OrbStack or Docker Desktop to use compose.yaml instead" >&2
+	DB=$(DEV_DB) dev/native.sh up
 endif
 
 down: ## Stop development dependencies
@@ -68,7 +73,7 @@ ifeq ($(DEPS),compose)
 	$(DOCKER) compose down -v
 	$(DOCKER) compose up -d --wait
 else
-	dev/native.sh reset
+	DB=$(DEV_DB) dev/native.sh reset
 endif
 
 migrate: ## Apply database migrations to the development database
@@ -114,17 +119,18 @@ test-go:
 test-web:
 	pnpm --dir web test
 
-test-integration: ## Integration tests against PostgreSQL and S3 (DB=postgres)
-	go test -race -tags integration -count=1 ./...
+test-integration: ## Integration tests against S3 and both databases (DB=postgres|mysql for one)
+	@set -e; for db in $(INTEGRATION_DBS); do echo "== $$db"; PKG_TEST_DB=$$db go test -race -tags integration -count=1 ./...; done
 
 test-e2e: ## Protocol end-to-end tests against a running server (FORMAT=...)
 	@for f in $(FORMATS); do echo "== $$f"; test/e2e/formats/$$f/run.sh || exit 1; done
 
 cover: ## Merge unit and integration coverage and enforce thresholds
-	rm -rf coverage && mkdir -p coverage/unit coverage/integration
+	rm -rf coverage && mkdir -p coverage/unit
 	go test -cover -coverpkg=$(GO_COVERPKG) ./... -args -test.gocoverdir=$(CURDIR)/coverage/unit
-	go test -count=1 -tags integration -cover -coverpkg=$(GO_COVERPKG) ./... -args -test.gocoverdir=$(CURDIR)/coverage/integration
-	go tool covdata textfmt -i=coverage/unit,coverage/integration -o coverage/go.out
+	@set -e; for db in $(INTEGRATION_DBS); do echo "== $$db"; mkdir -p coverage/integration-$$db; \
+		PKG_TEST_DB=$$db go test -count=1 -tags integration -cover -coverpkg=$(GO_COVERPKG) ./... -args -test.gocoverdir=$(CURDIR)/coverage/integration-$$db; done
+	go tool covdata textfmt -i=$$(ls -d coverage/unit coverage/integration-* | paste -sd, -) -o coverage/go.out
 	go run ./tools/covercheck coverage/go.out coverage.thresholds
 	pnpm --dir web test:cover
 

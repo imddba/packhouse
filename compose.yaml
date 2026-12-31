@@ -17,6 +17,25 @@ services:
       timeout: 3s
       retries: 30
 
+  mysql:
+    image: mysql:8.4
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_bin"]
+    environment:
+      MYSQL_ROOT_PASSWORD: packhouse-root
+      MYSQL_USER: packhouse
+      MYSQL_PASSWORD: packhouse
+      MYSQL_DATABASE: packhouse
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./dev/mysql-init.sql:/docker-entrypoint-initdb.d/10-grants.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-upackhouse", "-ppackhouse"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
   seaweedfs:
     image: chrislusf/seaweedfs:4.60
     command: >-
@@ -36,4 +55,5 @@ services:
 
 volumes:
   postgres-data:
+  mysql-data:
   seaweedfs-data:

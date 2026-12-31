@@ -56,7 +56,7 @@ func New(o Options) (*App, error) {
 	if o.Logger == nil {
 		o.Logger = obs.NewLogger(os.Stdout, cfg.Log.Level, cfg.Log.Format)
 	}
-	store, err := sqlstore.Open(sqlstore.Options{DSN: cfg.Database.DSN, MaxOpenConns: cfg.Database.MaxOpenConns, QueryTimeout: cfg.Database.QueryTimeout, Clock: o.Clock})
+	store, err := sqlstore.Open(sqlstore.Options{Driver: sqlstore.Driver(cfg.Database.Driver), DSN: cfg.Database.DSN, MaxOpenConns: cfg.Database.MaxOpenConns, QueryTimeout: cfg.Database.QueryTimeout, Clock: o.Clock})
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +101,7 @@ func New(o Options) (*App, error) {
 }
 
 func (a *App) Migrate(ctx context.Context) error {
-	return sqlstore.Migrate(ctx, a.Store.DB())
+	return sqlstore.Migrate(ctx, a.Store.DB(), a.Store.Driver())
 }
 
 func (a *App) Close() error {
@@ -113,7 +113,7 @@ func (a *App) FlushDownloads(ctx context.Context) error {
 }
 
 func (a *App) Serve(ctx context.Context) error {
-	if err := sqlstore.CheckSchema(ctx, a.Store.DB()); err != nil {
+	if err := sqlstore.CheckSchema(ctx, a.Store.DB(), a.Store.Driver()); err != nil {
 		return err
 	}
 	ln, err := net.Listen("tcp", a.Config.HTTP.Listen)

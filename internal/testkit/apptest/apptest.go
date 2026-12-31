@@ -59,7 +59,7 @@ func New(t testing.TB, o Options) *Env {
 	s3env := testkit.S3(t)
 	cfg := config.Config{
 		HTTP:     config.HTTP{Listen: "127.0.0.1:0", ShutdownTimeout: 5 * time.Second},
-		Database: config.Database{Driver: "postgres", DSN: dsn, MaxOpenConns: 8, QueryTimeout: 10 * time.Second},
+		Database: config.Database{Driver: string(testkit.Driver()), DSN: dsn, MaxOpenConns: 8, QueryTimeout: 10 * time.Second},
 		S3:       config.S3{Endpoint: s3env.Endpoint, Region: "us-east-1", AccessKey: s3env.AccessKey, SecretKey: s3env.SecretKey, BucketPrefix: s3env.Prefix, AutoCreateBuckets: true},
 		Auth:     config.Auth{AdminGroup: "pkg-admins", SessionIdle: 8 * time.Hour, PasswordMinLength: 12, LockoutThreshold: 5, LockoutDuration: 15 * time.Minute},
 		Log:      config.Log{Level: "error", Format: "text"},

@@ -140,7 +140,7 @@ func TestValidateReportsEveryProblem(t *testing.T) {
 	for _, want := range []string{
 		"http.listen must not be empty",
 		`http.base_url must be an absolute URL, got "/relative"`,
-		`database.driver must be postgres, got ""`,
+		`database.driver must be postgres or mysql, got ""`,
 		"database.dsn must be set",
 		"s3.endpoint must be set",
 		"s3.bucket_prefix must not be empty",

@@ -75,6 +75,25 @@ check_postgres() {
   fi
 }
 
+mysql_port=3306
+
+check_mysql() {
+  if port_open "$mysql_port"; then
+    return 0
+  fi
+  if [ "${DB:-}" = "mysql" ]; then
+    echo "MySQL is not listening on 127.0.0.1:$mysql_port; install MySQL 8.4 and create the account:" >&2
+  else
+    echo "note: MySQL is not listening on 127.0.0.1:$mysql_port; make check and make test-integration also run against MySQL. To set it up:" >&2
+  fi
+  echo "  Debian/Ubuntu: sudo apt-get install mysql-server" >&2
+  echo "  macOS (Homebrew): brew install mysql@8.4 && brew services start mysql@8.4" >&2
+  echo "  then as an administrator: CREATE USER 'packhouse'@'localhost' IDENTIFIED BY 'packhouse'; CREATE USER 'packhouse'@'127.0.0.1' IDENTIFIED BY 'packhouse';" >&2
+  echo "  GRANT ALL PRIVILEGES ON *.* TO 'packhouse'@'localhost'; GRANT ALL PRIVILEGES ON *.* TO 'packhouse'@'127.0.0.1';" >&2
+  echo "  CREATE DATABASE packhouse CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin;" >&2
+  [ "${DB:-}" != "mysql" ]
+}
+
 start_seaweedfs() {
   if port_open "$s3_port"; then
     return 0
@@ -99,6 +118,7 @@ stop_seaweedfs() {
 case "${1:-}" in
   up)
     check_postgres
+    check_mysql
     start_seaweedfs
     ;;
   down)
@@ -109,6 +129,7 @@ case "${1:-}" in
     rm -rf "$data/seaweedfs"
     psql "$pg_dsn" -qc 'DROP DATABASE IF EXISTS packhouse WITH (FORCE)'
     check_postgres
+    check_mysql
     start_seaweedfs
     ;;
   *)

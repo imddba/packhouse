@@ -69,8 +69,8 @@ var Fields = []Field{
 	{Key: "http.listen", Default: ":8080", Description: "Address the HTTP server listens on."},
 	{Key: "http.base_url", Default: "http://localhost:8080", Description: "Public base URL used to build download links in metadata."},
 	{Key: "http.shutdown_timeout", Default: 30 * time.Second, Description: "Time allowed for in-flight requests to finish on shutdown."},
-	{Key: "database.driver", Default: "postgres", Description: "Database driver. Only postgres is supported in this release."},
-	{Key: "database.dsn", Default: "", Secret: true, Description: "Database connection string."},
+	{Key: "database.driver", Default: "postgres", Description: "Database driver: postgres or mysql."},
+	{Key: "database.dsn", Default: "", Secret: true, Description: "Database connection string. postgres: postgres://user:pass@host:5432/db?sslmode=disable; mysql: user:pass@tcp(host:3306)/db. For mysql, parseTime, UTC, READ-COMMITTED isolation and the utf8mb4_0900_bin collation are always applied."},
 	{Key: "database.max_open_conns", Default: 20, Description: "Maximum open database connections per replica."},
 	{Key: "database.query_timeout", Default: 5 * time.Second, Description: "Statement timeout for request-path queries."},
 	{Key: "s3.endpoint", Default: "", Description: "S3 endpoint URL. Path-style addressing is always used."},
@@ -121,8 +121,8 @@ func (c Config) Validate() error {
 	if u, err := url.Parse(c.HTTP.BaseURL); err != nil || u.Scheme == "" || u.Host == "" {
 		errs = append(errs, fmt.Errorf("http.base_url must be an absolute URL, got %q", c.HTTP.BaseURL))
 	}
-	if c.Database.Driver != "postgres" {
-		errs = append(errs, fmt.Errorf("database.driver must be postgres, got %q", c.Database.Driver))
+	if c.Database.Driver != "postgres" && c.Database.Driver != "mysql" {
+		errs = append(errs, fmt.Errorf("database.driver must be postgres or mysql, got %q", c.Database.Driver))
 	}
 	if c.Database.DSN == "" {
 		errs = append(errs, errors.New("database.dsn must be set"))

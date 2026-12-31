@@ -18,6 +18,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
+	mysqldriver "github.com/go-sql-driver/mysql"
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"example.com/packhouse/internal/clock"
@@ -26,7 +27,9 @@ import (
 )
 
 const (
+	EnvDB          = "PKG_TEST_DB"
 	EnvPostgres    = "PKG_TEST_POSTGRES_DSN"
+	EnvMySQL       = "PKG_TEST_MYSQL_DSN"
 	EnvS3Endpoint  = "PKG_TEST_S3_ENDPOINT"
 	EnvS3AccessKey = "PKG_TEST_S3_ACCESS_KEY"
 	EnvS3SecretKey = "PKG_TEST_S3_SECRET_KEY" //nolint:gosec
@@ -54,33 +57,67 @@ func Logger(t testing.TB) *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
 
-func withDatabase(dsn, db string) (string, error) {
-	u, err := url.Parse(dsn)
-	if err != nil {
-		return "", err
+func Driver() sqlstore.Driver {
+	if os.Getenv(EnvDB) == string(sqlstore.MySQL) {
+		return sqlstore.MySQL
 	}
-	u.Path = "/" + db
-	return u.String(), nil
+	return sqlstore.Postgres
+}
+
+type databaseKind struct {
+	env        string
+	sqlDriver  string
+	create     string
+	drop       string
+	withDBName func(admin, name string) (string, error)
+}
+
+var databaseKinds = map[sqlstore.Driver]databaseKind{
+	sqlstore.Postgres: {
+		env: EnvPostgres, sqlDriver: "pgx",
+		create: "CREATE DATABASE %s", drop: "DROP DATABASE IF EXISTS %s WITH (FORCE)",
+		withDBName: func(admin, name string) (string, error) {
+			u, err := url.Parse(admin)
+			if err != nil {
+				return "", err
+			}
+			u.Path = "/" + name
+			return u.String(), nil
+		},
+	},
+	sqlstore.MySQL: {
+		env: EnvMySQL, sqlDriver: "mysql",
+		create: "CREATE DATABASE %s CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin", drop: "DROP DATABASE IF EXISTS %s",
+		withDBName: func(admin, name string) (string, error) {
+			cfg, err := mysqldriver.ParseDSN(admin)
+			if err != nil {
+				return "", err
+			}
+			cfg.DBName = name
+			return cfg.FormatDSN(), nil
+		},
+	},
 }
 
 func Database(t testing.TB) string {
 	t.Helper()
-	admin := requireEnv(t, EnvPostgres)
+	kind := databaseKinds[Driver()]
+	admin := requireEnv(t, kind.env)
 	name := RandomName("pkgtest_")
-	conn, err := sql.Open("pgx", admin)
+	conn, err := sql.Open(kind.sqlDriver, admin)
 	if err != nil {
 		t.Fatalf("open admin connection: %v", err)
 	}
 	ctx := context.Background()
-	if _, err := conn.ExecContext(ctx, "CREATE DATABASE "+name); err != nil {
+	if _, err := conn.ExecContext(ctx, fmt.Sprintf(kind.create, name)); err != nil {
 		_ = conn.Close()
 		t.Fatalf("create database: %v", err)
 	}
 	t.Cleanup(func() {
-		_, _ = conn.ExecContext(context.Background(), "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
+		_, _ = conn.ExecContext(context.Background(), fmt.Sprintf(kind.drop, name))
 		_ = conn.Close()
 	})
-	dsn, err := withDatabase(admin, name)
+	dsn, err := kind.withDBName(admin, name)
 	if err != nil {
 		t.Fatalf("build dsn: %v", err)
 	}
@@ -90,12 +127,12 @@ func Database(t testing.TB) string {
 func Store(t testing.TB, clk clock.Clock) (*sqlstore.Store, string) {
 	t.Helper()
 	dsn := Database(t)
-	st, err := sqlstore.Open(sqlstore.Options{DSN: dsn, MaxOpenConns: 8, QueryTimeout: 10 * time.Second, Clock: clk})
+	st, err := sqlstore.Open(sqlstore.Options{Driver: Driver(), DSN: dsn, MaxOpenConns: 8, QueryTimeout: 10 * time.Second, Clock: clk})
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	if err := sqlstore.Migrate(context.Background(), st.DB()); err != nil {
+	if err := sqlstore.Migrate(context.Background(), st.DB(), st.Driver()); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	return st, dsn

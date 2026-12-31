@@ -5,6 +5,8 @@ package sqlstore_test
 import (
 	"context"
 	"database/sql"
+	"regexp"
+	"strconv"
 	"testing"
 	"time"
 
@@ -39,21 +41,37 @@ func wantCode(t *testing.T, err error, code apperr.Code) {
 	}
 }
 
+var placeholder = regexp.MustCompile(`\$(\d+)`)
+
+func rebind(st *sqlstore.Store, query string, args []any) (string, []any) {
+	if st.Driver() != sqlstore.MySQL {
+		return query, args
+	}
+	var ordered []any
+	query = placeholder.ReplaceAllStringFunc(query, func(m string) string {
+		n, _ := strconv.Atoi(m[1:])
+		ordered = append(ordered, args[n-1])
+		return "?"
+	})
+	return query, ordered
+}
+
 func execSQL(t *testing.T, st *sqlstore.Store, query string, args ...any) {
 	t.Helper()
-	if _, err := st.DB().ExecContext(t.Context(), query, args...); err != nil {
+	q, a := rebind(st, query, args)
+	if _, err := st.DB().ExecContext(t.Context(), q, a...); err != nil {
 		t.Fatalf("exec %q: %v", query, err)
 	}
 }
 
 func openRaw(t *testing.T, dsn string) *sql.DB {
 	t.Helper()
-	db, err := sql.Open("pgx", dsn)
+	st, err := sqlstore.Open(sqlstore.Options{Driver: testkit.Driver(), DSN: dsn, Clock: clock.NewFake(testkit.Epoch)})
 	if err != nil {
 		t.Fatalf("open raw: %v", err)
 	}
-	t.Cleanup(func() { _ = db.Close() })
-	return db
+	t.Cleanup(func() { _ = st.Close() })
+	return st.DB()
 }
 
 func TestOpenPingAndMigrateIdempotent(t *testing.T) {
@@ -61,10 +79,10 @@ func TestOpenPingAndMigrateIdempotent(t *testing.T) {
 	clk := clock.NewFake(testkit.Epoch)
 	st, dsn := testkit.Store(t, clk)
 	testkit.NoErr(t, st.Ping(t.Context()), "ping")
-	testkit.NoErr(t, sqlstore.Migrate(t.Context(), st.DB()), "second migrate")
-	testkit.NoErr(t, sqlstore.CheckSchema(t.Context(), st.DB()), "check schema")
+	testkit.NoErr(t, sqlstore.Migrate(t.Context(), st.DB(), st.Driver()), "second migrate")
+	testkit.NoErr(t, sqlstore.CheckSchema(t.Context(), st.DB(), st.Driver()), "check schema")
 
-	other, err := sqlstore.Open(sqlstore.Options{DSN: dsn, Clock: clk})
+	other, err := sqlstore.Open(sqlstore.Options{Driver: testkit.Driver(), DSN: dsn, Clock: clk})
 	testkit.NoErr(t, err, "open with defaults")
 	testkit.NoErr(t, other.Ping(t.Context()), "ping default store")
 	testkit.NoErr(t, other.Close(), "close")
@@ -75,39 +93,43 @@ func TestOpenPingAndMigrateIdempotent(t *testing.T) {
 
 func TestOpenFailsForUnreachableDatabase(t *testing.T) {
 	t.Parallel()
-	_, err := sqlstore.Open(sqlstore.Options{
-		DSN:   "postgres://nobody@127.0.0.1:1/none?sslmode=disable&connect_timeout=2",
-		Clock: clock.NewFake(testkit.Epoch),
-	})
-	if err == nil {
-		t.Fatal("expected open error")
+	for driver, dsn := range map[sqlstore.Driver]string{
+		sqlstore.Postgres: "postgres://nobody@127.0.0.1:1/none?sslmode=disable&connect_timeout=2",
+		sqlstore.MySQL:    "nobody@tcp(127.0.0.1:1)/none?timeout=2s",
+	} {
+		_, err := sqlstore.Open(sqlstore.Options{Driver: driver, DSN: dsn, Clock: clock.NewFake(testkit.Epoch)})
+		if err == nil {
+			t.Fatalf("%s: expected open error", driver)
+		}
 	}
 }
 
 func TestCheckSchemaDetectsMissingMigrations(t *testing.T) {
 	t.Parallel()
 	db := openRaw(t, testkit.Database(t))
-	if err := sqlstore.CheckSchema(t.Context(), db); err == nil {
+	d := testkit.Driver()
+	if err := sqlstore.CheckSchema(t.Context(), db, d); err == nil {
 		t.Fatal("expected outdated schema error")
 	}
-	testkit.NoErr(t, sqlstore.Migrate(t.Context(), db), "migrate")
-	testkit.NoErr(t, sqlstore.CheckSchema(t.Context(), db), "check schema")
+	testkit.NoErr(t, sqlstore.Migrate(t.Context(), db, d), "migrate")
+	testkit.NoErr(t, sqlstore.CheckSchema(t.Context(), db, d), "check schema")
 }
 
 func TestMigrationHelpersRejectBrokenConnections(t *testing.T) {
 	t.Parallel()
-	if err := sqlstore.Migrate(t.Context(), nil); err == nil {
+	d := testkit.Driver()
+	if err := sqlstore.Migrate(t.Context(), nil, d); err == nil {
 		t.Fatal("migrate nil db must fail")
 	}
-	if err := sqlstore.CheckSchema(t.Context(), nil); err == nil {
+	if err := sqlstore.CheckSchema(t.Context(), nil, d); err == nil {
 		t.Fatal("check schema nil db must fail")
 	}
 	db := openRaw(t, testkit.Database(t))
 	testkit.NoErr(t, db.Close(), "close")
-	if err := sqlstore.Migrate(t.Context(), db); err == nil {
+	if err := sqlstore.Migrate(t.Context(), db, d); err == nil {
 		t.Fatal("migrate closed db must fail")
 	}
-	if err := sqlstore.CheckSchema(t.Context(), db); err == nil {
+	if err := sqlstore.CheckSchema(t.Context(), db, d); err == nil {
 		t.Fatal("check schema closed db must fail")
 	}
 }
@@ -116,7 +138,7 @@ func TestQueryTimeoutMapsToUnavailable(t *testing.T) {
 	t.Parallel()
 	clk := clock.NewFake(testkit.Epoch)
 	_, dsn := testkit.Store(t, clk)
-	short, err := sqlstore.Open(sqlstore.Options{DSN: dsn, Clock: clk, QueryTimeout: time.Nanosecond, MaxOpenConns: 1})
+	short, err := sqlstore.Open(sqlstore.Options{Driver: testkit.Driver(), DSN: dsn, Clock: clk, QueryTimeout: time.Nanosecond, MaxOpenConns: 1})
 	testkit.NoErr(t, err, "open")
 	t.Cleanup(func() { _ = short.Close() })
 	_, err = short.GetRepository(t.Context(), "x")

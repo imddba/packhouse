@@ -124,9 +124,9 @@ func (s *Store) CommitAsset(ctx context.Context, c model.CommitAsset) (model.Ass
 	ctx, cancel := s.ctx(ctx)
 	defer cancel()
 	a := c.Asset
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := s.transaction(ctx, func(tx *gorm.DB) error {
 		if c.Coordinates != nil {
-			pkgID, verID, err := upsertCoordinates(tx, a.RepositoryID, *c.Coordinates, a.UploadedBy, c.Now)
+			pkgID, verID, err := upsertCoordinates(tx, s.driver, a.RepositoryID, *c.Coordinates, a.UploadedBy, c.Now)
 			if err != nil {
 				return err
 			}
@@ -144,7 +144,7 @@ func (s *Store) CommitAsset(ctx context.Context, c model.CommitAsset) (model.Ass
 		if res.RowsAffected == 0 {
 			return apperr.New(apperr.Conflict, "upload was abandoned before it could be committed")
 		}
-		return insertDirectories(tx, a.RepositoryID, c.Directories, c.Now)
+		return insertDirectories(tx, s.driver, a.RepositoryID, c.Directories, c.Now)
 	})
 	if err != nil {
 		return model.Asset{}, err
@@ -152,12 +152,16 @@ func (s *Store) CommitAsset(ctx context.Context, c model.CommitAsset) (model.Ass
 	return s.GetAsset(ctx, a.RepositoryID, a.ID)
 }
 
-func upsertCoordinates(tx *gorm.DB, repoID int64, co model.Coordinates, actor string, now time.Time) (int64, int64, error) {
-	var pkgID int64
-	err := tx.Raw(`INSERT INTO package (repository_id, name, name_lower, namespace, revision, created_at, updated_at)
+func upsertCoordinates(tx *gorm.DB, d Driver, repoID int64, co model.Coordinates, actor string, now time.Time) (int64, int64, error) {
+	pkgID, err := d.upsertReturningID(tx,
+		`INSERT INTO package (repository_id, name, name_lower, namespace, revision, created_at, updated_at)
 		VALUES (?, ?, lower(?), ?, 1, ?, ?)
 		ON CONFLICT (repository_id, name) DO UPDATE SET revision = package.revision + 1, updated_at = EXCLUDED.updated_at
-		RETURNING id`, repoID, co.Package, co.Package, co.Namespace, now, now).Scan(&pkgID).Error
+		RETURNING id`,
+		`INSERT INTO package (repository_id, name, name_lower, namespace, revision, created_at, updated_at)
+		VALUES (?, ?, lower(?), ?, 1, ?, ?) AS excluded
+		ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(package.id), revision = package.revision + 1, updated_at = excluded.updated_at`,
+		repoID, co.Package, co.Package, co.Namespace, now, now)
 	if err != nil {
 		return 0, 0, translate(err, "package")
 	}
@@ -165,22 +169,26 @@ func upsertCoordinates(tx *gorm.DB, repoID int64, co model.Coordinates, actor st
 	if len(meta) == 0 {
 		meta = []byte("{}")
 	}
-	var verID int64
-	err = tx.Raw(`INSERT INTO version (package_id, version, status, metadata, published_by, published_at, created_at, updated_at)
+	verID, err := d.upsertReturningID(tx,
+		`INSERT INTO version (package_id, version, status, metadata, published_by, published_at, created_at, updated_at)
 		VALUES (?, ?, 'normal', ?, ?, ?, ?, ?)
 		ON CONFLICT (package_id, version) DO UPDATE SET updated_at = EXCLUDED.updated_at
-		RETURNING id`, pkgID, co.Version, meta, actor, now, now, now).Scan(&verID).Error
+		RETURNING id`,
+		`INSERT INTO version (package_id, version, status, metadata, published_by, published_at, created_at, updated_at)
+		VALUES (?, ?, 'normal', ?, ?, ?, ?, ?) AS excluded
+		ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(version.id), updated_at = excluded.updated_at`,
+		pkgID, co.Version, meta, actor, now, now, now)
 	if err != nil {
 		return 0, 0, translate(err, "version")
 	}
 	return pkgID, verID, nil
 }
 
-func insertDirectories(tx *gorm.DB, repoID int64, dirs []string, now time.Time) error {
+func insertDirectories(tx *gorm.DB, driver Driver, repoID int64, dirs []string, now time.Time) error {
+	stmt := `INSERT INTO directory (repository_id, path_hash, parent_hash, path, name, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?) ` + driver.pick(`ON CONFLICT (repository_id, path_hash) DO NOTHING`, `ON DUPLICATE KEY UPDATE path_hash = path_hash`)
 	for _, d := range dirs {
-		err := tx.Exec(`INSERT INTO directory (repository_id, path_hash, parent_hash, path, name, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (repository_id, path_hash) DO NOTHING`,
-			repoID, pathHash(d), pathHash(parentOf(d)), d, baseOf(d), now, now).Error
+		err := tx.Exec(stmt, repoID, pathHash(d), pathHash(parentOf(d)), d, baseOf(d), now, now).Error
 		if err != nil {
 			return translate(err, "directory")
 		}
@@ -197,7 +205,7 @@ func (s *Store) RemoveAssetRow(ctx context.Context, repoID, id int64) error {
 func (s *Store) setAssetStatus(ctx context.Context, repoID, id int64, from, to model.AssetStatus, deletedAt *time.Time, now time.Time) error {
 	ctx, cancel := s.ctx(ctx)
 	defer cancel()
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return s.transaction(ctx, func(tx *gorm.DB) error {
 		var row assetRow
 		if err := tx.Where("repository_id = ? AND id = ? AND status = ?", repoID, id, string(from)).Take(&row).Error; err != nil {
 			return translate(err, "file")
@@ -226,7 +234,7 @@ func (s *Store) RestoreAsset(ctx context.Context, repoID, id int64, at time.Time
 func (s *Store) RecordDownloads(ctx context.Context, counts []model.DownloadCount) error {
 	ctx, cancel := s.ctx(ctx)
 	defer cancel()
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return s.transaction(ctx, func(tx *gorm.DB) error {
 		for _, c := range counts {
 			err := tx.Exec(`UPDATE asset SET download_count = download_count + ?,
 				last_downloaded_at = CASE WHEN last_downloaded_at IS NULL OR last_downloaded_at < ? THEN ? ELSE last_downloaded_at END
@@ -321,13 +329,13 @@ func (s *Store) ListDirectory(ctx context.Context, repoID int64, dirPath, cursor
 		Path string
 	}
 	var dirs []dirRow
-	if err := s.db.WithContext(ctx).Raw(`SELECT name, path FROM directory WHERE repository_id = ? AND parent_hash = ? AND name COLLATE "C" > ? ORDER BY name COLLATE "C" LIMIT ?`,
+	if err := s.db.WithContext(ctx).Raw(`SELECT name, path FROM directory WHERE repository_id = ? AND parent_hash = ? AND `+s.driver.byteOrder("name")+` > ? ORDER BY `+s.driver.byteOrder("name")+` LIMIT ?`,
 		repoID, parent, after, limit+1).Scan(&dirs).Error; err != nil {
 		return model.Page[model.DirEntry]{}, translate(err, "directory")
 	}
 	var files []assetRow
-	if err := s.db.WithContext(ctx).Where(`repository_id = ? AND parent_hash = ? AND status = ? AND name COLLATE "C" > ?`, repoID, parent, string(model.AssetVisible), after).
-		Order(`name COLLATE "C"`).Limit(limit + 1).Find(&files).Error; err != nil {
+	if err := s.db.WithContext(ctx).Where(`repository_id = ? AND parent_hash = ? AND status = ? AND `+s.driver.byteOrder("name")+` > ?`, repoID, parent, string(model.AssetVisible), after).
+		Order(s.driver.byteOrder("name")).Limit(limit + 1).Find(&files).Error; err != nil {
 		return model.Page[model.DirEntry]{}, translate(err, "file")
 	}
 	entries := make([]model.DirEntry, 0, len(dirs)+len(files))
@@ -374,7 +382,7 @@ func (s *Store) SearchPackages(ctx context.Context, q model.SearchQuery) (model.
 		Where("p.id > ?", afterID).
 		Where("EXISTS (SELECT 1 FROM asset a WHERE a.package_id = p.id AND a.status = 'visible')")
 	if q.Text != "" {
-		db = db.Where(`p.name_lower LIKE ? ESCAPE '\'`, likeContains(strings.ToLower(q.Text)))
+		db = db.Where(`p.name_lower LIKE ?`+likeEscape, likeContains(strings.ToLower(q.Text)))
 	}
 	if q.Checksum != "" {
 		db = db.Where("EXISTS (SELECT 1 FROM asset a WHERE a.package_id = p.id AND a.status = 'visible' AND (a.sha256 = ? OR a.sha1 = ?))", q.Checksum, q.Checksum)

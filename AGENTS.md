@@ -46,7 +46,7 @@ Makefile 是唯一入口，`make help` 列出全部目标。
 | `make gen` | 由 `api/openapi.yaml` 生成后端和前端代码 |
 | `make fmt` / `make lint` | 格式化 / 全部静态检查，含 commentlint |
 | `make test` | 单元测试（不需要数据库） |
-| `make test-integration` | 集成测试，需要 PostgreSQL 与 S3 |
+| `make test-integration` | 集成测试，需要 PostgreSQL、MySQL 与 S3；默认两种数据库各跑一遍，`DB=postgres` 或 `DB=mysql` 只跑一种 |
 | `make test-e2e FORMAT=maven` | 用真实客户端对运行中的服务做协议端到端测试 |
 | `make cover` | 合并覆盖率并按 `coverage.thresholds` 判断 |
 | `make check` | 推送前必须通过的全部检查 |
@@ -56,10 +56,10 @@ Makefile 是唯一入口，`make help` 列出全部目标。
 
 ## 本机依赖
 
-- 有 Docker 时 `make dev` 用 `compose.yaml` 启动 PostgreSQL 和 SeaweedFS。
-- 没有 Docker 时自动走 `DEPS=native`：需要本机安装 PostgreSQL（角色和库都叫 `packhouse`，密码 `packhouse`，带 CREATEDB）和 `weed` 二进制，`dev/native.sh` 负责启动 SeaweedFS。见 ADR 0004。
+- 有 Docker 时 `make dev` 用 `compose.yaml` 启动 PostgreSQL、MySQL 和 SeaweedFS；`make dev DB=mysql` 让服务改用 MySQL。
+- 没有 Docker 时自动走 `DEPS=native`：需要本机安装 PostgreSQL（角色和库都叫 `packhouse`，密码 `packhouse`，带 CREATEDB）、MySQL 8.4（账号 `packhouse`/`packhouse`，有建库权限）和 `weed` 二进制，`dev/native.sh` 负责启动 SeaweedFS。见 ADR 0004、0009。
 - 开发配置在 `dev/packhouse.dev.yaml`，服务地址 `http://localhost:8080`，bootstrap 创建的管理员是 `admin`，初始密码 `admin-dev-password`，首次登录必须改密码。
-- 集成测试读取 `PKG_TEST_POSTGRES_DSN`、`PKG_TEST_S3_ENDPOINT`、`PKG_TEST_S3_ACCESS_KEY`、`PKG_TEST_S3_SECRET_KEY`，Makefile 里有本机默认值；每个测试创建独立的数据库和桶。
+- 集成测试读取 `PKG_TEST_DB`（`postgres` 或 `mysql`）、`PKG_TEST_POSTGRES_DSN`、`PKG_TEST_MYSQL_DSN`、`PKG_TEST_S3_ENDPOINT`、`PKG_TEST_S3_ACCESS_KEY`、`PKG_TEST_S3_SECRET_KEY`，Makefile 里有本机默认值；每个测试创建独立的数据库和桶。
 
 ## 硬性规则
 

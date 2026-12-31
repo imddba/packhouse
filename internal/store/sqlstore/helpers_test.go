@@ -80,9 +80,10 @@ func TestLikeEscaping(t *testing.T) {
 	}{
 		{"", "%", "%%"},
 		{"abc", "abc%", "%abc%"},
-		{"a_b", `a\_b%`, `%a\_b%`},
-		{"50%", `50\%%`, `%50\%%`},
-		{`a\b`, `a\\b%`, `%a\\b%`},
+		{"a_b", `a!_b%`, `%a!_b%`},
+		{"50%", `50!%%`, `%50!%%`},
+		{`a\b`, `a\b%`, `%a\b%`},
+		{"a!b", `a!!b%`, `%a!!b%`},
 	}
 	for _, c := range cases {
 		if got := likePrefix(c.in); got != c.prefix {
