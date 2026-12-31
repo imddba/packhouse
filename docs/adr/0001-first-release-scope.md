@@ -23,6 +23,7 @@
 - Nexus 透传、双读与迁移工具。
 - 清理策略、内部命名空间与防依赖混淆规则、webhook、立即清除。
 - Go、npm、Cargo 及二期格式。
+- Helm chart 与 `make release` 发布流程；第一个版本提供容器镜像构建文件和 systemd 部署样例。
 
 ## 后果
 

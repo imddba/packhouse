@@ -100,6 +100,10 @@ func New(o Options) (*App, error) {
 	}, nil
 }
 
+func (a *App) Migrate(ctx context.Context) error {
+	return sqlstore.Migrate(ctx, a.Store.DB())
+}
+
 func (a *App) Close() error {
 	return a.Store.Close()
 }

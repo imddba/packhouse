@@ -75,7 +75,7 @@ func migrateCmd(load func() (config.Config, error)) *cobra.Command {
 				return err
 			}
 			defer func() { _ = a.Close() }()
-			if err := sqlstore.Migrate(cmd.Context(), a.Store.DB()); err != nil {
+			if err := a.Migrate(cmd.Context()); err != nil {
 				return err
 			}
 			_, _ = fmt.Fprintln(cmd.OutOrStdout(), "migrations applied")

@@ -1,0 +1,14 @@
+http:
+  listen: ":8080"
+  base_url: "https://pkg.example.com"
+database:
+  driver: postgres
+  max_open_conns: 20
+s3:
+  endpoint: "http://seaweedfs-s3.internal:8333"
+  bucket_prefix: "pkg-"
+auth:
+  admin_group: pkg-admins
+log:
+  level: info
+  format: json
