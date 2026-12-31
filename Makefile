@@ -1,6 +1,12 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
+MISE := $(or $(shell command -v mise 2>/dev/null),$(wildcard $(HOME)/.local/bin/mise))
+MISE_BIN_PATHS := $(if $(MISE),$(strip $(shell $(MISE) bin-paths 2>/dev/null)))
+ifneq ($(MISE_BIN_PATHS),)
+export PATH := $(subst $(eval) ,:,$(MISE_BIN_PATHS)):$(PATH)
+endif
+
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo 0.0.0-dev)
 COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 LDFLAGS := -s -w -X example.com/packhouse/internal/buildinfo.Version=$(VERSION) -X example.com/packhouse/internal/buildinfo.Commit=$(COMMIT)
@@ -29,10 +35,12 @@ help: ## List targets
 	@grep -hE '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
 setup: ## Install pinned tools and dependencies, install git hooks
-	mise install
-	go mod download
-	pnpm install --frozen-lockfile
-	lefthook install
+	@test -n "$(MISE)" || { echo "mise is required: brew install mise (macOS) or curl https://mise.run | sh (Linux)" >&2; exit 1; }
+	$(MISE) trust --quiet
+	$(MISE) install
+	$(MISE) exec -- go mod download
+	$(MISE) exec -- pnpm install --frozen-lockfile
+	$(MISE) exec -- lefthook install
 
 deps-up: ## Start PostgreSQL and SeaweedFS (DEPS=compose|native)
 ifeq ($(DEPS),compose)

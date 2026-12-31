@@ -6,9 +6,12 @@ data="${PKG_DEV_DATA:-$HOME/.local/share/packhouse-dev}"
 pg_dsn="${PKG_DEV_PG_ADMIN_DSN:-postgres://packhouse:packhouse@127.0.0.1:5432/postgres?sslmode=disable}"
 s3_port=8333
 pidfile="$data/seaweedfs.pid"
+pg_hostport="$(printf '%s' "$pg_dsn" | sed -E 's#^[a-z]+://([^@/]*@)?([^/?]*).*#\2#')"
+pg_host="${pg_hostport%:*}"
+pg_port="${pg_hostport##*:}"
 
 port_open() {
-  (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null
+  (exec 3<>"/dev/tcp/${2:-127.0.0.1}/$1") 2>/dev/null
 }
 
 wait_port() {
@@ -20,14 +23,55 @@ wait_port() {
   return 1
 }
 
+pg_hint_start() {
+  echo "start it, for example:" >&2
+  echo "  Debian/Ubuntu: sudo systemctl start postgresql" >&2
+  echo "  macOS (Homebrew): brew services start postgresql@18" >&2
+  echo "or install Docker so that make dev uses compose.yaml" >&2
+}
+
+pg_provision_sql() {
+  cat <<'SQL'
+SELECT 'CREATE ROLE packhouse LOGIN PASSWORD ''packhouse'' CREATEDB'
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'packhouse')\gexec
+SELECT 'CREATE DATABASE packhouse OWNER packhouse'
+WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'packhouse')\gexec
+SQL
+}
+
+pg_try_provision() {
+  local super
+  super="$(psql -X -p "$pg_port" -d postgres -tAc 'select rolsuper from pg_roles where rolname = current_user' 2>/dev/null || true)"
+  [ "$super" = "t" ] || return 1
+  echo "ensuring PostgreSQL role and database packhouse exist, as superuser $(id -un)" >&2
+  pg_provision_sql | psql -X -q -v ON_ERROR_STOP=1 -p "$pg_port" -d postgres
+}
+
 check_postgres() {
-  if ! psql "$pg_dsn" -tAc 'select 1' >/dev/null 2>&1; then
-    echo "PostgreSQL is not reachable at $pg_dsn" >&2
-    echo "install it natively and create the role: CREATE ROLE packhouse LOGIN PASSWORD 'packhouse' CREATEDB; CREATE DATABASE packhouse OWNER packhouse;" >&2
+  command -v psql >/dev/null || {
+    echo "psql is not on PATH; install the PostgreSQL client and server" >&2
+    echo "  Debian/Ubuntu: sudo apt-get install postgresql" >&2
+    echo "  macOS (Homebrew): brew install postgresql@18, then add \"\$(brew --prefix postgresql@18)/bin\" to PATH" >&2
     exit 1
+  }
+  local err
+  if ! err="$(psql -X "$pg_dsn" -tAc 'select 1' 2>&1 >/dev/null)"; then
+    if ! port_open "$pg_port" "$pg_host"; then
+      echo "PostgreSQL is not listening on $pg_host:$pg_port" >&2
+      pg_hint_start
+      exit 1
+    fi
+    if ! pg_try_provision || ! err="$(psql -X "$pg_dsn" -tAc 'select 1' 2>&1 >/dev/null)"; then
+      echo "PostgreSQL is not reachable at $pg_dsn" >&2
+      echo "$err" >&2
+      echo "create the role and database as a PostgreSQL superuser, for example:" >&2
+      echo "  sudo -u postgres psql -c \"CREATE ROLE packhouse LOGIN PASSWORD 'packhouse' CREATEDB\" -c 'CREATE DATABASE packhouse OWNER packhouse'" >&2
+      echo "if the role already exists with another password, reset it with ALTER ROLE packhouse PASSWORD 'packhouse'" >&2
+      exit 1
+    fi
   fi
-  if [ "$(psql "$pg_dsn" -tAc "select 1 from pg_database where datname = 'packhouse'")" != "1" ]; then
-    psql "$pg_dsn" -qc 'CREATE DATABASE packhouse'
+  if [ "$(psql -X "$pg_dsn" -tAc "select 1 from pg_database where datname = 'packhouse'")" != "1" ]; then
+    psql -X "$pg_dsn" -qc 'CREATE DATABASE packhouse'
   fi
 }
 

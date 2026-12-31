@@ -52,7 +52,7 @@ Makefile 是唯一入口，`make help` 列出全部目标。
 | `make check` | 推送前必须通过的全部检查 |
 | `make build` | 构建前端并嵌入，产出 `bin/packhouse` |
 
-工具版本由 `mise.toml` 固定；在 shell 里执行 `eval "$(mise env -s bash)"` 后再调用 go、golangci-lint 等命令。
+工具版本由 `mise.toml` 固定，需要先安装 mise（macOS 用 `brew install mise`）。make 会自动把 mise 安装的工具加进 PATH；绕过 make 直接调用 go、golangci-lint 等命令时，先在 shell 里执行 `eval "$(mise env -s bash)"`。
 
 ## 本机依赖
 
