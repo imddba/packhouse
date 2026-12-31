@@ -32,6 +32,12 @@ const (
 	FieldVersion    = "version"
 	FieldCount      = "count"
 	FieldDeny       = "deny"
+	FieldLogin      = "login_method"
+	FieldReason     = "reason"
+	FieldSubject    = "subject"
+	FieldUpdated    = "updated"
+	FieldDisabled   = "disabled"
+	FieldFailed     = "failed"
 )
 
 func NewLogger(w io.Writer, level, format string) *slog.Logger {
@@ -73,6 +79,7 @@ type Metrics struct {
 	Publishes         *prometheus.CounterVec
 	NamespaceRules    *prometheus.CounterVec
 	WebhookDeliveries *prometheus.CounterVec
+	Logins            *prometheus.CounterVec
 }
 
 func NewMetrics() *Metrics {
@@ -108,11 +115,15 @@ func NewMetrics() *Metrics {
 			Name: "pkg_webhook_deliveries_total",
 			Help: "Webhook delivery attempts by result: success, retry, failed or enqueue_error.",
 		}, []string{"result"}),
+		Logins: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "pkg_logins_total",
+			Help: "Portal login attempts by method (password or oidc) and result (success or failure).",
+		}, []string{"method", "result"}),
 	}
 	reg.MustRegister(
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
-		m.HTTPRequests, m.HTTPDuration, m.UpstreamFetches, m.CacheResults, m.Publishes, m.NamespaceRules, m.WebhookDeliveries,
+		m.HTTPRequests, m.HTTPDuration, m.UpstreamFetches, m.CacheResults, m.Publishes, m.NamespaceRules, m.WebhookDeliveries, m.Logins,
 	)
 	return m
 }

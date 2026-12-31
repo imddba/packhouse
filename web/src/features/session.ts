@@ -19,9 +19,15 @@ export function useSession() {
   });
 }
 
+export const systemInfoKey = ["system-info"] as const;
+
+export function oidcLoginUrl(next: string): string {
+  return `/api/v1/auth/oidc/login?${new URLSearchParams({ redirect: next }).toString()}`;
+}
+
 export function useSystemInfo() {
   return useQuery({
-    queryKey: ["system-info"],
+    queryKey: systemInfoKey,
     queryFn: () => unwrap(api.GET("/system/info")),
     staleTime: Infinity,
   });

@@ -3,7 +3,9 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -39,6 +41,38 @@ type Auth struct {
 	LockoutThreshold  int           `mapstructure:"lockout_threshold"`
 	LockoutDuration   time.Duration `mapstructure:"lockout_duration"`
 	SecureCookies     bool          `mapstructure:"secure_cookies"`
+	EmergencyAdmin    string        `mapstructure:"emergency_admin"`
+	EmergencyNetworks []string      `mapstructure:"emergency_networks"`
+	Local             Local         `mapstructure:"local"`
+	OIDC              OIDC          `mapstructure:"oidc"`
+}
+
+type Local struct {
+	Enabled bool `mapstructure:"enabled"`
+}
+
+type OIDC struct {
+	Enabled          bool          `mapstructure:"enabled"`
+	Issuer           string        `mapstructure:"issuer"`
+	ClientID         string        `mapstructure:"client_id"`
+	ClientSecret     string        `mapstructure:"client_secret"`
+	RedirectURL      string        `mapstructure:"redirect_url"`
+	Scopes           []string      `mapstructure:"scopes"`
+	UsernameClaim    string        `mapstructure:"username_claim"`
+	GroupsClaim      string        `mapstructure:"groups_claim"`
+	DisplayName      string        `mapstructure:"display_name"`
+	Timeout          time.Duration `mapstructure:"timeout"`
+	PersonalTokenMax time.Duration `mapstructure:"personal_token_max"`
+	GroupMaxAge      time.Duration `mapstructure:"group_max_age"`
+}
+
+const OIDCCallbackPath = "/api/v1/auth/oidc/callback"
+
+func (o OIDC) CallbackURL(baseURL string) string {
+	if o.RedirectURL != "" {
+		return o.RedirectURL
+	}
+	return strings.TrimSuffix(baseURL, "/") + OIDCCallbackPath
 }
 
 type Webhook struct {
@@ -95,6 +129,21 @@ var Fields = []Field{
 	{Key: "auth.lockout_threshold", Default: 5, Description: "Consecutive failed logins before an account is locked."},
 	{Key: "auth.lockout_duration", Default: 15 * time.Minute, Description: "How long a locked account stays locked."},
 	{Key: "auth.secure_cookies", Default: true, Description: "Mark session cookies Secure. Disable only for plain-HTTP local development."},
+	{Key: "auth.emergency_admin", Default: "", Description: "Local emergency administrator account. It can log in with its password even when password login is switched off, but only from auth.emergency_networks. Empty disables the exemption."},
+	{Key: "auth.emergency_networks", Default: []string{}, Description: "CIDR ranges (comma-separated in the environment variable) the emergency administrator may log in from. Required when auth.emergency_admin is set."},
+	{Key: "auth.local.enabled", Default: true, Description: "Initial state of password login for local accounts. Administrators can switch login methods in the portal; their choice is stored in the database and takes precedence."},
+	{Key: "auth.oidc.enabled", Default: false, Description: "Enable OpenID Connect single sign-on. When false, single sign-on cannot be switched on in the portal. When true it is switched on until an administrator switches it off."},
+	{Key: "auth.oidc.issuer", Default: "", Description: "OpenID Connect issuer URL; the discovery document is read from <issuer>/.well-known/openid-configuration. Required when auth.oidc.enabled is true."},
+	{Key: "auth.oidc.client_id", Default: "", Description: "Client ID registered with the identity provider. Required when auth.oidc.enabled is true."},
+	{Key: "auth.oidc.client_secret", Default: "", Secret: true, Description: "Client secret registered with the identity provider. May be empty for public clients; PKCE is always used."},
+	{Key: "auth.oidc.redirect_url", Default: "", Description: "Callback URL registered with the identity provider. Empty means http.base_url followed by " + OIDCCallbackPath + "."},
+	{Key: "auth.oidc.scopes", Default: []string{"openid", "profile", "email"}, Description: "Scopes requested at login (comma-separated in the environment variable). Must include openid; add groups if the provider only returns the groups claim for that scope."},
+	{Key: "auth.oidc.username_claim", Default: "preferred_username", Description: "ID token claim used as the platform username of single sign-on users."},
+	{Key: "auth.oidc.groups_claim", Default: "groups", Description: "ID token claim with the user's groups. The groups replace the user's groups at every login and may include auth.admin_group."},
+	{Key: "auth.oidc.display_name", Default: "SSO", Description: "Name of the identity provider shown on the login button."},
+	{Key: "auth.oidc.timeout", Default: 10 * time.Second, Description: "Timeout of each request to the identity provider (discovery, keys and code exchange)."},
+	{Key: "auth.oidc.personal_token_max", Default: 30 * 24 * time.Hour, Description: "Longest lifetime of personal tokens owned by single sign-on users. The platform cannot ask the identity provider whether a user still exists, so the limit is lower than for local accounts."},
+	{Key: "auth.oidc.group_max_age", Default: 30 * 24 * time.Hour, Description: "How long the groups recorded at a single sign-on user's last login are trusted. After that the user's portal sessions end and personal tokens stop working until the user logs in again."},
 	{Key: "webhook.interval", Default: 5 * time.Second, Description: "How often each replica looks for webhook deliveries that are due."},
 	{Key: "webhook.timeout", Default: 10 * time.Second, Description: "Timeout of one webhook HTTP request, including reading the response headers."},
 	{Key: "webhook.max_attempts", Default: 8, Description: "Delivery attempts per event and subscription before the delivery is marked failed."},
@@ -129,6 +178,44 @@ func Load(path string) (Config, error) {
 	return c, nil
 }
 
+func (a Auth) validate(baseURL string) []error {
+	var errs []error
+	if !a.Local.Enabled && !a.OIDC.Enabled {
+		errs = append(errs, errors.New("at least one of auth.local.enabled and auth.oidc.enabled must be true"))
+	}
+	if a.EmergencyAdmin != "" && len(a.EmergencyNetworks) == 0 {
+		errs = append(errs, errors.New("auth.emergency_networks must be set when auth.emergency_admin is set"))
+	}
+	for _, n := range a.EmergencyNetworks {
+		if _, err := netip.ParsePrefix(strings.TrimSpace(n)); err != nil {
+			errs = append(errs, fmt.Errorf("auth.emergency_networks: %q is not a CIDR range", n))
+		}
+	}
+	if !a.OIDC.Enabled {
+		return errs
+	}
+	o := a.OIDC
+	if u, err := url.Parse(o.Issuer); err != nil || u.Scheme == "" || u.Host == "" {
+		errs = append(errs, fmt.Errorf("auth.oidc.issuer must be an absolute URL, got %q", o.Issuer))
+	}
+	if o.ClientID == "" {
+		errs = append(errs, errors.New("auth.oidc.client_id must be set"))
+	}
+	if u, err := url.Parse(o.CallbackURL(baseURL)); err != nil || u.Scheme == "" || u.Host == "" {
+		errs = append(errs, fmt.Errorf("auth.oidc.redirect_url must be an absolute URL, got %q", o.RedirectURL))
+	}
+	if !slices.Contains(o.Scopes, "openid") {
+		errs = append(errs, errors.New("auth.oidc.scopes must include openid"))
+	}
+	if o.UsernameClaim == "" || o.GroupsClaim == "" {
+		errs = append(errs, errors.New("auth.oidc.username_claim and auth.oidc.groups_claim must not be empty"))
+	}
+	if o.Timeout <= 0 || o.PersonalTokenMax <= 0 || o.GroupMaxAge <= 0 {
+		errs = append(errs, errors.New("auth.oidc.timeout, auth.oidc.personal_token_max and auth.oidc.group_max_age must be positive"))
+	}
+	return errs
+}
+
 func (c Config) Validate() error {
 	var errs []error
 	if c.HTTP.Listen == "" {
@@ -155,6 +242,7 @@ func (c Config) Validate() error {
 	if c.Auth.PasswordMinLength < 8 {
 		errs = append(errs, errors.New("auth.password_min_length must be at least 8"))
 	}
+	errs = append(errs, c.Auth.validate(c.HTTP.BaseURL)...)
 	if c.Webhook.Interval <= 0 || c.Webhook.Timeout <= 0 || c.Webhook.BackoffBase <= 0 || c.Webhook.Retention <= 0 {
 		errs = append(errs, errors.New("webhook.interval, webhook.timeout, webhook.backoff_base and webhook.retention must be positive"))
 	}

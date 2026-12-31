@@ -8,7 +8,9 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
+	"strings"
 	"time"
 
 	"example.com/packhouse/internal/adapter/gomod"
@@ -51,6 +53,8 @@ type Options struct {
 	WebhookTransport http.RoundTripper
 	Portal           fs.FS
 	SumDBPolicy      gomod.SumDBPolicy
+	OIDCTransport    http.RoundTripper
+	Directory        auth.Directory
 }
 
 func New(o Options) (*App, error) {
@@ -83,10 +87,11 @@ func New(o Options) (*App, error) {
 		Namespaces: namespaces, Events: hooks,
 	})
 	repos := engine.NewRepoCache(store, o.Clock)
-	authSvc := auth.NewService(store, o.Clock, auth.Config{
-		AdminGroup: cfg.Auth.AdminGroup, SessionIdle: cfg.Auth.SessionIdle, PasswordMinLength: cfg.Auth.PasswordMinLength,
-		LockoutThreshold: cfg.Auth.LockoutThreshold, LockoutDuration: cfg.Auth.LockoutDuration,
-	}, o.Logger)
+	authSvc, oidcClient, err := newAuth(cfg, o, store, metrics)
+	if err != nil {
+		_ = store.Close()
+		return nil, err
+	}
 	authz := auth.NewAuthorizer(authSvc, namespaces)
 	mavenAdapter := maven.New(eng, repos, authz, o.Logger)
 	sumdb := o.SumDBPolicy
@@ -98,8 +103,9 @@ func New(o Options) (*App, error) {
 		Config: api.Config{
 			BaseURL: cfg.HTTP.BaseURL, BucketPrefix: cfg.S3.BucketPrefix, AutoCreateBuckets: cfg.S3.AutoCreateBuckets,
 			SecureCookies: cfg.Auth.SecureCookies, Version: buildinfo.Version, Commit: buildinfo.Commit,
+			OIDCDisplayName: cfg.Auth.OIDC.DisplayName, EmergencyAdmin: cfg.Auth.EmergencyAdmin,
 		},
-		Engine: eng, Repos: repos, Blobs: blobs, Auth: authSvc, Authorizer: authz, Audit: store, Maven: mavenAdapter, Go: goAdapter,
+		Engine: eng, Repos: repos, Blobs: blobs, Auth: authSvc, OIDC: oidcClient, Authorizer: authz, Audit: store, Maven: mavenAdapter, Go: goAdapter,
 		Webhooks: hooks, Clock: o.Clock, Logger: o.Logger,
 	})
 	portal := o.Portal
@@ -118,6 +124,36 @@ func New(o Options) (*App, error) {
 		Config: cfg, Logger: o.Logger, Clock: o.Clock, Store: store, Blobs: blobs, Engine: eng, Repos: repos,
 		Auth: authSvc, Authz: authz, Webhooks: hooks, Handler: srv.Handler(),
 	}, nil
+}
+
+func newAuth(cfg config.Config, o Options, store *sqlstore.Store, metrics *obs.Metrics) (*auth.Service, *auth.OIDC, error) {
+	networks := make([]netip.Prefix, 0, len(cfg.Auth.EmergencyNetworks))
+	for _, n := range cfg.Auth.EmergencyNetworks {
+		p, err := netip.ParsePrefix(strings.TrimSpace(n))
+		if err != nil {
+			return nil, nil, fmt.Errorf("auth.emergency_networks: %w", err)
+		}
+		networks = append(networks, p)
+	}
+	oc := cfg.Auth.OIDC
+	svc := auth.NewService(store, o.Clock, auth.Config{
+		AdminGroup: cfg.Auth.AdminGroup, SessionIdle: cfg.Auth.SessionIdle, PasswordMinLength: cfg.Auth.PasswordMinLength,
+		LockoutThreshold: cfg.Auth.LockoutThreshold, LockoutDuration: cfg.Auth.LockoutDuration,
+		PasswordLoginOff: !cfg.Auth.Local.Enabled, EmergencyAdmin: cfg.Auth.EmergencyAdmin, EmergencyNetworks: networks,
+		SSO:       auth.SSOConfig{Enabled: oc.Enabled, PersonalTokenMax: oc.PersonalTokenMax, GroupMaxAge: oc.GroupMaxAge},
+		Directory: o.Directory,
+		OnLogin: func(method, result string) {
+			metrics.Logins.WithLabelValues(method, result).Inc()
+		},
+	}, o.Logger)
+	if !oc.Enabled {
+		return svc, nil, nil
+	}
+	client := auth.NewOIDC(auth.OIDCConfig{
+		Issuer: oc.Issuer, ClientID: oc.ClientID, ClientSecret: oc.ClientSecret, RedirectURL: oc.CallbackURL(cfg.HTTP.BaseURL),
+		Scopes: oc.Scopes, UsernameClaim: oc.UsernameClaim, GroupsClaim: oc.GroupsClaim, Timeout: oc.Timeout, Transport: o.OIDCTransport,
+	}, o.Clock)
+	return svc, client, nil
 }
 
 func (a *App) Migrate(ctx context.Context) error {
@@ -148,6 +184,7 @@ func (a *App) Serve(ctx context.Context) error {
 	}()
 	go a.flushLoop(ctx)
 	go a.Webhooks.Run(ctx)
+	go a.Auth.RunDirectorySync(ctx, auth.DirectorySyncInterval)
 	for {
 		select {
 		case err := <-errCh:

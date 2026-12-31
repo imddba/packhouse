@@ -41,6 +41,8 @@ type Config struct {
 	SecureCookies     bool
 	Version           string
 	Commit            string
+	OIDCDisplayName   string
+	EmergencyAdmin    string
 }
 
 type Server struct {
@@ -49,6 +51,7 @@ type Server struct {
 	repos    *engine.RepoCache
 	blobs    engine.Blobs
 	auth     *auth.Service
+	oidc     *auth.OIDC
 	authz    *auth.Authorizer
 	audit    AuditLister
 	maven    *maven.Adapter
@@ -64,6 +67,7 @@ type Deps struct {
 	Repos      *engine.RepoCache
 	Blobs      engine.Blobs
 	Auth       *auth.Service
+	OIDC       *auth.OIDC
 	Authorizer *auth.Authorizer
 	Audit      AuditLister
 	Maven      *maven.Adapter
@@ -75,7 +79,7 @@ type Deps struct {
 
 func New(d Deps) *Server {
 	return &Server{
-		cfg: d.Config, eng: d.Engine, repos: d.Repos, blobs: d.Blobs, auth: d.Auth, authz: d.Authorizer,
+		cfg: d.Config, eng: d.Engine, repos: d.Repos, blobs: d.Blobs, auth: d.Auth, oidc: d.OIDC, authz: d.Authorizer,
 		audit: d.Audit, maven: d.Maven, gomod: d.Go, webhooks: d.Webhooks, clock: d.Clock, log: d.Logger,
 	}
 }
@@ -96,11 +100,13 @@ func (s *Server) Handler() http.Handler {
 }
 
 var passwordChangeAllowed = map[string]bool{
-	"GET /api/v1/session":          true,
-	"DELETE /api/v1/session":       true,
-	"POST /api/v1/session":         true,
-	"PUT /api/v1/session/password": true,
-	"GET /api/v1/system/info":      true,
+	"GET /api/v1/session":            true,
+	"DELETE /api/v1/session":         true,
+	"POST /api/v1/session":           true,
+	"PUT /api/v1/session/password":   true,
+	"GET /api/v1/system/info":        true,
+	"GET /api/v1/auth/oidc/login":    true,
+	"GET /api/v1/auth/oidc/callback": true,
 }
 
 func (s *Server) guard(next http.Handler) http.Handler {
@@ -179,13 +185,23 @@ func remoteAddr(r *http.Request) string {
 }
 
 func (s *Server) GetSystemInfo(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, gen.SystemInfo{
+	m, err := s.auth.LoginMethods(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	info := gen.SystemInfo{
 		Version: s.cfg.Version, Commit: s.cfg.Commit, BaseUrl: s.cfg.BaseURL,
 		Formats: []string{string(engine.FormatMaven), string(engine.FormatGo)}, PasswordMinLength: s.auth.Config().PasswordMinLength,
-	})
+		LoginMethods: gen.LoginMethods{Local: m.Local, Oidc: m.OIDC && s.oidc != nil},
+	}
+	if info.LoginMethods.Oidc {
+		info.OidcDisplayName = strPtr(s.cfg.OIDCDisplayName)
+	}
+	writeJSON(w, http.StatusOK, info)
 }
 
-func sessionInfo(u auth.User, p engine.Principal) gen.SessionInfo {
+func (s *Server) sessionInfo(u auth.User, p engine.Principal) gen.SessionInfo {
 	groups := u.Groups
 	if groups == nil {
 		groups = []string{}
@@ -193,7 +209,15 @@ func sessionInfo(u auth.User, p engine.Principal) gen.SessionInfo {
 	return gen.SessionInfo{
 		UserId: u.ID, Username: u.Username, DisplayName: strPtr(u.DisplayName), Groups: groups,
 		Admin: p.Admin, MustChangePassword: u.MustChangePassword, Source: u.Source,
+		PersonalTokenMaxDays: int(s.auth.PersonalTokenMaxFor(u) / (24 * time.Hour)),
 	}
+}
+
+func (s *Server) setSessionCookie(w http.ResponseWriter, id string) {
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec
+		Name: SessionCookie, Value: id, Path: "/", HttpOnly: true, Secure: s.cfg.SecureCookies,
+		SameSite: http.SameSiteStrictMode,
+	})
 }
 
 func (s *Server) GetSession(w http.ResponseWriter, r *http.Request) {
@@ -202,7 +226,7 @@ func (s *Server) GetSession(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, apperr.New(apperr.Unauthenticated, "not logged in"))
 		return
 	}
-	writeJSON(w, http.StatusOK, sessionInfo(*id.User, id.Principal))
+	writeJSON(w, http.StatusOK, s.sessionInfo(*id.User, id.Principal))
 }
 
 func (s *Server) Login(w http.ResponseWriter, r *http.Request) {
@@ -216,11 +240,8 @@ func (s *Server) Login(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{ //nolint:gosec
-		Name: SessionCookie, Value: res.SessionID, Path: "/", HttpOnly: true, Secure: s.cfg.SecureCookies,
-		SameSite: http.SameSiteStrictMode,
-	})
-	writeJSON(w, http.StatusOK, sessionInfo(res.User, res.Principal))
+	s.setSessionCookie(w, res.SessionID)
+	writeJSON(w, http.StatusOK, s.sessionInfo(res.User, res.Principal))
 }
 
 func (s *Server) Logout(w http.ResponseWriter, r *http.Request) {

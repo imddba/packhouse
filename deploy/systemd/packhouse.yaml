@@ -9,6 +9,14 @@ s3:
   bucket_prefix: "pkg-"
 auth:
   admin_group: pkg-admins
+  emergency_admin: rescue-admin
+  emergency_networks: ["10.10.0.0/24"]
+  oidc:
+    enabled: true
+    issuer: "https://sso.example.com/realms/corp"
+    client_id: packhouse
+    scopes: [openid, profile, email, groups]
+    display_name: "Corp SSO"
 log:
   level: info
   format: json

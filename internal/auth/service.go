@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"log/slog"
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -30,15 +31,35 @@ type Config struct {
 	PasswordMinLength int
 	LockoutThreshold  int
 	LockoutDuration   time.Duration
+	PasswordLoginOff  bool
+	EmergencyAdmin    string
+	EmergencyNetworks []netip.Prefix
+	SSO               SSOConfig
+	Directory         Directory
+	OnLogin           func(method, result string)
 }
 
+type SSOConfig struct {
+	Enabled          bool
+	PersonalTokenMax time.Duration
+	GroupMaxAge      time.Duration
+}
+
+const (
+	MethodPassword = "password"
+	MethodOIDC     = "oidc"
+	resultSuccess  = "success"
+	resultFailure  = "failure"
+)
+
 type Service struct {
-	store  Store
-	clock  clock.Clock
-	cfg    Config
-	log    *slog.Logger
-	mu     sync.Mutex
-	tokens map[string]cachedToken
+	store   Store
+	clock   clock.Clock
+	cfg     Config
+	log     *slog.Logger
+	mu      sync.Mutex
+	tokens  map[string]cachedToken
+	methods cachedMethods
 }
 
 type cachedToken struct {
@@ -48,7 +69,25 @@ type cachedToken struct {
 }
 
 func NewService(s Store, c clock.Clock, cfg Config, log *slog.Logger) *Service {
+	if cfg.Directory == nil {
+		cfg.Directory = NoDirectory{}
+	}
 	return &Service{store: s, clock: c, cfg: cfg, log: log, tokens: map[string]cachedToken{}}
+}
+
+func (s *Service) observeLogin(method, result string) {
+	if s.cfg.OnLogin != nil {
+		s.cfg.OnLogin(method, result)
+	}
+}
+
+func (s *Service) loginFailure(ctx context.Context, method, username, remote, reason string, extra map[string]any) {
+	details := map[string]any{"method": method, "reason": reason}
+	for k, v := range extra {
+		details[k] = v
+	}
+	s.Audit(ctx, AuditEntry{Actor: username, RemoteAddr: remote, Action: "login", Result: resultFailure, Details: details})
+	s.observeLogin(method, resultFailure)
 }
 
 func (s *Service) Config() Config {
@@ -88,20 +127,40 @@ type LoginResult struct {
 
 func (s *Service) Login(ctx context.Context, username, password, remote, userAgent string) (LoginResult, error) {
 	now := s.clock.Now()
+	methods, err := s.LoginMethods(ctx)
+	if err != nil {
+		return LoginResult{}, err
+	}
+	emergency := s.isEmergencyAdmin(username)
+	if emergency && !s.fromEmergencyNetwork(remote) {
+		VerifyPassword(dummyHash, password)
+		s.loginFailure(ctx, MethodPassword, username, remote, "emergency_network", nil)
+		return LoginResult{}, apperr.New(apperr.Forbidden, "this account may only log in from the management network")
+	}
+	if !methods.Local && !emergency {
+		s.loginFailure(ctx, MethodPassword, username, remote, "method_disabled", nil)
+		return LoginResult{}, apperr.New(apperr.Forbidden, "password login is switched off")
+	}
 	u, err := s.store.GetUserByName(ctx, username)
 	if err != nil {
 		if apperr.Is(err, apperr.NotFound) {
 			VerifyPassword(dummyHash, password)
-			s.Audit(ctx, AuditEntry{Actor: username, RemoteAddr: remote, Action: "login", Result: "failure", Details: map[string]any{"reason": "unknown_user"}})
+			s.loginFailure(ctx, MethodPassword, username, remote, "unknown_user", nil)
 			return LoginResult{}, apperr.New(apperr.Unauthenticated, "invalid username or password")
 		}
 		return LoginResult{}, err
 	}
-	if u.Source != SourceLocal || u.Status != StatusActive {
-		s.Audit(ctx, AuditEntry{Actor: username, RemoteAddr: remote, Action: "login", Result: "failure", Details: map[string]any{"reason": "inactive"}})
+	if u.Source != SourceLocal {
+		VerifyPassword(dummyHash, password)
+		s.loginFailure(ctx, MethodPassword, username, remote, "sso_account", nil)
+		return LoginResult{}, apperr.New(apperr.Unauthenticated, "this account logs in with single sign-on")
+	}
+	if u.Status != StatusActive {
+		s.loginFailure(ctx, MethodPassword, username, remote, "inactive", nil)
 		return LoginResult{}, apperr.New(apperr.Unauthenticated, "invalid username or password")
 	}
 	if u.LockedUntil != nil && now.Before(*u.LockedUntil) {
+		s.observeLogin(MethodPassword, resultFailure)
 		return LoginResult{}, apperr.New(apperr.AccountLocked, "account is temporarily locked after repeated failures")
 	}
 	if !VerifyPassword(u.PasswordHash, password) {
@@ -115,7 +174,7 @@ func (s *Service) Login(ctx context.Context, username, password, remote, userAge
 		if err := s.store.UpdateUser(ctx, u); err != nil {
 			return LoginResult{}, err
 		}
-		s.Audit(ctx, AuditEntry{Actor: username, RemoteAddr: remote, Action: "login", Result: "failure", Details: map[string]any{"reason": "bad_password"}})
+		s.loginFailure(ctx, MethodPassword, username, remote, "bad_password", nil)
 		return LoginResult{}, apperr.New(apperr.Unauthenticated, "invalid username or password")
 	}
 	u.FailedLogins = 0
@@ -125,6 +184,11 @@ func (s *Service) Login(ctx context.Context, username, password, remote, userAge
 	if err := s.store.UpdateUser(ctx, u); err != nil {
 		return LoginResult{}, err
 	}
+	return s.startSession(ctx, u, MethodPassword, remote, userAgent, nil)
+}
+
+func (s *Service) startSession(ctx context.Context, u User, method, remote, userAgent string, details map[string]any) (LoginResult, error) {
+	now := s.clock.Now()
 	id, err := NewSessionID()
 	if err != nil {
 		return LoginResult{}, apperr.Wrap(apperr.Internal, "generate session", err)
@@ -135,7 +199,12 @@ func (s *Service) Login(ctx context.Context, username, password, remote, userAge
 	}); err != nil {
 		return LoginResult{}, err
 	}
-	s.Audit(ctx, AuditEntry{Actor: username, RemoteAddr: remote, Action: "login", Result: "success"})
+	if details == nil {
+		details = map[string]any{}
+	}
+	details["method"] = method
+	s.Audit(ctx, AuditEntry{Actor: u.Username, RemoteAddr: remote, Action: "login", Result: resultSuccess, Details: details})
+	s.observeLogin(method, resultSuccess)
 	return LoginResult{SessionID: id, User: u, Principal: s.principalFor(u)}, nil
 }
 
@@ -180,6 +249,10 @@ func (s *Service) SessionUser(ctx context.Context, sessionID string) (User, engi
 		_ = s.store.DeleteUserSessions(ctx, u.ID, nil)
 		return User{}, engine.Principal{}, apperr.New(apperr.Unauthenticated, "account disabled")
 	}
+	if err := s.checkSessionAllowed(ctx, u); err != nil {
+		_ = s.store.DeleteSession(ctx, h)
+		return User{}, engine.Principal{}, err
+	}
 	if now.Sub(sess.LastSeenAt) >= sessionTouchInterval {
 		if err := s.store.TouchSession(ctx, h, now, now.Add(s.cfg.SessionIdle)); err != nil {
 			s.log.WarnContext(ctx, "touch session failed", obs.FieldError, err)
@@ -218,6 +291,9 @@ func (s *Service) TokenPrincipal(ctx context.Context, secret string) (engine.Pri
 		}
 		if u.Status != StatusActive {
 			return engine.Principal{}, apperr.New(apperr.Unauthenticated, "token owner is disabled")
+		}
+		if s.ssoDataExpired(u) {
+			return engine.Principal{}, apperr.New(apperr.Unauthenticated, "token owner must log in to the portal again")
 		}
 		p = s.principalFor(u)
 	} else {
@@ -305,12 +381,15 @@ func (s *Service) CreateToken(ctx context.Context, who engine.Principal, req Cre
 			return "", Token{}, apperr.New(apperr.Invalid, "scope must be read, write or delete")
 		}
 	}
-	def, max := personalTokenDefault, personalTokenMax
-	if req.OwnerGroup != "" {
-		if !slices.Contains(who.Groups, req.OwnerGroup) {
-			return "", Token{}, apperr.New(apperr.Forbidden, "you can only create tokens for groups you belong to")
+	def, max := groupTokenDefault, groupTokenMax
+	if req.OwnerGroup == "" {
+		limit, err := s.PersonalTokenMax(ctx, who.UserID)
+		if err != nil {
+			return "", Token{}, err
 		}
-		def, max = groupTokenDefault, groupTokenMax
+		def, max = min(personalTokenDefault, limit), limit
+	} else if !slices.Contains(who.Groups, req.OwnerGroup) {
+		return "", Token{}, apperr.New(apperr.Forbidden, "you can only create tokens for groups you belong to")
 	}
 	if req.ExpiresIn <= 0 {
 		req.ExpiresIn = def

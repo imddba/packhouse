@@ -14,6 +14,7 @@ security:
 tags:
   - name: session
   - name: system
+  - name: settings
   - name: repositories
   - name: components
   - name: tokens
@@ -71,6 +72,88 @@ paths:
             schema: { $ref: "#/components/schemas/ChangePasswordRequest" }
       responses:
         "204": { description: Password changed. }
+        default: { $ref: "#/components/responses/Error" }
+  /auth/oidc/login:
+    get:
+      tags: [session]
+      operationId: startOidcLogin
+      summary: >-
+        Start a single sign-on login. Redirects the browser to the identity provider with an
+        authorization code request using PKCE. No authentication required.
+      security: []
+      parameters:
+        - name: redirect
+          in: query
+          description: Portal path to open after the login, such as /tokens. Only same-origin paths are accepted.
+          schema: { type: string }
+      responses:
+        "302":
+          description: >-
+            Redirect to the identity provider, or to /login?error=<reason> when single sign-on is
+            switched off or the provider cannot be reached.
+          headers:
+            Location: { schema: { type: string } }
+        default: { $ref: "#/components/responses/Error" }
+  /auth/oidc/callback:
+    get:
+      tags: [session]
+      operationId: oidcCallback
+      summary: >-
+        Redirect target registered with the identity provider. Completes the login and sets the
+        session cookie. No authentication required.
+      security: []
+      parameters:
+        - name: code
+          in: query
+          schema: { type: string }
+        - name: state
+          in: query
+          schema: { type: string }
+        - name: error
+          in: query
+          schema: { type: string }
+        - name: error_description
+          in: query
+          schema: { type: string }
+      responses:
+        "302":
+          description: >-
+            Redirect to the requested portal path with the session cookie set, or to
+            /login?error=<reason> where reason is one of oidc_disabled, oidc_unavailable,
+            oidc_denied, oidc_failed, account_conflict or account_disabled.
+          headers:
+            Location: { schema: { type: string } }
+        default: { $ref: "#/components/responses/Error" }
+  /settings/auth:
+    get:
+      tags: [settings]
+      operationId: getAuthSettings
+      summary: Login method switches. Requires the platform administrator role.
+      responses:
+        "200":
+          description: Login method switches.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthSettings" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      tags: [settings]
+      operationId: updateAuthSettings
+      summary: >-
+        Switch login methods on or off. At least one method must stay on, and an active platform
+        administrator must be able to log in with the remaining methods. Sessions of accounts
+        whose method is switched off end. Requires the platform administrator role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginMethods" }
+      responses:
+        "200":
+          description: Updated switches.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthSettings" }
         default: { $ref: "#/components/responses/Error" }
   /system/info:
     get:
@@ -692,7 +775,7 @@ components:
         new_password: { type: string }
     SessionInfo:
       type: object
-      required: [user_id, username, groups, admin, must_change_password, source]
+      required: [user_id, username, groups, admin, must_change_password, source, personal_token_max_days]
       properties:
         user_id: { type: integer, format: int64 }
         username: { type: string }
@@ -701,15 +784,43 @@ components:
         admin: { type: boolean }
         must_change_password: { type: boolean }
         source: { type: string }
+        personal_token_max_days:
+          type: integer
+          description: Longest lifetime in days of personal tokens this user may create.
+    LoginMethods:
+      type: object
+      required: [local, oidc]
+      properties:
+        local:
+          type: boolean
+          description: Password login for local accounts.
+        oidc:
+          type: boolean
+          description: Single sign-on through OpenID Connect.
+    AuthSettings:
+      type: object
+      required: [login_methods, oidc_configured]
+      properties:
+        login_methods: { $ref: "#/components/schemas/LoginMethods" }
+        oidc_configured:
+          type: boolean
+          description: Whether single sign-on is configured on the server and can be switched on.
+        emergency_admin:
+          type: string
+          description: Local account that may log in from the management network even when password login is off.
     SystemInfo:
       type: object
-      required: [version, commit, base_url, formats, password_min_length]
+      required: [version, commit, base_url, formats, password_min_length, login_methods]
       properties:
         version: { type: string }
         commit: { type: string }
         base_url: { type: string }
         formats: { type: array, items: { type: string } }
         password_min_length: { type: integer }
+        login_methods: { $ref: "#/components/schemas/LoginMethods" }
+        oidc_display_name:
+          type: string
+          description: Name of the identity provider for the login button; present when single sign-on is on.
     RepositoryType:
       type: string
       enum: [hosted, proxy, group]

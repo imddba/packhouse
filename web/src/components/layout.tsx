@@ -81,9 +81,15 @@ export function Layout() {
           </select>
           {session ? (
             <div className="flex items-center gap-1">
-              <Link to="/password" className="px-2 text-sm text-muted-foreground hover:text-foreground">
-                {session.display_name || session.username}
-              </Link>
+              {session.source === "local" ? (
+                <Link to="/password" className="px-2 text-sm text-muted-foreground hover:text-foreground">
+                  {session.display_name || session.username}
+                </Link>
+              ) : (
+                <span className="px-2 text-sm text-muted-foreground">
+                  {session.display_name || session.username}
+                </span>
+              )}
               <Button
                 variant="ghost"
                 size="icon"

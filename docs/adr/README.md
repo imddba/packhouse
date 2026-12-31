@@ -18,3 +18,4 @@
 | [0010](0010-internal-namespaces.md) | 内部命名空间与防依赖混淆规则的实现 | 已接受 |
 | [0011](0011-go-modules.md) | Go 模块仓库的实现细节 | 已接受 |
 | [0012](0012-purge-and-webhooks.md) | 立即清除与 webhook 的实现 | 已接受 |
+| [0013](0013-oidc-login.md) | OIDC 单点登录与登录方式开关 | 已接受 |

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -61,7 +62,7 @@ func New(t testing.TB, o Options) *Env {
 		HTTP:     config.HTTP{Listen: "127.0.0.1:0", ShutdownTimeout: 5 * time.Second},
 		Database: config.Database{Driver: string(testkit.Driver()), DSN: dsn, MaxOpenConns: 8, QueryTimeout: 10 * time.Second},
 		S3:       config.S3{Endpoint: s3env.Endpoint, Region: "us-east-1", AccessKey: s3env.AccessKey, SecretKey: s3env.SecretKey, BucketPrefix: s3env.Prefix, AutoCreateBuckets: true},
-		Auth:     config.Auth{AdminGroup: "pkg-admins", SessionIdle: 8 * time.Hour, PasswordMinLength: 12, LockoutThreshold: 5, LockoutDuration: 15 * time.Minute},
+		Auth:     config.Auth{AdminGroup: "pkg-admins", SessionIdle: 8 * time.Hour, PasswordMinLength: 12, LockoutThreshold: 5, LockoutDuration: 15 * time.Minute, Local: config.Local{Enabled: true}},
 		Webhook:  config.Webhook{Interval: time.Second, Timeout: 5 * time.Second, MaxAttempts: 3, BackoffBase: time.Minute, BackoffMax: time.Hour, Retention: 24 * time.Hour},
 		Log:      config.Log{Level: "error", Format: "text"},
 	}
@@ -223,4 +224,67 @@ func Contains(t testing.TB, body []byte, want string) {
 	if !strings.Contains(string(body), want) {
 		t.Fatalf("body does not contain %q:\n%s", want, body)
 	}
+}
+
+func WithOIDC(p *testkit.OIDCProvider) func(*config.Config) {
+	return func(c *config.Config) {
+		c.Auth.OIDC = config.OIDC{
+			Enabled: true, Issuer: p.URL, ClientID: p.ClientID, ClientSecret: p.ClientSecret,
+			Scopes: []string{"openid", "profile", "email"}, UsernameClaim: "preferred_username", GroupsClaim: "groups",
+			DisplayName: "Test SSO", Timeout: 5 * time.Second, PersonalTokenMax: 30 * 24 * time.Hour, GroupMaxAge: 7 * 24 * time.Hour,
+		}
+	}
+}
+
+type Redirect struct {
+	Status   int
+	Location string
+	Cookies  []*http.Cookie
+}
+
+func redirectOf(resp *http.Response) Redirect {
+	return Redirect{Status: resp.StatusCode, Location: resp.Header.Get("Location"), Cookies: resp.Cookies()}
+}
+
+func (c *Client) StartSSO(redirect string) Redirect {
+	c.t.Helper()
+	resp := c.Request(http.MethodGet, "/api/v1/auth/oidc/login?redirect="+url.QueryEscape(redirect), nil, nil)
+	defer func() { _ = resp.Body.Close() }()
+	return redirectOf(resp)
+}
+
+func (c *Client) Callback(callbackURL string) Redirect {
+	c.t.Helper()
+	resp, err := c.HTTP.Get(callbackURL)
+	if err != nil {
+		c.t.Fatalf("callback: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	return redirectOf(resp)
+}
+
+func (c *Client) SSO(p *testkit.OIDCProvider, redirect string) string {
+	c.t.Helper()
+	start := c.StartSSO(redirect)
+	if start.Status != http.StatusFound {
+		c.t.Fatalf("start sso: status %d", start.Status)
+	}
+	if !strings.HasPrefix(start.Location, p.URL) {
+		return start.Location
+	}
+	done := c.Callback(p.Authorize(c.t, start.Location))
+	if done.Status != http.StatusFound {
+		c.t.Fatalf("sso callback: status %d", done.Status)
+	}
+	return done.Location
+}
+
+func (e *Env) SSOClient(t testing.TB, p *testkit.OIDCProvider, claims map[string]any) *Client {
+	t.Helper()
+	p.SetUser(claims)
+	c := e.Client(t)
+	if got := c.SSO(p, "/"); got != "/" {
+		t.Fatalf("sso login ended at %s", got)
+	}
+	return c
 }

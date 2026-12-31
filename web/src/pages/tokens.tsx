@@ -1,6 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { KeyRound } from "lucide-react";
-import { useForm } from "react-hook-form";
+import { useEffect } from "react";
+import { useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
@@ -41,9 +42,21 @@ export function TokensPage() {
   type Output = z.output<typeof schema>;
   const form = useForm<Values, unknown, Output>({
     resolver: zodResolver(schema),
-    defaultValues: { name: "", scopes: ["read"], repositories: [], expires: "90", ownerGroup: "" },
+    defaultValues: {
+      name: "",
+      scopes: ["read"],
+      repositories: [],
+      expires: String(Math.min(90, session?.personal_token_max_days ?? 90)),
+      ownerGroup: "",
+    },
   });
   const errors = form.formState.errors;
+  const [ownerGroup, expires] = useWatch({ control: form.control, name: ["ownerGroup", "expires"] });
+  const maxDays = ownerGroup ? 365 : (session?.personal_token_max_days ?? 365);
+  const expiry = EXPIRY.filter((d) => d < maxDays).concat(maxDays);
+  useEffect(() => {
+    if (Number(expires) > maxDays) form.setValue("expires", String(maxDays));
+  }, [expires, maxDays, form]);
 
   const onSubmit = form.handleSubmit((v) =>
     create.mutate(
@@ -79,7 +92,7 @@ export function TokensPage() {
             </Field>
             <Field label={t("tokens.expires")}>
               <Select {...form.register("expires")}>
-                {EXPIRY.map((d) => (
+                {expiry.map((d) => (
                   <option key={d} value={String(d)}>
                     {t("tokens.days", { count: d })}
                   </option>

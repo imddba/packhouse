@@ -91,6 +91,9 @@ func (s *Service) UpdateUser(ctx context.Context, actor string, id int64, req Up
 	if err != nil {
 		return User{}, err
 	}
+	if req.Groups != nil && u.Source == SourceOIDC {
+		return User{}, apperr.New(apperr.Invalid, "groups of single sign-on users come from the identity provider")
+	}
 	if req.DisplayName != nil {
 		u.DisplayName = *req.DisplayName
 	}

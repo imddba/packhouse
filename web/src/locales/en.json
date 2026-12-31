@@ -39,7 +39,18 @@
     "title": "Log in to Packhouse",
     "username": "Username",
     "password": "Password",
-    "submit": "Log in"
+    "submit": "Log in",
+    "sso": "Log in with {{name}}",
+    "or": "or",
+    "errors": {
+      "oidc_disabled": "Single sign-on is switched off.",
+      "oidc_unavailable": "The single sign-on service cannot be reached. Please try again later.",
+      "oidc_denied": "The single sign-on service did not allow the login.",
+      "oidc_failed": "Single sign-on failed. Please start the login again.",
+      "account_conflict": "A local account with the same username already exists. Ask an administrator for help.",
+      "account_disabled": "Your account is disabled.",
+      "unknown": "The login failed. Please try again."
+    }
   },
   "password": {
     "title": "Change password",
@@ -70,6 +81,7 @@
   },
   "visibility": { "public": "Public", "hidden": "Hidden", "private": "Private" },
   "userStatus": { "active": "Active", "disabled": "Disabled" },
+  "userSource": { "local": "Local", "oidc": "SSO" },
   "scopes": { "read": "Read", "write": "Write", "delete": "Delete", "admin": "Admin" },
   "browse": {
     "empty": "Empty directory",
@@ -279,7 +291,14 @@
     "sumdbName": "Checksum database name",
     "sumdbNameHint": "Served to go clients under /sumdb/; defaults to sum.golang.org.",
     "sumdbUrl": "Checksum database URL",
-    "sumdbUrlHint": "Checksum database requests are forwarded here; defaults to https://sum.golang.org."
+    "sumdbUrlHint": "Checksum database requests are forwarded here; defaults to https://sum.golang.org.",
+    "source": "Source",
+    "loginMethods": "Login methods",
+    "loginMethodsHint": "The login page only offers the methods switched on here. At least one must stay on, and an active administrator must be able to log in with the remaining methods. Accounts of a method that is switched off are logged out; their tokens keep working.",
+    "methodLocal": "Username and password (local accounts)",
+    "methodOidc": "Single sign-on (OIDC)",
+    "oidcNotConfigured": "Single sign-on is not configured on the server (auth.oidc.*).",
+    "emergencyAdmin": "The emergency administrator {{name}} can always log in with a password from the management network."
   },
   "purge": {
     "action": "Purge now",

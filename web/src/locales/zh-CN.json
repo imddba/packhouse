@@ -35,7 +35,23 @@
     "internal": "服务器内部错误"
   },
   "validation": { "required": "必填", "minLength": "至少 {{count}} 个字符" },
-  "login": { "title": "登录 Packhouse", "username": "用户名", "password": "密码", "submit": "登录" },
+  "login": {
+    "title": "登录 Packhouse",
+    "username": "用户名",
+    "password": "密码",
+    "submit": "登录",
+    "sso": "使用 {{name}} 登录",
+    "or": "或",
+    "errors": {
+      "oidc_disabled": "单点登录已关闭。",
+      "oidc_unavailable": "无法连接单点登录服务，请稍后再试。",
+      "oidc_denied": "单点登录服务拒绝了这次登录。",
+      "oidc_failed": "单点登录失败，请重新登录。",
+      "account_conflict": "已有同名的本地账号，请联系管理员处理。",
+      "account_disabled": "账号已被禁用。",
+      "unknown": "登录失败，请重试。"
+    }
+  },
   "password": {
     "title": "修改密码",
     "required": "首次登录或密码被重置后，需要先修改密码才能继续使用。",
@@ -61,6 +77,7 @@
   "writePolicy": { "deny_redeploy": "禁止覆盖", "allow_redeploy": "允许覆盖", "read_only": "只读" },
   "visibility": { "public": "公开", "hidden": "隐藏", "private": "私有" },
   "userStatus": { "active": "正常", "disabled": "已禁用" },
+  "userSource": { "local": "本地", "oidc": "单点登录" },
   "scopes": { "read": "读取", "write": "写入", "delete": "删除", "admin": "管理" },
   "browse": {
     "empty": "目录为空",
@@ -270,7 +287,14 @@
     "sumdbName": "校验和数据库名称",
     "sumdbNameHint": "通过 /sumdb/ 提供给 go 客户端，默认 sum.golang.org。",
     "sumdbUrl": "校验和数据库地址",
-    "sumdbUrlHint": "校验和数据库请求转发到这个地址，默认 https://sum.golang.org。"
+    "sumdbUrlHint": "校验和数据库请求转发到这个地址，默认 https://sum.golang.org。",
+    "source": "来源",
+    "loginMethods": "登录方式",
+    "loginMethodsHint": "登录页只显示这里开启的方式。至少保留一种，并且剩下的方式里必须有能登录的有效管理员。关闭某种方式后，这类账号的会话立即失效，名下的 Token 不受影响。",
+    "methodLocal": "用户名和密码（本地账号）",
+    "methodOidc": "单点登录（OIDC）",
+    "oidcNotConfigured": "服务端没有配置单点登录（auth.oidc.*）。",
+    "emergencyAdmin": "应急管理员 {{name}} 始终可以从管理网段用密码登录。"
   },
   "purge": {
     "action": "立即清除",

@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -38,7 +39,12 @@ func TestLoadAppliesDefaultsAndRequiredEnvironment(t *testing.T) {
 		S3:       S3{Endpoint: "http://s3:8333", Region: "us-east-1", BucketPrefix: "pkg-"},
 		Auth: Auth{
 			AdminGroup: "pkg-admins", SessionIdle: 8 * time.Hour, PasswordMinLength: 12, LockoutThreshold: 5,
-			LockoutDuration: 15 * time.Minute, SecureCookies: true,
+			LockoutDuration: 15 * time.Minute, SecureCookies: true, EmergencyNetworks: []string{},
+			Local: Local{Enabled: true},
+			OIDC: OIDC{
+				Scopes: []string{"openid", "profile", "email"}, UsernameClaim: "preferred_username", GroupsClaim: "groups",
+				DisplayName: "SSO", Timeout: 10 * time.Second, PersonalTokenMax: 30 * 24 * time.Hour, GroupMaxAge: 30 * 24 * time.Hour,
+			},
 		},
 		Webhook: Webhook{
 			Interval: 5 * time.Second, Timeout: 10 * time.Second, MaxAttempts: 8, BackoffBase: 30 * time.Second,
@@ -46,7 +52,7 @@ func TestLoadAppliesDefaultsAndRequiredEnvironment(t *testing.T) {
 		},
 		Log: Log{Level: "info", Format: "json"},
 	}
-	if c != want {
+	if !reflect.DeepEqual(c, want) {
 		t.Errorf("Load = %+v\nwant %+v", c, want)
 	}
 }
@@ -156,6 +162,7 @@ func TestValidateReportsEveryProblem(t *testing.T) {
 		"s3.bucket_prefix must not be empty",
 		"auth.admin_group must not be empty",
 		"auth.password_min_length must be at least 8",
+		"at least one of auth.local.enabled and auth.oidc.enabled must be true",
 		"webhook.interval, webhook.timeout, webhook.backoff_base and webhook.retention must be positive",
 		"webhook.max_attempts must be at least 1",
 		`log.level must be debug, info, warn or error, got ""`,
@@ -176,7 +183,7 @@ func TestValidateAcceptsEveryLogLevel(t *testing.T) {
 		HTTP:     HTTP{Listen: ":8080", BaseURL: "http://localhost:8080"},
 		Database: Database{Driver: "postgres", DSN: "x"},
 		S3:       S3{Endpoint: "http://s3", BucketPrefix: "pkg-"},
-		Auth:     Auth{AdminGroup: "admins", PasswordMinLength: 8},
+		Auth:     Auth{AdminGroup: "admins", PasswordMinLength: 8, Local: Local{Enabled: true}},
 		Webhook:  Webhook{Interval: time.Second, Timeout: time.Second, MaxAttempts: 1, BackoffBase: time.Second, BackoffMax: time.Second, Retention: time.Hour},
 		Log:      Log{Format: "json"},
 	}
@@ -213,7 +220,7 @@ func TestFieldEnvNamesAndCatalog(t *testing.T) {
 			t.Errorf("field %s env name %q", f.Key, f.EnvName())
 		}
 	}
-	for _, secret := range []string{"database.dsn", "s3.access_key", "s3.secret_key"} {
+	for _, secret := range []string{"database.dsn", "s3.access_key", "s3.secret_key", "auth.oidc.client_secret"} {
 		found := false
 		for _, f := range Fields {
 			if f.Key == secret {
@@ -223,5 +230,113 @@ func TestFieldEnvNamesAndCatalog(t *testing.T) {
 		if !found {
 			t.Errorf("%s should be marked secret", secret)
 		}
+	}
+}
+
+func validConfig() Config {
+	return Config{
+		HTTP:     HTTP{Listen: ":8080", BaseURL: "https://pkg.example.com/"},
+		Database: Database{Driver: "mysql", DSN: "x"},
+		S3:       S3{Endpoint: "http://s3", BucketPrefix: "pkg-"},
+		Auth: Auth{
+			AdminGroup: "admins", PasswordMinLength: 8, Local: Local{Enabled: true},
+			OIDC: OIDC{
+				Enabled: true, Issuer: "https://sso.example.com/realms/corp", ClientID: "packhouse", Scopes: []string{"openid"},
+				UsernameClaim: "preferred_username", GroupsClaim: "groups", Timeout: time.Second, PersonalTokenMax: time.Hour, GroupMaxAge: time.Hour,
+			},
+		},
+		Webhook: Webhook{Interval: time.Second, Timeout: time.Second, MaxAttempts: 1, BackoffBase: time.Second, BackoffMax: time.Second, Retention: time.Hour},
+		Log:     Log{Level: "info", Format: "json"},
+	}
+}
+
+func TestValidateLoginMethods(t *testing.T) {
+	t.Parallel()
+	if err := validConfig().Validate(); err != nil {
+		t.Fatalf("valid config rejected: %v", err)
+	}
+	ssoOnly := validConfig()
+	ssoOnly.Auth.Local.Enabled = false
+	ssoOnly.Auth.EmergencyAdmin = "rescue"
+	ssoOnly.Auth.EmergencyNetworks = []string{"10.0.0.0/8", " fd00::/8"}
+	if err := ssoOnly.Validate(); err != nil {
+		t.Fatalf("sso-only config rejected: %v", err)
+	}
+	none := validConfig()
+	none.Auth.Local.Enabled = false
+	none.Auth.OIDC.Enabled = false
+	if err := none.Validate(); err == nil || !strings.Contains(err.Error(), "at least one of auth.local.enabled") {
+		t.Errorf("no login method accepted: %v", err)
+	}
+	broken := validConfig()
+	broken.Auth.OIDC = OIDC{Enabled: true, Issuer: "sso.example.com", RedirectURL: "/callback", Scopes: []string{"profile"}}
+	broken.Auth.EmergencyAdmin = "rescue"
+	err := broken.Validate()
+	for _, want := range []string{
+		`auth.oidc.issuer must be an absolute URL, got "sso.example.com"`,
+		"auth.oidc.client_id must be set",
+		`auth.oidc.redirect_url must be an absolute URL, got "/callback"`,
+		"auth.oidc.scopes must include openid",
+		"auth.oidc.username_claim and auth.oidc.groups_claim must not be empty",
+		"auth.oidc.timeout, auth.oidc.personal_token_max and auth.oidc.group_max_age must be positive",
+		"auth.emergency_networks must be set when auth.emergency_admin is set",
+	} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("error missing %q:\n%v", want, err)
+		}
+	}
+	badNet := validConfig()
+	badNet.Auth.EmergencyNetworks = []string{"10.0.0.1"}
+	if err := badNet.Validate(); err == nil || !strings.Contains(err.Error(), `"10.0.0.1" is not a CIDR range`) {
+		t.Errorf("bad network accepted: %v", err)
+	}
+}
+
+func TestOIDCCallbackURL(t *testing.T) {
+	t.Parallel()
+	if got := (OIDC{}).CallbackURL("https://pkg.example.com/"); got != "https://pkg.example.com/api/v1/auth/oidc/callback" {
+		t.Errorf("derived callback = %q", got)
+	}
+	if got := (OIDC{RedirectURL: "https://other/cb"}).CallbackURL("https://pkg.example.com"); got != "https://other/cb" {
+		t.Errorf("explicit callback = %q", got)
+	}
+}
+
+func TestLoadReadsOIDCSettings(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("PKG_AUTH_OIDC_CLIENT_SECRET", "from-env")
+	t.Setenv("PKG_AUTH_OIDC_SCOPES", "openid,profile,groups")
+	p := writeConfig(t, `
+database:
+  dsn: "postgres://file/packhouse"
+s3:
+  endpoint: "https://s3.example.com"
+auth:
+  admin_group: "Platform-Admins"
+  emergency_admin: "rescue"
+  emergency_networks: ["192.168.10.0/24"]
+  local:
+    enabled: false
+  oidc:
+    enabled: true
+    issuer: "https://sso.example.com"
+    client_id: "packhouse"
+    username_claim: "email"
+    groups_claim: "roles"
+    display_name: "Corp SSO"
+    personal_token_max: 168h
+`)
+	c, err := Load(p)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	o := c.Auth.OIDC
+	if c.Auth.Local.Enabled || !o.Enabled || o.Issuer != "https://sso.example.com" || o.ClientID != "packhouse" || o.ClientSecret != "from-env" ||
+		o.UsernameClaim != "email" || o.GroupsClaim != "roles" || o.DisplayName != "Corp SSO" || o.PersonalTokenMax != 7*24*time.Hour ||
+		o.GroupMaxAge != 30*24*time.Hour || !reflect.DeepEqual(o.Scopes, []string{"openid", "profile", "groups"}) {
+		t.Errorf("oidc = %+v local = %+v", o, c.Auth.Local)
+	}
+	if c.Auth.EmergencyAdmin != "rescue" || !reflect.DeepEqual(c.Auth.EmergencyNetworks, []string{"192.168.10.0/24"}) {
+		t.Errorf("emergency = %q %v", c.Auth.EmergencyAdmin, c.Auth.EmergencyNetworks)
 	}
 }

@@ -40,6 +40,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/oidc/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Start a single sign-on login. Redirects the browser to the identity provider with an authorization code request using PKCE. No authentication required. */
+        get: operations["startOidcLogin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/oidc/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Redirect target registered with the identity provider. Completes the login and sets the session cookie. No authentication required. */
+        get: operations["oidcCallback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/auth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Login method switches. Requires the platform administrator role. */
+        get: operations["getAuthSettings"];
+        /** Switch login methods on or off. At least one method must stay on, and an active platform administrator must be able to log in with the remaining methods. Sessions of accounts whose method is switched off end. Requires the platform administrator role. */
+        put: operations["updateAuthSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system/info": {
         parameters: {
             query?: never;
@@ -591,6 +643,21 @@ export interface components {
             admin: boolean;
             must_change_password: boolean;
             source: string;
+            /** @description Longest lifetime in days of personal tokens this user may create. */
+            personal_token_max_days: number;
+        };
+        LoginMethods: {
+            /** @description Password login for local accounts. */
+            local: boolean;
+            /** @description Single sign-on through OpenID Connect. */
+            oidc: boolean;
+        };
+        AuthSettings: {
+            login_methods: components["schemas"]["LoginMethods"];
+            /** @description Whether single sign-on is configured on the server and can be switched on. */
+            oidc_configured: boolean;
+            /** @description Local account that may log in from the management network even when password login is off. */
+            emergency_admin?: string;
         };
         SystemInfo: {
             version: string;
@@ -598,6 +665,9 @@ export interface components {
             base_url: string;
             formats: string[];
             password_min_length: number;
+            login_methods: components["schemas"]["LoginMethods"];
+            /** @description Name of the identity provider for the login button; present when single sign-on is on. */
+            oidc_display_name?: string;
         };
         /** @enum {string} */
         RepositoryType: "hosted" | "proxy" | "group";
@@ -1067,6 +1137,100 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    startOidcLogin: {
+        parameters: {
+            query?: {
+                /** @description Portal path to open after the login, such as /tokens. Only same-origin paths are accepted. */
+                redirect?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect to the identity provider, or to /login?error=<reason> when single sign-on is switched off or the provider cannot be reached. */
+            302: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    oidcCallback: {
+        parameters: {
+            query?: {
+                code?: string;
+                state?: string;
+                error?: string;
+                error_description?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect to the requested portal path with the session cookie set, or to /login?error=<reason> where reason is one of oidc_disabled, oidc_unavailable, oidc_denied, oidc_failed, account_conflict or account_disabled. */
+            302: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAuthSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Login method switches. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSettings"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateAuthSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginMethods"];
+            };
+        };
+        responses: {
+            /** @description Updated switches. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSettings"];
+                };
             };
             default: components["responses"]["Error"];
         };

@@ -1,8 +1,8 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { renderAt } from "@/test/render";
-import { db } from "@/test/server";
+import { adminSession, db } from "@/test/server";
 
 describe("tokens", () => {
   it("creates a group token restricted to a repository and shows the secret once", async () => {
@@ -23,6 +23,24 @@ describe("tokens", () => {
       expires_in_days: 30,
       owner_group: "team-a",
     });
+  });
+
+  it("limits personal token lifetimes of SSO users", async () => {
+    db.session = { ...adminSession, source: "oidc", personal_token_max_days: 30 };
+    renderAt("/tokens");
+    const user = userEvent.setup();
+    const expires = await screen.findByLabelText("Expires in");
+    expect(
+      within(expires)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["30 days"]);
+    expect(expires).toHaveValue("30");
+    await user.selectOptions(screen.getByLabelText("Owner"), "team-a");
+    expect(within(expires).getAllByRole("option")).toHaveLength(4);
+    await user.selectOptions(expires, "365");
+    await user.selectOptions(screen.getByLabelText("Owner"), "");
+    await waitFor(() => expect(expires).toHaveValue("30"));
   });
 
   it("requires a name and a scope", async () => {

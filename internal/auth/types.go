@@ -48,4 +48,7 @@ type Store interface {
 	CreateGrant(ctx context.Context, g Grant) (Grant, error)
 	DeleteGrant(ctx context.Context, id int64) error
 	InsertAudit(ctx context.Context, e AuditEntry) error
+	GetSetting(ctx context.Context, key string) ([]byte, error)
+	PutSetting(ctx context.Context, key string, value []byte) error
+	CountActiveGroupMembers(ctx context.Context, group string, sources []string) (int64, error)
 }

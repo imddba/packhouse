@@ -14,6 +14,12 @@
 
 全部配置项和环境变量见 `packhouse config-reference`。
 
+### 单点登录（OIDC）
+
+在身份提供方注册一个授权码流程的客户端，回调地址填 `<http.base_url>/api/v1/auth/oidc/callback`（或 `auth.oidc.redirect_url`），ID Token 里要带用户名声明（默认 `preferred_username`）和组声明（默认 `groups`，有的提供方需要在 `auth.oidc.scopes` 里加 `groups`）。配置 `auth.oidc.enabled`、`auth.oidc.issuer`、`auth.oidc.client_id`，客户端密钥放进环境变量 `PKG_AUTH_OIDC_CLIENT_SECRET`。`auth.admin_group` 可以直接写 SSO 里的组名。
+
+上线后由管理员在门户“用户”页切换登录方式；配置里的 `auth.local.enabled`、`auth.oidc.enabled` 只决定第一次启动时的状态。关闭账号密码登录前，建议配置 `auth.emergency_admin` 和 `auth.emergency_networks`，应急管理员从管理网段打开 `/login?local=1` 登录。细节见 [ADR 0013](../docs/adr/0013-oidc-login.md)。
+
 ## 容器镜像
 
 在仓库根目录构建：

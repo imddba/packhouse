@@ -163,6 +163,34 @@ func (f *flakyStore) CreateGrant(ctx context.Context, g auth.Grant) (auth.Grant,
 	return f.Store.CreateGrant(ctx, g)
 }
 
+func (f *flakyStore) GetSetting(ctx context.Context, key string) ([]byte, error) {
+	if err := f.err("GetSetting"); err != nil {
+		return nil, err
+	}
+	return f.Store.GetSetting(ctx, key)
+}
+
+func (f *flakyStore) PutSetting(ctx context.Context, key string, value []byte) error {
+	if err := f.err("PutSetting"); err != nil {
+		return err
+	}
+	return f.Store.PutSetting(ctx, key, value)
+}
+
+func (f *flakyStore) CountActiveGroupMembers(ctx context.Context, group string, sources []string) (int64, error) {
+	if err := f.err("CountActiveGroupMembers"); err != nil {
+		return 0, err
+	}
+	return f.Store.CountActiveGroupMembers(ctx, group, sources)
+}
+
+func (f *flakyStore) ListUsers(ctx context.Context, query, cursor string, limit int) (engine.Page[auth.User], error) {
+	if err := f.err("ListUsers"); err != nil {
+		return engine.Page[auth.User]{}, err
+	}
+	return f.Store.ListUsers(ctx, query, cursor, limit)
+}
+
 type fixture struct {
 	svc   *auth.Service
 	authz *auth.Authorizer
@@ -173,12 +201,21 @@ type fixture struct {
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
+	return newFixtureWith(t, nil)
+}
+
+func newFixtureWith(t *testing.T, configure func(*auth.Config)) *fixture {
+	t.Helper()
 	clk := clock.NewFake(testkit.Epoch)
 	st, _ := testkit.Store(t, clk)
 	fs := &flakyStore{Store: st, fail: map[string]error{}}
-	svc := auth.NewService(fs, clk, auth.Config{
+	cfg := auth.Config{
 		AdminGroup: adminGroup, SessionIdle: sessionIdle, PasswordMinLength: 12, LockoutThreshold: 3, LockoutDuration: lockFor,
-	}, testkit.Logger(t))
+	}
+	if configure != nil {
+		configure(&cfg)
+	}
+	svc := auth.NewService(fs, clk, cfg, testkit.Logger(t))
 	return &fixture{svc: svc, authz: auth.NewAuthorizer(svc, nil), store: fs, clk: clk, ctx: context.Background()}
 }
 

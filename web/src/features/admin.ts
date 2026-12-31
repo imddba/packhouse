@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, unwrap, type GrantInput, type Schemas } from "@/api/client";
+import { systemInfoKey } from "@/features/session";
 
 export function useUsers(q: string) {
   return useInfiniteQuery({
@@ -79,4 +80,21 @@ export function splitList(value: string): string[] {
     .split(/[\s,]+/)
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+export const authSettingsKey = ["auth-settings"] as const;
+
+export function useAuthSettings() {
+  return useQuery({ queryKey: authSettingsKey, queryFn: () => unwrap(api.GET("/settings/auth")) });
+}
+
+export function useUpdateAuthSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Schemas["LoginMethods"]) => unwrap(api.PUT("/settings/auth", { body })),
+    onSuccess: (data) => {
+      qc.setQueryData(authSettingsKey, data);
+      return qc.invalidateQueries({ queryKey: systemInfoKey });
+    },
+  });
 }

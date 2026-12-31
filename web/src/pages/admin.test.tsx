@@ -185,6 +185,50 @@ describe("admin", () => {
     await waitFor(() => expect(db.requests.some((r) => r.path.includes("q=ali"))).toBe(true));
   });
 
+  it("shows the account source and hides local-only actions for SSO users", async () => {
+    renderAt("/admin/users");
+    const row = (await screen.findByText("sso-bob")).closest("tr") as HTMLElement;
+    expect(within(row).getByText("SSO")).toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Groups" })).not.toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Reset password" })).not.toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Disable" })).toBeInTheDocument();
+    const local = screen.getByText("alice").closest("tr") as HTMLElement;
+    expect(within(local).getByText("Local")).toBeInTheDocument();
+  });
+
+  it("switches login methods", async () => {
+    renderAt("/admin/users");
+    const user = userEvent.setup();
+    const local = await screen.findByLabelText("Username and password (local accounts)");
+    const sso = screen.getByLabelText("Single sign-on (OIDC)");
+    expect(screen.getByText(/The emergency administrator rescue/)).toBeInTheDocument();
+    const save = screen.getAllByRole("button", { name: "Save" })[0]!;
+    expect(save).toBeDisabled();
+    await user.click(local);
+    await user.click(sso);
+    await user.click(save);
+    expect(await screen.findByText("at least one login method must stay switched on")).toBeInTheDocument();
+    await user.click(sso);
+    await user.click(save);
+    await waitFor(() => expect(db.authSettings.login_methods).toEqual({ local: false, oidc: true }));
+    expect(
+      db.requests.findLast((r) => r.method === "PUT" && r.path === "/api/v1/settings/auth")?.body,
+    ).toEqual({
+      local: false,
+      oidc: true,
+    });
+    await waitFor(() => expect(save).toBeDisabled());
+  });
+
+  it("cannot switch on single sign-on when the server lacks it", async () => {
+    db.authSettings = { login_methods: { local: true, oidc: false }, oidc_configured: false };
+    renderAt("/admin/users");
+    expect(await screen.findByLabelText("Single sign-on (OIDC)")).toBeDisabled();
+    expect(
+      screen.getByText("Single sign-on is not configured on the server (auth.oidc.*)."),
+    ).toBeInTheDocument();
+  });
+
   it("manages grants", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     renderAt("/admin/grants");

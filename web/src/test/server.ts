@@ -17,6 +17,8 @@ type Db = {
   webhooks: Schemas["Webhook"][];
   deliveries: Schemas["WebhookDelivery"][];
   requests: { method: string; path: string; body?: unknown; headers: Headers }[];
+  systemInfo: Schemas["SystemInfo"];
+  authSettings: Schemas["AuthSettings"];
 };
 
 const now = "2026-12-31T10:00:00Z";
@@ -29,6 +31,7 @@ export const adminSession: Schemas["SessionInfo"] = {
   admin: true,
   must_change_password: false,
   source: "local",
+  personal_token_max_days: 365,
 };
 
 export const asset = (path: string, id = 1): Schemas["Asset"] => ({
@@ -162,6 +165,16 @@ function initial(): Db {
         created_at: now,
         display_name: "Alice",
       },
+      {
+        id: 4,
+        username: "sso-bob",
+        source: "oidc",
+        status: "active",
+        groups: ["team-b"],
+        must_change_password: false,
+        created_at: now,
+        email: "bob@example.com",
+      },
     ],
     grants: [
       {
@@ -279,6 +292,19 @@ function initial(): Db {
       },
     ],
     requests: [],
+    systemInfo: {
+      version: "0.1.0",
+      commit: "abc",
+      base_url: "http://localhost",
+      formats: ["maven", "go"],
+      password_min_length: 12,
+      login_methods: { local: true, oidc: false },
+    },
+    authSettings: {
+      login_methods: { local: true, oidc: true },
+      oidc_configured: true,
+      emergency_admin: "rescue",
+    },
   };
 }
 
@@ -334,15 +360,17 @@ const handlers = [
       denied: !!body.deny,
     });
   }),
-  http.get("*/api/v1/system/info", () =>
-    HttpResponse.json({
-      version: "0.1.0",
-      commit: "abc",
-      base_url: "http://localhost",
-      formats: ["maven", "go"],
-      password_min_length: 12,
-    }),
-  ),
+  http.get("*/api/v1/system/info", () => HttpResponse.json(db.systemInfo)),
+  http.get("*/api/v1/settings/auth", () => HttpResponse.json(db.authSettings)),
+  http.put("*/api/v1/settings/auth", async ({ request }) => {
+    const body = (await request.json()) as Schemas["LoginMethods"];
+    if (!body.local && !body.oidc) {
+      return err(400, "invalid_argument", "at least one login method must stay switched on");
+    }
+    db.authSettings = { ...db.authSettings, login_methods: body };
+    db.systemInfo = { ...db.systemInfo, login_methods: body };
+    return HttpResponse.json(db.authSettings);
+  }),
   http.get("*/api/v1/session", () =>
     db.session ? HttpResponse.json(db.session) : err(401, "unauthenticated", "no session"),
   ),

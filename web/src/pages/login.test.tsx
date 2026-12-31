@@ -42,8 +42,55 @@ describe("login", () => {
     expect(await screen.findByText("You must change your password before continuing.")).toBeInTheDocument();
   });
 
+  it("offers only single sign-on when password login is off", async () => {
+    db.session = null;
+    db.systemInfo = {
+      ...db.systemInfo,
+      login_methods: { local: false, oidc: true },
+      oidc_display_name: "Corp SSO",
+    };
+    renderAt("/login?next=/tokens");
+    const link = await screen.findByRole("link", { name: "Log in with Corp SSO" });
+    expect(link).toHaveAttribute("href", "/api/v1/auth/oidc/login?redirect=%2Ftokens");
+    expect(screen.queryByLabelText("Username")).not.toBeInTheDocument();
+    expect(screen.queryByText("or")).not.toBeInTheDocument();
+  });
+
+  it("shows both methods and the emergency form on request", async () => {
+    db.session = null;
+    db.systemInfo = { ...db.systemInfo, login_methods: { local: true, oidc: true } };
+    renderAt("/login");
+    expect(await screen.findByRole("link", { name: "Log in with SSO" })).toHaveAttribute(
+      "href",
+      "/api/v1/auth/oidc/login?redirect=%2F",
+    );
+    expect(screen.getByText("or")).toBeInTheDocument();
+    expect(screen.getByLabelText("Username")).toBeInTheDocument();
+  });
+
+  it("keeps the password form reachable for the emergency administrator", async () => {
+    db.session = null;
+    db.systemInfo = { ...db.systemInfo, login_methods: { local: false, oidc: true } };
+    renderAt("/login?local=1");
+    expect(await screen.findByLabelText("Username")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Log in with SSO" })).toBeInTheDocument();
+  });
+
+  it("explains single sign-on failures", async () => {
+    db.session = null;
+    db.systemInfo = { ...db.systemInfo, login_methods: { local: false, oidc: true } };
+    const { unmount } = renderAt("/login?error=account_conflict");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "A local account with the same username already exists",
+    );
+    unmount();
+    renderAt("/login?error=something_else");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The login failed. Please try again.");
+  });
+
   it("only follows same-origin relative next targets", () => {
     expect(safeNext("/upload")).toBe("/upload");
+    expect(safeNext("/\\evil.example")).toBe("/");
     expect(safeNext("//evil.example")).toBe("/");
     expect(safeNext("https://evil.example")).toBe("/");
     expect(safeNext(null)).toBe("/");
