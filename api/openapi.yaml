@@ -1,0 +1,814 @@
+openapi: 3.0.3
+info:
+  title: Packhouse management API
+  version: 1.0.0
+  description: |
+    Management API of the Packhouse package platform. Portal sessions authenticate with the
+    session cookie; automation authenticates with a `pkg_` token as a Bearer credential.
+    Administrative operations require the caller to hold an administrator role.
+servers:
+  - url: /api/v1
+security:
+  - sessionCookie: []
+  - bearerToken: []
+tags:
+  - name: session
+  - name: system
+  - name: repositories
+  - name: components
+  - name: tokens
+  - name: users
+  - name: grants
+  - name: audit
+paths:
+  /session:
+    get:
+      tags: [session]
+      operationId: getSession
+      summary: Current portal session. Requires an authenticated caller.
+      responses:
+        "200":
+          description: Session information.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionInfo" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [session]
+      operationId: login
+      summary: Log in with a local account. No authentication required.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200":
+          description: Logged in; the session cookie is set.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionInfo" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [session]
+      operationId: logout
+      summary: Log out. Requires a portal session.
+      responses:
+        "204": { description: Logged out. }
+        default: { $ref: "#/components/responses/Error" }
+  /session/password:
+    put:
+      tags: [session]
+      operationId: changePassword
+      summary: Change the password of the current local account. Requires a portal session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChangePasswordRequest" }
+      responses:
+        "204": { description: Password changed. }
+        default: { $ref: "#/components/responses/Error" }
+  /system/info:
+    get:
+      tags: [system]
+      operationId: getSystemInfo
+      summary: Platform information. No authentication required.
+      security: []
+      responses:
+        "200":
+          description: Platform information.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SystemInfo" }
+        default: { $ref: "#/components/responses/Error" }
+  /repositories:
+    get:
+      tags: [repositories]
+      operationId: listRepositories
+      summary: Repositories visible to the caller. Anonymous callers see public repositories.
+      security: [{}, sessionCookie: [], bearerToken: []]
+      responses:
+        "200":
+          description: Repositories.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RepositoryList" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [repositories]
+      operationId: createRepository
+      summary: Create a repository. Requires the platform administrator role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RepositoryInput" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Repository" }
+        default: { $ref: "#/components/responses/Error" }
+  /repositories/{name}:
+    parameters:
+      - $ref: "#/components/parameters/RepositoryName"
+    get:
+      tags: [repositories]
+      operationId: getRepository
+      summary: Repository details. Requires read access to the repository.
+      security: [{}, sessionCookie: [], bearerToken: []]
+      responses:
+        "200":
+          description: Repository.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Repository" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      tags: [repositories]
+      operationId: updateRepository
+      summary: Replace the configuration of a repository. Requires the platform administrator role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RepositoryUpdate" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Repository" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [repositories]
+      operationId: deleteRepository
+      summary: Delete a repository and its index. Requires the platform administrator role.
+      responses:
+        "204": { description: Deleted. }
+        default: { $ref: "#/components/responses/Error" }
+  /repositories/{name}/browse:
+    parameters:
+      - $ref: "#/components/parameters/RepositoryName"
+    get:
+      tags: [repositories]
+      operationId: browseRepository
+      summary: List one directory of a hosted repository. Requires read access to the repository.
+      security: [{}, sessionCookie: [], bearerToken: []]
+      parameters:
+        - name: path
+          in: query
+          schema: { type: string, default: "" }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Directory entries.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BrowsePage" }
+        default: { $ref: "#/components/responses/Error" }
+  /repositories/{name}/maven/upload:
+    parameters:
+      - $ref: "#/components/parameters/RepositoryName"
+    post:
+      tags: [repositories]
+      operationId: uploadMavenComponent
+      summary: Upload a Maven component from the portal. Requires write access to the target hosted repository.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/MavenUploadForm" }
+      responses:
+        "201":
+          description: Uploaded files.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UploadResult" }
+        default: { $ref: "#/components/responses/Error" }
+  /repositories/{name}/assets/{id}:
+    parameters:
+      - $ref: "#/components/parameters/RepositoryName"
+      - $ref: "#/components/parameters/ID"
+    delete:
+      tags: [repositories]
+      operationId: deleteAsset
+      summary: Move a file to the recycle bin. Requires delete access to the repository.
+      responses:
+        "204": { description: Deleted. }
+        default: { $ref: "#/components/responses/Error" }
+  /repositories/{name}/assets/{id}/restore:
+    parameters:
+      - $ref: "#/components/parameters/RepositoryName"
+      - $ref: "#/components/parameters/ID"
+    post:
+      tags: [repositories]
+      operationId: restoreAsset
+      summary: Restore a file from the recycle bin. Requires delete access to the repository.
+      responses:
+        "204": { description: Restored. }
+        default: { $ref: "#/components/responses/Error" }
+  /components:
+    get:
+      tags: [components]
+      operationId: searchComponents
+      summary: Search packages by name or checksum in repositories readable by the caller.
+      security: [{}, sessionCookie: [], bearerToken: []]
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: repository
+          in: query
+          schema: { type: string }
+        - name: checksum
+          in: query
+          schema: { type: string }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Matching packages.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ComponentPage" }
+        default: { $ref: "#/components/responses/Error" }
+  /components/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      tags: [components]
+      operationId: getComponent
+      summary: Package details with versions and files. Requires read access to its repository.
+      security: [{}, sessionCookie: [], bearerToken: []]
+      responses:
+        "200":
+          description: Package.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ComponentDetail" }
+        default: { $ref: "#/components/responses/Error" }
+  /tokens:
+    get:
+      tags: [tokens]
+      operationId: listTokens
+      summary: Tokens owned by the caller or the caller's groups. Requires an authenticated caller.
+      responses:
+        "200":
+          description: Tokens.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenList" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [tokens]
+      operationId: createToken
+      summary: Create a token. Requires a portal session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TokenInput" }
+      responses:
+        "201":
+          description: Created; the secret is shown only once.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreatedToken" }
+        default: { $ref: "#/components/responses/Error" }
+  /tokens/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    delete:
+      tags: [tokens]
+      operationId: revokeToken
+      summary: Revoke a token owned by the caller or the caller's group.
+      responses:
+        "204": { description: Revoked. }
+        default: { $ref: "#/components/responses/Error" }
+  /users:
+    get:
+      tags: [users]
+      operationId: listUsers
+      summary: List accounts. Requires the platform administrator role.
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Accounts.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserPage" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [users]
+      operationId: createUser
+      summary: Create a local account. Requires the platform administrator role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserInput" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        default: { $ref: "#/components/responses/Error" }
+  /users/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    patch:
+      tags: [users]
+      operationId: updateUser
+      summary: Update an account. Requires the platform administrator role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserUpdate" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        default: { $ref: "#/components/responses/Error" }
+  /users/{id}/password:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    put:
+      tags: [users]
+      operationId: resetUserPassword
+      summary: Reset a local account password. Requires the platform administrator role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasswordReset" }
+      responses:
+        "204": { description: Password reset. }
+        default: { $ref: "#/components/responses/Error" }
+  /groups:
+    get:
+      tags: [users]
+      operationId: listGroups
+      summary: Known group names. Requires the platform administrator role.
+      responses:
+        "200":
+          description: Group names.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GroupList" }
+        default: { $ref: "#/components/responses/Error" }
+  /grants:
+    get:
+      tags: [grants]
+      operationId: listGrants
+      summary: List authorization rules. Requires the platform administrator role.
+      responses:
+        "200":
+          description: Rules.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GrantList" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [grants]
+      operationId: createGrant
+      summary: Create an authorization rule. Requires the platform administrator role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GrantInput" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Grant" }
+        default: { $ref: "#/components/responses/Error" }
+  /grants/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    delete:
+      tags: [grants]
+      operationId: deleteGrant
+      summary: Delete an authorization rule. Requires the platform administrator role.
+      responses:
+        "204": { description: Deleted. }
+        default: { $ref: "#/components/responses/Error" }
+  /audit:
+    get:
+      tags: [audit]
+      operationId: listAudit
+      summary: Audit log, newest first. Requires the platform administrator role.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Audit entries.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditPage" }
+        default: { $ref: "#/components/responses/Error" }
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: pkg_session
+    bearerToken:
+      type: http
+      scheme: bearer
+  parameters:
+    RepositoryName:
+      name: name
+      in: path
+      required: true
+      schema: { type: string }
+    ID:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    Cursor:
+      name: cursor
+      in: query
+      schema: { type: string }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+  responses:
+    Error:
+      description: Error.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    ErrorCode:
+      type: string
+      enum:
+        - not_found
+        - conflict
+        - invalid_argument
+        - unauthenticated
+        - forbidden
+        - payload_too_large
+        - method_not_allowed
+        - unavailable
+        - bad_gateway
+        - account_locked
+        - password_change_required
+        - checksum_mismatch
+        - internal
+    Error:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code: { $ref: "#/components/schemas/ErrorCode" }
+        message: { type: string }
+        details: { type: object, additionalProperties: true }
+        request_id: { type: string }
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string }
+        password: { type: string }
+    ChangePasswordRequest:
+      type: object
+      required: [current_password, new_password]
+      properties:
+        current_password: { type: string }
+        new_password: { type: string }
+    SessionInfo:
+      type: object
+      required: [user_id, username, groups, admin, must_change_password, source]
+      properties:
+        user_id: { type: integer, format: int64 }
+        username: { type: string }
+        display_name: { type: string }
+        groups: { type: array, items: { type: string } }
+        admin: { type: boolean }
+        must_change_password: { type: boolean }
+        source: { type: string }
+    SystemInfo:
+      type: object
+      required: [version, commit, base_url, formats, password_min_length]
+      properties:
+        version: { type: string }
+        commit: { type: string }
+        base_url: { type: string }
+        formats: { type: array, items: { type: string } }
+        password_min_length: { type: integer }
+    RepositoryType:
+      type: string
+      enum: [hosted, proxy, group]
+    WritePolicy:
+      type: string
+      enum: [deny_redeploy, allow_redeploy, read_only]
+    VersionPolicy:
+      type: string
+      enum: [release, snapshot, mixed]
+    Visibility:
+      type: string
+      enum: [public, hidden, private]
+    ProxySettings:
+      type: object
+      required: [upstream_url]
+      properties:
+        upstream_url: { type: string }
+        mode: { type: string, enum: [online, cache_only] }
+        metadata_ttl_seconds: { type: integer }
+        negative_ttl_seconds: { type: integer }
+        stale_grace_seconds: { type: integer }
+        auth_type: { type: string, enum: ["", basic, bearer, header] }
+        auth_username: { type: string }
+        auth_secret:
+          type: string
+          description: Write-only. Password, bearer token or header value.
+        auth_header: { type: string }
+        http_proxy: { type: string }
+    RepositorySettings:
+      type: object
+      properties:
+        visibility: { $ref: "#/components/schemas/Visibility" }
+        write_policy: { $ref: "#/components/schemas/WritePolicy" }
+        version_policy: { $ref: "#/components/schemas/VersionPolicy" }
+        allowed_names: { type: array, items: { type: string } }
+        max_file_size: { type: integer, format: int64 }
+        proxy: { $ref: "#/components/schemas/ProxySettings" }
+        members:
+          type: array
+          description: Ordered member repository names for group repositories.
+          items: { type: string }
+        write_member: { type: string }
+    RepositoryInput:
+      allOf:
+        - $ref: "#/components/schemas/RepositorySettings"
+        - type: object
+          required: [name, format, type]
+          properties:
+            name: { type: string }
+            format: { type: string }
+            type: { $ref: "#/components/schemas/RepositoryType" }
+    RepositoryUpdate:
+      $ref: "#/components/schemas/RepositorySettings"
+    Repository:
+      type: object
+      required: [name, format, type, url, visibility, created_at]
+      properties:
+        name: { type: string }
+        format: { type: string }
+        type: { $ref: "#/components/schemas/RepositoryType" }
+        url: { type: string }
+        visibility: { $ref: "#/components/schemas/Visibility" }
+        write_policy: { $ref: "#/components/schemas/WritePolicy" }
+        version_policy: { $ref: "#/components/schemas/VersionPolicy" }
+        allowed_names: { type: array, items: { type: string } }
+        max_file_size: { type: integer, format: int64 }
+        proxy: { $ref: "#/components/schemas/ProxySettings" }
+        members: { type: array, items: { type: string } }
+        write_member: { type: string }
+        bucket: { type: string }
+        can_write: { type: boolean }
+        can_admin: { type: boolean }
+        created_at: { type: string, format: date-time }
+    RepositoryList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Repository" } }
+    Asset:
+      type: object
+      required: [id, repository, path, size, sha256, sha1, md5, created_at, download_count, uploaded_by]
+      properties:
+        id: { type: integer, format: int64 }
+        repository: { type: string }
+        path: { type: string }
+        download_url: { type: string }
+        size: { type: integer, format: int64 }
+        content_type: { type: string }
+        sha256: { type: string }
+        sha1: { type: string }
+        md5: { type: string }
+        uploaded_by: { type: string }
+        download_count: { type: integer, format: int64 }
+        last_downloaded_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+    BrowseEntry:
+      type: object
+      required: [name, path, is_dir]
+      properties:
+        name: { type: string }
+        path: { type: string }
+        is_dir: { type: boolean }
+        asset: { $ref: "#/components/schemas/Asset" }
+    BrowsePage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/BrowseEntry" } }
+        next_cursor: { type: string }
+    MavenUploadForm:
+      type: object
+      required: [group_id, artifact_id, version]
+      properties:
+        group_id: { type: string }
+        artifact_id: { type: string }
+        version: { type: string }
+        packaging: { type: string }
+        generate_pom: { type: boolean }
+        files:
+          type: array
+          items: { type: string, format: binary }
+        classifiers:
+          type: array
+          description: Classifier for each file, in the same order; empty for none.
+          items: { type: string }
+        extensions:
+          type: array
+          description: Extension for each file, in the same order.
+          items: { type: string }
+    UploadResult:
+      type: object
+      required: [repository, assets]
+      properties:
+        repository: { type: string }
+        assets: { type: array, items: { $ref: "#/components/schemas/Asset" } }
+    ComponentSummary:
+      type: object
+      required: [id, repository, format, name, namespace, version_count, updated_at]
+      properties:
+        id: { type: integer, format: int64 }
+        repository: { type: string }
+        format: { type: string }
+        name: { type: string }
+        namespace: { type: string }
+        latest_version: { type: string }
+        version_count: { type: integer }
+        updated_at: { type: string, format: date-time }
+    ComponentPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ComponentSummary" } }
+        next_cursor: { type: string }
+    ComponentVersion:
+      type: object
+      required: [version, status, published_by, published_at, assets]
+      properties:
+        version: { type: string }
+        status: { type: string }
+        published_by: { type: string }
+        published_at: { type: string, format: date-time }
+        assets: { type: array, items: { $ref: "#/components/schemas/Asset" } }
+    ComponentDetail:
+      allOf:
+        - $ref: "#/components/schemas/ComponentSummary"
+        - type: object
+          required: [versions, can_delete]
+          properties:
+            versions: { type: array, items: { $ref: "#/components/schemas/ComponentVersion" } }
+            can_delete: { type: boolean }
+    TokenScope:
+      type: string
+      enum: [read, write, delete]
+    TokenInput:
+      type: object
+      required: [name, scopes]
+      properties:
+        name: { type: string }
+        scopes: { type: array, items: { $ref: "#/components/schemas/TokenScope" } }
+        repositories: { type: array, items: { type: string } }
+        expires_in_days: { type: integer, minimum: 1, maximum: 365 }
+        owner_group: { type: string }
+    Token:
+      type: object
+      required: [id, name, display_prefix, scopes, repositories, expires_at, created_at, created_by]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        display_prefix: { type: string }
+        scopes: { type: array, items: { $ref: "#/components/schemas/TokenScope" } }
+        repositories: { type: array, items: { type: string } }
+        owner_group: { type: string }
+        expires_at: { type: string, format: date-time }
+        last_used_at: { type: string, format: date-time }
+        created_by: { type: string }
+        created_at: { type: string, format: date-time }
+    CreatedToken:
+      type: object
+      required: [token, secret]
+      properties:
+        token: { $ref: "#/components/schemas/Token" }
+        secret: { type: string }
+    TokenList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Token" } }
+    User:
+      type: object
+      required: [id, username, source, status, groups, must_change_password, created_at]
+      properties:
+        id: { type: integer, format: int64 }
+        username: { type: string }
+        source: { type: string }
+        display_name: { type: string }
+        email: { type: string }
+        status: { type: string, enum: [active, disabled] }
+        groups: { type: array, items: { type: string } }
+        must_change_password: { type: boolean }
+        locked_until: { type: string, format: date-time }
+        last_login_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+    UserInput:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string }
+        password: { type: string }
+        display_name: { type: string }
+        email: { type: string }
+        groups: { type: array, items: { type: string } }
+    UserUpdate:
+      type: object
+      properties:
+        display_name: { type: string }
+        email: { type: string }
+        disabled: { type: boolean }
+        groups: { type: array, items: { type: string } }
+    PasswordReset:
+      type: object
+      required: [password]
+      properties:
+        password: { type: string }
+    UserPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/User" } }
+        next_cursor: { type: string }
+    GroupList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { type: string } }
+    GrantAction:
+      type: string
+      enum: [read, write, delete, admin]
+    GrantInput:
+      type: object
+      required: [subject_type, subject, action]
+      properties:
+        subject_type: { type: string, enum: [group, user] }
+        subject: { type: string }
+        repository: { type: string }
+        repository_format: { type: string }
+        path_prefix: { type: string }
+        action: { $ref: "#/components/schemas/GrantAction" }
+    Grant:
+      allOf:
+        - $ref: "#/components/schemas/GrantInput"
+        - type: object
+          required: [id, created_at]
+          properties:
+            id: { type: integer, format: int64 }
+            created_at: { type: string, format: date-time }
+    GrantList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Grant" } }
+    AuditEntry:
+      type: object
+      required: [occurred_at, actor, action, result]
+      properties:
+        occurred_at: { type: string, format: date-time }
+        actor: { type: string }
+        remote_addr: { type: string }
+        action: { type: string }
+        repository: { type: string }
+        path: { type: string }
+        result: { type: string }
+        details: { type: object, additionalProperties: true }
+    AuditPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AuditEntry" } }
+        next_cursor: { type: string }

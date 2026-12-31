@@ -1,0 +1,270 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"example.com/packhouse/internal/adapter/maven"
+	"example.com/packhouse/internal/api/gen"
+	"example.com/packhouse/internal/apperr"
+	"example.com/packhouse/internal/auth"
+	"example.com/packhouse/internal/clock"
+	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/model"
+	"example.com/packhouse/internal/obs"
+)
+
+const (
+	SessionCookie = "pkg_session"
+	ClientHeader  = "X-Pkg-Client"
+	maxJSONBody   = 1 << 20
+)
+
+type AuditLister interface {
+	ListAudit(ctx context.Context, cursor string, limit int) (model.Page[model.AuditEntry], error)
+}
+
+type Config struct {
+	BaseURL           string
+	BucketPrefix      string
+	AutoCreateBuckets bool
+	SecureCookies     bool
+	Version           string
+	Commit            string
+}
+
+type Server struct {
+	cfg   Config
+	eng   *engine.Engine
+	repos *engine.RepoCache
+	blobs engine.Blobs
+	auth  *auth.Service
+	authz *auth.Authorizer
+	audit AuditLister
+	maven *maven.Adapter
+	clock clock.Clock
+	log   *slog.Logger
+}
+
+type Deps struct {
+	Config     Config
+	Engine     *engine.Engine
+	Repos      *engine.RepoCache
+	Blobs      engine.Blobs
+	Auth       *auth.Service
+	Authorizer *auth.Authorizer
+	Audit      AuditLister
+	Maven      *maven.Adapter
+	Clock      clock.Clock
+	Logger     *slog.Logger
+}
+
+func New(d Deps) *Server {
+	return &Server{
+		cfg: d.Config, eng: d.Engine, repos: d.Repos, blobs: d.Blobs, auth: d.Auth, authz: d.Authorizer,
+		audit: d.Audit, maven: d.Maven, clock: d.Clock, log: d.Logger,
+	}
+}
+
+var _ gen.ServerInterface = (*Server)(nil)
+
+func (s *Server) Handler() http.Handler {
+	r := chi.NewRouter()
+	r.Use(s.guard)
+	return gen.HandlerWithOptions(s, gen.ChiServerOptions{
+		BaseURL:    "/api/v1",
+		BaseRouter: r,
+		ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			s.fail(w, r, apperr.Wrap(apperr.Invalid, err.Error(), err))
+		},
+	})
+}
+
+var passwordChangeAllowed = map[string]bool{
+	"GET /api/v1/session":          true,
+	"DELETE /api/v1/session":       true,
+	"POST /api/v1/session":         true,
+	"PUT /api/v1/session/password": true,
+	"GET /api/v1/system/info":      true,
+}
+
+func (s *Server) guard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := auth.IdentityFrom(r.Context())
+		if id.SessionID != "" && r.Method != http.MethodGet && r.Method != http.MethodHead && r.Header.Get(ClientHeader) == "" {
+			s.fail(w, r, apperr.New(apperr.Forbidden, "missing "+ClientHeader+" header"))
+			return
+		}
+		if id.User != nil && id.User.MustChangePassword && !passwordChangeAllowed[r.Method+" "+r.URL.Path] {
+			s.fail(w, r, apperr.New(apperr.PasswordChangeRequired, "password must be changed before continuing"))
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) identity(r *http.Request) auth.Identity {
+	return auth.IdentityFrom(r.Context())
+}
+
+func (s *Server) requireUser(r *http.Request) (engine.Principal, error) {
+	p := s.identity(r).Principal
+	if p.Anonymous {
+		return p, apperr.New(apperr.Unauthenticated, "authentication required")
+	}
+	return p, nil
+}
+
+func (s *Server) requireAdmin(r *http.Request) (engine.Principal, error) {
+	p, err := s.requireUser(r)
+	if err != nil {
+		return p, err
+	}
+	if !p.Admin {
+		return p, apperr.New(apperr.Forbidden, "administrator role required")
+	}
+	return p, nil
+}
+
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	code := apperr.CodeOf(err)
+	status := apperr.HTTPStatus(code)
+	if status >= 500 {
+		s.log.ErrorContext(r.Context(), "api request failed", obs.FieldPath, r.URL.Path, obs.FieldStatus, status, obs.FieldError, err)
+	}
+	writeJSON(w, status, gen.Error{Code: gen.ErrorCode(code), Message: apperr.MessageOf(err), RequestId: obs.RequestID(r.Context())})
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func decode(r *http.Request, v any) error {
+	dec := json.NewDecoder(io.LimitReader(r.Body, maxJSONBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		var se *json.SyntaxError
+		if errors.As(err, &se) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+			return apperr.Wrap(apperr.Invalid, "request body is not valid JSON", err)
+		}
+		return apperr.Wrap(apperr.Invalid, "invalid request body: "+err.Error(), err)
+	}
+	return nil
+}
+
+func remoteAddr(r *http.Request) string {
+	host := r.RemoteAddr
+	if i := strings.LastIndex(host, ":"); i > 0 {
+		host = host[:i]
+	}
+	return strings.Trim(host, "[]")
+}
+
+func (s *Server) GetSystemInfo(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, gen.SystemInfo{
+		Version: s.cfg.Version, Commit: s.cfg.Commit, BaseUrl: s.cfg.BaseURL,
+		Formats: []string{string(engine.FormatMaven)}, PasswordMinLength: s.auth.Config().PasswordMinLength,
+	})
+}
+
+func sessionInfo(u auth.User, p engine.Principal) gen.SessionInfo {
+	groups := u.Groups
+	if groups == nil {
+		groups = []string{}
+	}
+	return gen.SessionInfo{
+		UserId: u.ID, Username: u.Username, DisplayName: strPtr(u.DisplayName), Groups: groups,
+		Admin: p.Admin, MustChangePassword: u.MustChangePassword, Source: u.Source,
+	}
+}
+
+func (s *Server) GetSession(w http.ResponseWriter, r *http.Request) {
+	id := s.identity(r)
+	if id.User == nil {
+		s.fail(w, r, apperr.New(apperr.Unauthenticated, "not logged in"))
+		return
+	}
+	writeJSON(w, http.StatusOK, sessionInfo(*id.User, id.Principal))
+}
+
+func (s *Server) Login(w http.ResponseWriter, r *http.Request) {
+	var req gen.LoginRequest
+	if err := decode(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	res, err := s.auth.Login(r.Context(), req.Username, req.Password, remoteAddr(r), r.UserAgent())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec
+		Name: SessionCookie, Value: res.SessionID, Path: "/", HttpOnly: true, Secure: s.cfg.SecureCookies,
+		SameSite: http.SameSiteStrictMode,
+	})
+	writeJSON(w, http.StatusOK, sessionInfo(res.User, res.Principal))
+}
+
+func (s *Server) Logout(w http.ResponseWriter, r *http.Request) {
+	id := s.identity(r)
+	if id.SessionID != "" {
+		if err := s.auth.Logout(r.Context(), id.SessionID); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	http.SetCookie(w, &http.Cookie{Name: SessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.cfg.SecureCookies, SameSite: http.SameSiteStrictMode}) //nolint:gosec
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) ChangePassword(w http.ResponseWriter, r *http.Request) {
+	id := s.identity(r)
+	if id.User == nil || id.SessionID == "" {
+		s.fail(w, r, apperr.New(apperr.Unauthenticated, "portal session required"))
+		return
+	}
+	var req gen.ChangePasswordRequest
+	if err := decode(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.auth.ChangePassword(r.Context(), id.User.ID, req.CurrentPassword, req.NewPassword); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func strPtr(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func timePtr(t *time.Time) *time.Time {
+	if t == nil || t.IsZero() {
+		return nil
+	}
+	u := t.UTC()
+	return &u
+}
+
+func deref[T any](p *T) T {
+	var zero T
+	if p == nil {
+		return zero
+	}
+	return *p
+}

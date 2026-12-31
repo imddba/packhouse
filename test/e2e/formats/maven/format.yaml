@@ -1,0 +1,10 @@
+format: maven
+clients:
+  - name: mvn
+    versions: ["3.9"]
+scenarios:
+  - deploy-release-through-group
+  - redeploy-release-rejected
+  - deploy-snapshot-twice
+  - resolve-internal-and-public-through-group
+  - search-finds-deployed-component

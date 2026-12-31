@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd" xmlns="http://maven.apache.org/POM/4.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.company.demo</groupId>
+  <artifactId>demo-lib</artifactId>
+  <version>1.1.0-SNAPSHOT</version>
+  <distributionManagement>
+    <repository>
+      <id>packhouse</id>
+      <url>${packhouse.url}</url>
+    </repository>
+    <snapshotRepository>
+      <id>packhouse</id>
+      <url>${packhouse.snapshots.url}</url>
+    </snapshotRepository>
+  </distributionManagement>
+  <properties>
+    <maven.compiler.release>17</maven.compiler.release>
+    <packhouse.snapshots.url>http://localhost:8080/repository/maven-snapshots/</packhouse.snapshots.url>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <packhouse.url>http://localhost:8080/repository/maven-public/</packhouse.url>
+    <revision>1.0.0</revision>
+  </properties>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>flatten-maven-plugin</artifactId>
+        <version>1.6.0</version>
+        <executions>
+          <execution>
+            <id>flatten</id>
+            <phase>process-resources</phase>
+            <goals>
+              <goal>flatten</goal>
+            </goals>
+          </execution>
+        </executions>
+        <configuration>
+          <flattenMode>resolveCiFriendliesOnly</flattenMode>
+          <updatePomFile>true</updatePomFile>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

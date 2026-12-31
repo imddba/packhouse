@@ -1,0 +1,37 @@
+package model
+
+import "time"
+
+type CommitAsset struct {
+	Asset       Asset
+	Coordinates *Coordinates
+	Directories []string
+	Now         time.Time
+}
+
+type DownloadCount struct {
+	RepositoryID int64
+	AssetID      int64
+	Count        int64
+	At           time.Time
+}
+
+type SearchQuery struct {
+	Text         string
+	Repositories []int64
+	Checksum     string
+	Cursor       string
+	Limit        int
+}
+
+type ObjectInfo struct {
+	Size         int64
+	ETag         string
+	ContentType  string
+	LastModified time.Time
+}
+
+type ByteRange struct {
+	Start int64
+	End   int64
+}

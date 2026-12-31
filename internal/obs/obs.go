@@ -1,0 +1,104 @@
+package obs
+
+import (
+	"context"
+	"io"
+	"log/slog"
+
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/collectors"
+)
+
+const (
+	FieldRequestID  = "request_id"
+	FieldRepo       = "repo"
+	FieldFormat     = "format"
+	FieldPath       = "path"
+	FieldUser       = "user"
+	FieldStatus     = "status"
+	FieldDurationMS = "duration_ms"
+	FieldError      = "error"
+	FieldMethod     = "method"
+	FieldRemote     = "remote"
+)
+
+func NewLogger(w io.Writer, level, format string) *slog.Logger {
+	var lv slog.Level
+	switch level {
+	case "debug":
+		lv = slog.LevelDebug
+	case "warn":
+		lv = slog.LevelWarn
+	case "error":
+		lv = slog.LevelError
+	default:
+		lv = slog.LevelInfo
+	}
+	opts := &slog.HandlerOptions{Level: lv}
+	if format == "text" {
+		return slog.New(slog.NewTextHandler(w, opts))
+	}
+	return slog.New(slog.NewJSONHandler(w, opts))
+}
+
+type requestIDKey struct{}
+
+func WithRequestID(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, requestIDKey{}, id)
+}
+
+func RequestID(ctx context.Context) string {
+	id, _ := ctx.Value(requestIDKey{}).(string)
+	return id
+}
+
+type Metrics struct {
+	Registry        *prometheus.Registry
+	HTTPRequests    *prometheus.CounterVec
+	HTTPDuration    *prometheus.HistogramVec
+	UpstreamFetches *prometheus.CounterVec
+	CacheResults    *prometheus.CounterVec
+}
+
+func NewMetrics() *Metrics {
+	reg := prometheus.NewRegistry()
+	m := &Metrics{
+		Registry: reg,
+		HTTPRequests: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "pkg_http_requests_total",
+			Help: "HTTP requests by repository, format, status class and route kind.",
+		}, []string{"repo", "format", "status_class", "kind"}),
+		HTTPDuration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Name:    "pkg_http_request_duration_seconds",
+			Help:    "HTTP request latency by repository, format and route kind.",
+			Buckets: prometheus.DefBuckets,
+		}, []string{"repo", "format", "kind"}),
+		UpstreamFetches: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "pkg_upstream_fetches_total",
+			Help: "Requests sent to proxy upstreams by repository and result.",
+		}, []string{"repo", "result"}),
+		CacheResults: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "pkg_proxy_cache_results_total",
+			Help: "Proxy cache lookups by repository and result.",
+		}, []string{"repo", "result"}),
+	}
+	reg.MustRegister(
+		collectors.NewGoCollector(),
+		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
+		m.HTTPRequests, m.HTTPDuration, m.UpstreamFetches, m.CacheResults,
+	)
+	return m
+}
+
+func StatusClass(code int) string {
+	switch {
+	case code >= 500:
+		return "5xx"
+	case code >= 400:
+		return "4xx"
+	case code >= 300:
+		return "3xx"
+	default:
+		return "2xx"
+	}
+}

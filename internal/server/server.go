@@ -1,0 +1,349 @@
+package server
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"path"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+
+	"example.com/packhouse/internal/api"
+	"example.com/packhouse/internal/apperr"
+	"example.com/packhouse/internal/auth"
+	"example.com/packhouse/internal/clock"
+	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/obs"
+)
+
+type Adapter interface {
+	Format() engine.Format
+	ExtractToken(r *http.Request) string
+	ServeRepository(w http.ResponseWriter, r *http.Request, repo engine.Repository, p string, who engine.Principal)
+}
+
+type Pinger interface {
+	Ping(ctx context.Context) error
+}
+
+type Deps struct {
+	Logger   *slog.Logger
+	Metrics  *obs.Metrics
+	Clock    clock.Clock
+	Repos    *engine.RepoCache
+	Blobs    engine.Blobs
+	DB       Pinger
+	Auth     *auth.Service
+	API      *api.Server
+	Adapters []Adapter
+	Portal   fs.FS
+}
+
+type Server struct {
+	d        Deps
+	adapters map[engine.Format]Adapter
+}
+
+func New(d Deps) *Server {
+	m := map[engine.Format]Adapter{}
+	for _, a := range d.Adapters {
+		m[a.Format()] = a
+	}
+	return &Server{d: d, adapters: m}
+}
+
+func (s *Server) Handler() http.Handler {
+	r := chi.NewRouter()
+	r.Use(s.requestID, s.recoverer, s.accessLog)
+	r.Get("/healthz", s.healthz)
+	r.Get("/readyz", s.readyz)
+	r.Handle("/metrics", promhttp.HandlerFor(s.d.Metrics.Registry, promhttp.HandlerOpts{}))
+	r.Handle("/repository/*", http.HandlerFunc(s.repository))
+	r.Handle("/repository", http.RedirectHandler("/", http.StatusFound))
+	apiHandler := s.d.API.Handler()
+	r.Handle("/api/*", s.apiIdentity(apiHandler))
+	r.Handle("/*", s.portal())
+	return r
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+	bytes  int64
+}
+
+func (w *statusRecorder) WriteHeader(code int) {
+	if w.status == 0 {
+		w.status = code
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusRecorder) Write(b []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	n, err := w.ResponseWriter.Write(b)
+	w.bytes += int64(n)
+	return n, err
+}
+
+func (w *statusRecorder) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
+func (w *statusRecorder) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func newRequestID() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func (s *Server) requestID(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := newRequestID()
+		w.Header().Set("X-Request-Id", id)
+		next.ServeHTTP(w, r.WithContext(obs.WithRequestID(r.Context(), id)))
+	})
+}
+
+func (s *Server) recoverer(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			rec := recover()
+			if rec == nil {
+				return
+			}
+			if err, ok := rec.(error); ok && errors.Is(err, http.ErrAbortHandler) {
+				panic(rec)
+			}
+			s.d.Logger.ErrorContext(r.Context(), "panic serving request", obs.FieldPath, r.URL.Path, obs.FieldError, rec)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+type routeInfo struct {
+	repo   string
+	format string
+	kind   string
+	user   string
+}
+
+type routeKey struct{}
+
+func (s *Server) accessLog(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := s.d.Clock.Now()
+		info := &routeInfo{kind: routeKind(r.URL.Path)}
+		rec := &statusRecorder{ResponseWriter: w}
+		defer func() {
+			if rec.status == 0 {
+				rec.status = http.StatusOK
+			}
+			elapsed := s.d.Clock.Now().Sub(start)
+			s.d.Metrics.HTTPRequests.WithLabelValues(info.repo, info.format, obs.StatusClass(rec.status), info.kind).Inc()
+			s.d.Metrics.HTTPDuration.WithLabelValues(info.repo, info.format, info.kind).Observe(elapsed.Seconds())
+			if info.kind == "ops" {
+				return
+			}
+			s.d.Logger.InfoContext(r.Context(), "request",
+				obs.FieldRequestID, obs.RequestID(r.Context()), obs.FieldMethod, r.Method, obs.FieldPath, r.URL.Path,
+				obs.FieldStatus, rec.status, obs.FieldDurationMS, elapsed.Milliseconds(), obs.FieldRepo, info.repo,
+				obs.FieldUser, info.user, obs.FieldRemote, r.RemoteAddr, "bytes", rec.bytes)
+		}()
+		next.ServeHTTP(rec, r.WithContext(context.WithValue(r.Context(), routeKey{}, info)))
+	})
+}
+
+func routeKind(p string) string {
+	switch {
+	case strings.HasPrefix(p, "/repository/"):
+		return "repository"
+	case strings.HasPrefix(p, "/api/"):
+		return "api"
+	case p == "/healthz" || p == "/readyz" || p == "/metrics":
+		return "ops"
+	}
+	return "portal"
+}
+
+func annotate(r *http.Request, repo, format, user string) {
+	if info, ok := r.Context().Value(routeKey{}).(*routeInfo); ok {
+		info.repo, info.format, info.user = repo, format, user
+	}
+}
+
+func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = w.Write([]byte("ok\n"))
+}
+
+func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	result := map[string]any{}
+	status := http.StatusOK
+	if err := s.d.DB.Ping(ctx); err != nil {
+		result["database"] = err.Error()
+		status = http.StatusServiceUnavailable
+	} else {
+		result["database"] = "ok"
+	}
+	buckets := map[string]string{}
+	if repos, err := s.d.Repos.List(ctx); err == nil {
+		var mu sync.Mutex
+		var wg sync.WaitGroup
+		seen := map[string]bool{}
+		for _, repo := range repos {
+			if repo.Bucket == "" || seen[repo.Bucket] {
+				continue
+			}
+			seen[repo.Bucket] = true
+			wg.Add(1)
+			go func(bucket string) {
+				defer wg.Done()
+				state := "ok"
+				if err := s.d.Blobs.CheckBucket(ctx, bucket); err != nil {
+					state = apperr.MessageOf(err)
+				}
+				mu.Lock()
+				buckets[bucket] = state
+				mu.Unlock()
+			}(repo.Bucket)
+		}
+		wg.Wait()
+	}
+	result["buckets"] = buckets
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(result)
+}
+
+func (s *Server) sessionIdentity(r *http.Request) (auth.Identity, bool) {
+	c, err := r.Cookie(api.SessionCookie)
+	if err != nil || c.Value == "" {
+		return auth.Identity{}, false
+	}
+	u, p, err := s.d.Auth.SessionUser(r.Context(), c.Value)
+	if err != nil {
+		return auth.Identity{}, false
+	}
+	return auth.Identity{Principal: p, User: &u, SessionID: c.Value}, true
+}
+
+func (s *Server) apiIdentity(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := auth.Identity{Principal: engine.Anonymous()}
+		if sid, ok := s.sessionIdentity(r); ok {
+			id = sid
+		} else if bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
+			p, err := s.d.Auth.TokenPrincipal(r.Context(), strings.TrimSpace(bearer))
+			if err != nil {
+				writeAPIError(w, r, err)
+				return
+			}
+			id = auth.Identity{Principal: p}
+		}
+		annotate(r, "", "", id.Principal.Name())
+		next.ServeHTTP(w, r.WithContext(auth.WithIdentity(r.Context(), id)))
+	})
+}
+
+func writeAPIError(w http.ResponseWriter, r *http.Request, err error) {
+	code := apperr.CodeOf(err)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(apperr.HTTPStatus(code))
+	_ = json.NewEncoder(w).Encode(map[string]string{"code": string(code), "message": apperr.MessageOf(err), "request_id": obs.RequestID(r.Context())})
+}
+
+func (s *Server) repository(w http.ResponseWriter, r *http.Request) {
+	rest := strings.TrimPrefix(r.URL.Path, "/repository/")
+	name, p, hasSlash := strings.Cut(rest, "/")
+	h := w.Header()
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "sandbox")
+	if name == "" {
+		http.NotFound(w, r)
+		return
+	}
+	if !hasSlash {
+		http.Redirect(w, r, "/repository/"+url.PathEscape(name)+"/", http.StatusMovedPermanently)
+		return
+	}
+	repo, err := s.d.Repos.Get(r.Context(), name)
+	if err != nil {
+		status := apperr.HTTPStatus(apperr.CodeOf(err))
+		http.Error(w, apperr.MessageOf(err), status)
+		return
+	}
+	adapter, ok := s.adapters[repo.Format]
+	if !ok {
+		http.Error(w, "format not supported", http.StatusNotImplemented)
+		return
+	}
+	clean, err := engine.CleanPath(p)
+	if err != nil {
+		http.Error(w, apperr.MessageOf(err), http.StatusBadRequest)
+		return
+	}
+	who := engine.Anonymous()
+	if token := adapter.ExtractToken(r); token != "" {
+		principal, err := s.d.Auth.TokenPrincipal(r.Context(), token)
+		if err != nil {
+			h.Set("WWW-Authenticate", `Basic realm="packhouse"`)
+			http.Error(w, apperr.MessageOf(err), http.StatusUnauthorized)
+			return
+		}
+		who = principal
+	} else if sid, ok := s.sessionIdentity(r); ok {
+		who = sid.Principal
+	}
+	annotate(r, repo.Name, string(repo.Format), who.Name())
+	adapter.ServeRepository(w, r, repo, clean, who)
+}
+
+func (s *Server) portal() http.Handler {
+	files := http.FileServer(http.FS(s.d.Portal))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "same-origin")
+		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
+		clean := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
+		if clean != "" {
+			if st, err := fs.Stat(s.d.Portal, clean); err == nil && !st.IsDir() {
+				if strings.HasPrefix(clean, "assets/") {
+					h.Set("Cache-Control", "public, max-age=31536000, immutable")
+				}
+				files.ServeHTTP(w, r)
+				return
+			}
+		}
+		index, err := fs.ReadFile(s.d.Portal, "index.html")
+		if err != nil {
+			http.Error(w, "portal is not built; run `make build`", http.StatusNotFound)
+			return
+		}
+		h.Set("Content-Type", "text/html; charset=utf-8")
+		h.Set("Cache-Control", "no-cache")
+		_, _ = w.Write(index)
+	})
+}

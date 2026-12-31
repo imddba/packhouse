@@ -1,0 +1,264 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"path"
+	"strings"
+
+	"golang.org/x/sync/singleflight"
+
+	"example.com/packhouse/internal/apperr"
+	"example.com/packhouse/internal/clock"
+	"example.com/packhouse/internal/obs"
+)
+
+const DefaultMaxFileSize int64 = 1 << 30
+
+type Engine struct {
+	store     Store
+	blobs     Blobs
+	clock     clock.Clock
+	log       *slog.Logger
+	downloads *DownloadRecorder
+	upstreams *Upstreams
+	metrics   *obs.Metrics
+	nodeID    string
+	flights   singleflight.Group
+}
+
+type Options struct {
+	Store     Store
+	Blobs     Blobs
+	Clock     clock.Clock
+	Logger    *slog.Logger
+	Metrics   *obs.Metrics
+	NodeID    string
+	Upstreams *Upstreams
+}
+
+func New(o Options) *Engine {
+	if o.Upstreams == nil {
+		o.Upstreams = NewUpstreams(o.Clock, nil)
+	}
+	return &Engine{
+		store:     o.Store,
+		blobs:     o.Blobs,
+		clock:     o.Clock,
+		log:       o.Logger,
+		downloads: NewDownloadRecorder(o.Clock),
+		upstreams: o.Upstreams,
+		metrics:   o.Metrics,
+		nodeID:    o.NodeID,
+	}
+}
+
+func (e *Engine) Store() Store {
+	return e.store
+}
+
+func (e *Engine) Clock() clock.Clock {
+	return e.clock
+}
+
+func (e *Engine) Downloads() *DownloadRecorder {
+	return e.downloads
+}
+
+type PutRequest struct {
+	Repo        Repository
+	Path        string
+	Body        io.Reader
+	ContentType string
+	Coordinates *Coordinates
+	Mutable     bool
+	Actor       string
+	Expected    Checksums
+}
+
+func (e *Engine) Put(ctx context.Context, req PutRequest) (Asset, error) {
+	repo := req.Repo
+	if repo.Type != TypeHosted {
+		return Asset{}, apperr.New(apperr.MethodNotAllowed, "only hosted repositories accept uploads")
+	}
+	if repo.Config.WritePolicy == WriteReadOnly {
+		return Asset{}, apperr.New(apperr.Forbidden, "repository is read-only")
+	}
+	p, err := CleanPath(req.Path)
+	if err != nil {
+		return Asset{}, err
+	}
+	if p == "" || strings.HasSuffix(p, "/") {
+		return Asset{}, apperr.New(apperr.Invalid, "upload path must name a file")
+	}
+	if req.Coordinates != nil && !NameAllowed(repo.Config.AllowedNames, req.Coordinates.Package) {
+		return Asset{}, apperr.New(apperr.Forbidden, "package name is not allowed in this repository")
+	}
+	existing, err := e.store.FindAsset(ctx, repo.ID, p)
+	switch {
+	case err == nil:
+		return e.overwrite(ctx, req, p, existing)
+	case !apperr.Is(err, apperr.NotFound):
+		return Asset{}, err
+	}
+	now := e.clock.Now()
+	pending, err := e.store.InsertPendingAsset(ctx, Asset{
+		RepositoryID: repo.ID,
+		Path:         p,
+		Status:       AssetPending,
+		ContentType:  req.ContentType,
+		UploadedBy:   req.Actor,
+		CreatedAt:    now,
+		UpdatedAt:    now,
+	})
+	if err != nil {
+		return Asset{}, err
+	}
+	sums, size, err := e.upload(ctx, repo, p, req)
+	if err != nil {
+		e.abandon(ctx, repo, pending, err)
+		return Asset{}, err
+	}
+	pending.Size = size
+	pending.Checksums = sums
+	return e.commit(ctx, req, pending, p)
+}
+
+func (e *Engine) overwrite(ctx context.Context, req PutRequest, p string, existing Asset) (Asset, error) {
+	repo := req.Repo
+	switch existing.Status {
+	case AssetPending:
+		return Asset{}, apperr.New(apperr.Conflict, "an upload to this path is already in progress")
+	case AssetDeleted:
+		if err := e.store.RemoveAssetRow(ctx, repo.ID, existing.ID); err != nil {
+			return Asset{}, err
+		}
+		return e.Put(ctx, req)
+	}
+	if !req.Mutable && repo.Config.WritePolicy != WriteAllowRedeploy {
+		return Asset{}, apperr.New(apperr.Conflict, "file already exists and the repository does not allow redeployment")
+	}
+	sums, size, err := e.upload(ctx, repo, p, req)
+	if err != nil {
+		return Asset{}, err
+	}
+	existing.Size = size
+	existing.Checksums = sums
+	existing.UploadedBy = req.Actor
+	if req.ContentType != "" {
+		existing.ContentType = req.ContentType
+	}
+	return e.commit(ctx, req, existing, p)
+}
+
+func (e *Engine) upload(ctx context.Context, repo Repository, p string, req PutRequest) (Checksums, int64, error) {
+	limit := repo.Config.MaxFileSize
+	if limit <= 0 {
+		limit = DefaultMaxFileSize
+	}
+	hr := newHashingReader(req.Body, limit)
+	if err := e.blobs.Put(ctx, repo.Bucket, repo.ObjectKey(p), hr, req.ContentType); err != nil {
+		var ae *apperr.Error
+		if errors.As(err, &ae) {
+			return Checksums{}, 0, ae
+		}
+		return Checksums{}, 0, apperr.Wrap(apperr.Unavailable, "storage write failed", err)
+	}
+	sums := hr.Sums()
+	if field := sums.Mismatch(req.Expected); field != "" {
+		if derr := e.blobs.Delete(ctx, repo.Bucket, repo.ObjectKey(p)); derr != nil {
+			e.log.WarnContext(ctx, "delete object after checksum mismatch failed", obs.FieldRepo, repo.Name, obs.FieldPath, p, obs.FieldError, derr)
+		}
+		return Checksums{}, 0, apperr.New(apperr.ChecksumMismatch, field+" checksum does not match the uploaded content")
+	}
+	return sums, hr.Size(), nil
+}
+
+func (e *Engine) abandon(ctx context.Context, repo Repository, pending Asset, cause error) {
+	ctx = context.WithoutCancel(ctx)
+	if err := e.store.RemoveAssetRow(ctx, repo.ID, pending.ID); err != nil {
+		e.log.WarnContext(ctx, "remove pending asset failed", obs.FieldRepo, repo.Name, obs.FieldPath, pending.Path, obs.FieldError, err)
+	}
+	if !apperr.Is(cause, apperr.ChecksumMismatch) {
+		if err := e.blobs.Delete(ctx, repo.Bucket, repo.ObjectKey(pending.Path)); err != nil {
+			e.log.WarnContext(ctx, "delete partial object failed", obs.FieldRepo, repo.Name, obs.FieldPath, pending.Path, obs.FieldError, err)
+		}
+	}
+}
+
+func (e *Engine) commit(ctx context.Context, req PutRequest, a Asset, p string) (Asset, error) {
+	a.Status = AssetVisible
+	committed, err := e.store.CommitAsset(context.WithoutCancel(ctx), CommitAsset{
+		Asset:       a,
+		Coordinates: req.Coordinates,
+		Directories: ParentDirs(p),
+		Now:         e.clock.Now(),
+	})
+	if err != nil {
+		return Asset{}, err
+	}
+	return committed, nil
+}
+
+func (e *Engine) FindVisibleAsset(ctx context.Context, repo Repository, p string) (Asset, error) {
+	a, err := e.store.FindAsset(ctx, repo.ID, p)
+	if err != nil {
+		return Asset{}, err
+	}
+	if a.Status != AssetVisible {
+		return Asset{}, apperr.New(apperr.NotFound, "file not found")
+	}
+	return a, nil
+}
+
+type Content struct {
+	Asset    Asset
+	Body     io.ReadCloser
+	Info     ObjectInfo
+	Stale    bool
+	Source   string
+	ETag     string
+	Streamed bool
+}
+
+func (e *Engine) OpenHosted(ctx context.Context, repo Repository, p string, rng *ByteRange) (Content, error) {
+	a, err := e.FindVisibleAsset(ctx, repo, p)
+	if err != nil {
+		return Content{}, err
+	}
+	body, info, err := e.blobs.Get(ctx, repo.Bucket, repo.ObjectKey(p), rng)
+	if err != nil {
+		return Content{}, err
+	}
+	e.downloads.Record(repo.ID, a.ID)
+	return Content{Asset: a, Body: body, Info: info, Source: repo.Name}, nil
+}
+
+func (e *Engine) DeleteAsset(ctx context.Context, repo Repository, p string) (Asset, error) {
+	a, err := e.FindVisibleAsset(ctx, repo, p)
+	if err != nil {
+		return Asset{}, err
+	}
+	if err := e.store.MarkAssetDeleted(ctx, repo.ID, a.ID, e.clock.Now()); err != nil {
+		return Asset{}, err
+	}
+	return a, nil
+}
+
+func (e *Engine) RestoreAsset(ctx context.Context, repo Repository, id int64) error {
+	return e.store.RestoreAsset(ctx, repo.ID, id, e.clock.Now())
+}
+
+func NameAllowed(patterns []string, name string) bool {
+	if len(patterns) == 0 {
+		return true
+	}
+	for _, pat := range patterns {
+		if ok, err := path.Match(pat, name); err == nil && ok {
+			return true
+		}
+	}
+	return false
+}

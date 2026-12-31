@@ -1,0 +1,152 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"time"
+
+	"example.com/packhouse/internal/adapter/maven"
+	"example.com/packhouse/internal/api"
+	"example.com/packhouse/internal/auth"
+	"example.com/packhouse/internal/buildinfo"
+	"example.com/packhouse/internal/clock"
+	"example.com/packhouse/internal/config"
+	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/obs"
+	"example.com/packhouse/internal/server"
+	"example.com/packhouse/internal/store/s3store"
+	"example.com/packhouse/internal/store/sqlstore"
+	"example.com/packhouse/web"
+)
+
+const downloadFlushInterval = time.Minute
+
+type App struct {
+	Config  config.Config
+	Logger  *slog.Logger
+	Clock   clock.Clock
+	Store   *sqlstore.Store
+	Blobs   *s3store.Store
+	Engine  *engine.Engine
+	Repos   *engine.RepoCache
+	Auth    *auth.Service
+	Authz   *auth.Authorizer
+	Handler http.Handler
+}
+
+type Options struct {
+	Config    config.Config
+	Logger    *slog.Logger
+	Clock     clock.Clock
+	Transport http.RoundTripper
+	Portal    fs.FS
+}
+
+func New(o Options) (*App, error) {
+	cfg := o.Config
+	if o.Clock == nil {
+		o.Clock = clock.Real{}
+	}
+	if o.Logger == nil {
+		o.Logger = obs.NewLogger(os.Stdout, cfg.Log.Level, cfg.Log.Format)
+	}
+	store, err := sqlstore.Open(sqlstore.Options{DSN: cfg.Database.DSN, MaxOpenConns: cfg.Database.MaxOpenConns, QueryTimeout: cfg.Database.QueryTimeout, Clock: o.Clock})
+	if err != nil {
+		return nil, err
+	}
+	blobs := s3store.New(s3store.Options{Endpoint: cfg.S3.Endpoint, Region: cfg.S3.Region, AccessKey: cfg.S3.AccessKey, SecretKey: cfg.S3.SecretKey})
+	metrics := obs.NewMetrics()
+	host, _ := os.Hostname()
+	eng := engine.New(engine.Options{
+		Store: store, Blobs: blobs, Clock: o.Clock, Logger: o.Logger, Metrics: metrics,
+		NodeID: fmt.Sprintf("%s-%d", host, os.Getpid()), Upstreams: engine.NewUpstreams(o.Clock, o.Transport),
+	})
+	repos := engine.NewRepoCache(store, o.Clock)
+	authSvc := auth.NewService(store, o.Clock, auth.Config{
+		AdminGroup: cfg.Auth.AdminGroup, SessionIdle: cfg.Auth.SessionIdle, PasswordMinLength: cfg.Auth.PasswordMinLength,
+		LockoutThreshold: cfg.Auth.LockoutThreshold, LockoutDuration: cfg.Auth.LockoutDuration,
+	}, o.Logger)
+	authz := auth.NewAuthorizer(authSvc)
+	mavenAdapter := maven.New(eng, repos, authz, o.Logger)
+	apiServer := api.New(api.Deps{
+		Config: api.Config{
+			BaseURL: cfg.HTTP.BaseURL, BucketPrefix: cfg.S3.BucketPrefix, AutoCreateBuckets: cfg.S3.AutoCreateBuckets,
+			SecureCookies: cfg.Auth.SecureCookies, Version: buildinfo.Version, Commit: buildinfo.Commit,
+		},
+		Engine: eng, Repos: repos, Blobs: blobs, Auth: authSvc, Authorizer: authz, Audit: store, Maven: mavenAdapter,
+		Clock: o.Clock, Logger: o.Logger,
+	})
+	portal := o.Portal
+	if portal == nil {
+		sub, err := fs.Sub(web.Dist, "dist")
+		if err != nil {
+			return nil, err
+		}
+		portal = sub
+	}
+	srv := server.New(server.Deps{
+		Logger: o.Logger, Metrics: metrics, Clock: o.Clock, Repos: repos, Blobs: blobs, DB: store, Auth: authSvc,
+		API: apiServer, Adapters: []server.Adapter{mavenAdapter}, Portal: portal,
+	})
+	return &App{
+		Config: cfg, Logger: o.Logger, Clock: o.Clock, Store: store, Blobs: blobs, Engine: eng, Repos: repos,
+		Auth: authSvc, Authz: authz, Handler: srv.Handler(),
+	}, nil
+}
+
+func (a *App) Close() error {
+	return a.Store.Close()
+}
+
+func (a *App) FlushDownloads(ctx context.Context) error {
+	return a.Engine.Downloads().Flush(ctx, a.Store)
+}
+
+func (a *App) Serve(ctx context.Context) error {
+	if err := sqlstore.CheckSchema(ctx, a.Store.DB()); err != nil {
+		return err
+	}
+	ln, err := net.Listen("tcp", a.Config.HTTP.Listen)
+	if err != nil {
+		return fmt.Errorf("listen on %s: %w", a.Config.HTTP.Listen, err)
+	}
+	hs := &http.Server{Handler: a.Handler, ReadHeaderTimeout: 30 * time.Second, IdleTimeout: 120 * time.Second}
+	errCh := make(chan error, 1)
+	go func() {
+		a.Logger.Info("packhouse listening", "addr", ln.Addr().String(), "version", buildinfo.Version)
+		errCh <- hs.Serve(ln)
+	}()
+	go a.flushLoop(ctx)
+	for {
+		select {
+		case err := <-errCh:
+			if errors.Is(err, http.ErrServerClosed) {
+				return nil
+			}
+			return err
+		case <-ctx.Done():
+			a.Logger.Info("shutting down")
+			shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), a.Config.HTTP.ShutdownTimeout)
+			defer cancel()
+			err := hs.Shutdown(shutdownCtx)
+			if ferr := a.FlushDownloads(shutdownCtx); ferr != nil {
+				a.Logger.Warn("final flush of download counts failed", obs.FieldError, ferr)
+			}
+			return err
+		}
+	}
+}
+
+func (a *App) flushLoop(ctx context.Context) {
+	for a.Clock.Sleep(ctx, downloadFlushInterval) == nil {
+		if err := a.FlushDownloads(ctx); err != nil {
+			a.Logger.Warn("flush download counts failed", obs.FieldError, err)
+		}
+	}
+}

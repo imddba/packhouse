@@ -1,0 +1,368 @@
+package auth
+
+import (
+	"context"
+	"log/slog"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"example.com/packhouse/internal/apperr"
+	"example.com/packhouse/internal/clock"
+	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/obs"
+)
+
+const (
+	tokenCacheTTL        = 30 * time.Second
+	sessionTouchInterval = time.Minute
+	personalTokenDefault = 90 * 24 * time.Hour
+	personalTokenMax     = 365 * 24 * time.Hour
+	groupTokenDefault    = 365 * 24 * time.Hour
+	groupTokenMax        = 365 * 24 * time.Hour
+	maxUsernameLength    = 128
+)
+
+type Config struct {
+	AdminGroup        string
+	SessionIdle       time.Duration
+	PasswordMinLength int
+	LockoutThreshold  int
+	LockoutDuration   time.Duration
+}
+
+type Service struct {
+	store  Store
+	clock  clock.Clock
+	cfg    Config
+	log    *slog.Logger
+	mu     sync.Mutex
+	tokens map[string]cachedToken
+}
+
+type cachedToken struct {
+	principal engine.Principal
+	tokenID   int64
+	until     time.Time
+}
+
+func NewService(s Store, c clock.Clock, cfg Config, log *slog.Logger) *Service {
+	return &Service{store: s, clock: c, cfg: cfg, log: log, tokens: map[string]cachedToken{}}
+}
+
+func (s *Service) Config() Config {
+	return s.cfg
+}
+
+func (s *Service) principalFor(u User) engine.Principal {
+	return engine.Principal{
+		UserID:   u.ID,
+		Username: u.Username,
+		Groups:   u.Groups,
+		Admin:    slices.Contains(u.Groups, s.cfg.AdminGroup),
+	}
+}
+
+func (s *Service) Audit(ctx context.Context, e AuditEntry) {
+	if e.OccurredAt.IsZero() {
+		e.OccurredAt = s.clock.Now()
+	}
+	if err := s.store.InsertAudit(context.WithoutCancel(ctx), e); err != nil {
+		s.log.ErrorContext(ctx, "write audit entry failed", obs.FieldError, err, "action", e.Action)
+	}
+}
+
+func (s *Service) ValidatePassword(p string) error {
+	if len([]rune(p)) < s.cfg.PasswordMinLength {
+		return apperr.New(apperr.Invalid, "password is too short")
+	}
+	return nil
+}
+
+type LoginResult struct {
+	SessionID string
+	User      User
+	Principal engine.Principal
+}
+
+func (s *Service) Login(ctx context.Context, username, password, remote, userAgent string) (LoginResult, error) {
+	now := s.clock.Now()
+	u, err := s.store.GetUserByName(ctx, username)
+	if err != nil {
+		if apperr.Is(err, apperr.NotFound) {
+			VerifyPassword(dummyHash, password)
+			s.Audit(ctx, AuditEntry{Actor: username, RemoteAddr: remote, Action: "login", Result: "failure", Details: map[string]any{"reason": "unknown_user"}})
+			return LoginResult{}, apperr.New(apperr.Unauthenticated, "invalid username or password")
+		}
+		return LoginResult{}, err
+	}
+	if u.Source != SourceLocal || u.Status != StatusActive {
+		s.Audit(ctx, AuditEntry{Actor: username, RemoteAddr: remote, Action: "login", Result: "failure", Details: map[string]any{"reason": "inactive"}})
+		return LoginResult{}, apperr.New(apperr.Unauthenticated, "invalid username or password")
+	}
+	if u.LockedUntil != nil && now.Before(*u.LockedUntil) {
+		return LoginResult{}, apperr.New(apperr.AccountLocked, "account is temporarily locked after repeated failures")
+	}
+	if !VerifyPassword(u.PasswordHash, password) {
+		u.FailedLogins++
+		if u.FailedLogins >= s.cfg.LockoutThreshold {
+			until := now.Add(s.cfg.LockoutDuration)
+			u.LockedUntil = &until
+			u.FailedLogins = 0
+		}
+		u.UpdatedAt = now
+		if err := s.store.UpdateUser(ctx, u); err != nil {
+			return LoginResult{}, err
+		}
+		s.Audit(ctx, AuditEntry{Actor: username, RemoteAddr: remote, Action: "login", Result: "failure", Details: map[string]any{"reason": "bad_password"}})
+		return LoginResult{}, apperr.New(apperr.Unauthenticated, "invalid username or password")
+	}
+	u.FailedLogins = 0
+	u.LockedUntil = nil
+	u.LastLoginAt = &now
+	u.UpdatedAt = now
+	if err := s.store.UpdateUser(ctx, u); err != nil {
+		return LoginResult{}, err
+	}
+	id, err := NewSessionID()
+	if err != nil {
+		return LoginResult{}, apperr.Wrap(apperr.Internal, "generate session", err)
+	}
+	if err := s.store.CreateSession(ctx, Session{
+		IDHash: HashSecret(id), UserID: u.ID, RemoteAddr: remote, UserAgent: truncate(userAgent, 512),
+		LastSeenAt: now, ExpiresAt: now.Add(s.cfg.SessionIdle), CreatedAt: now,
+	}); err != nil {
+		return LoginResult{}, err
+	}
+	s.Audit(ctx, AuditEntry{Actor: username, RemoteAddr: remote, Action: "login", Result: "success"})
+	return LoginResult{SessionID: id, User: u, Principal: s.principalFor(u)}, nil
+}
+
+var dummyHash = func() string {
+	h, err := HashPassword("packhouse-timing-equalizer")
+	if err != nil {
+		return ""
+	}
+	return h
+}()
+
+func truncate(s string, n int) string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}
+
+func (s *Service) Logout(ctx context.Context, sessionID string) error {
+	return s.store.DeleteSession(ctx, HashSecret(sessionID))
+}
+
+func (s *Service) SessionUser(ctx context.Context, sessionID string) (User, engine.Principal, error) {
+	now := s.clock.Now()
+	h := HashSecret(sessionID)
+	sess, err := s.store.GetSession(ctx, h)
+	if err != nil {
+		if apperr.Is(err, apperr.NotFound) {
+			return User{}, engine.Principal{}, apperr.New(apperr.Unauthenticated, "session expired")
+		}
+		return User{}, engine.Principal{}, err
+	}
+	if !now.Before(sess.ExpiresAt) {
+		_ = s.store.DeleteSession(ctx, h)
+		return User{}, engine.Principal{}, apperr.New(apperr.Unauthenticated, "session expired")
+	}
+	u, err := s.store.GetUser(ctx, sess.UserID)
+	if err != nil {
+		return User{}, engine.Principal{}, err
+	}
+	if u.Status != StatusActive {
+		_ = s.store.DeleteUserSessions(ctx, u.ID)
+		return User{}, engine.Principal{}, apperr.New(apperr.Unauthenticated, "account disabled")
+	}
+	if now.Sub(sess.LastSeenAt) >= sessionTouchInterval {
+		if err := s.store.TouchSession(ctx, h, now, now.Add(s.cfg.SessionIdle)); err != nil {
+			s.log.WarnContext(ctx, "touch session failed", obs.FieldError, err)
+		}
+	}
+	return u, s.principalFor(u), nil
+}
+
+func (s *Service) TokenPrincipal(ctx context.Context, secret string) (engine.Principal, error) {
+	if !LooksLikeToken(secret) {
+		return engine.Principal{}, apperr.New(apperr.Unauthenticated, "invalid token")
+	}
+	now := s.clock.Now()
+	key := string(HashSecret(secret))
+	s.mu.Lock()
+	cached, ok := s.tokens[key]
+	s.mu.Unlock()
+	if ok && now.Before(cached.until) {
+		return cached.principal, nil
+	}
+	t, err := s.store.FindTokenByHash(ctx, HashSecret(secret))
+	if err != nil {
+		if apperr.Is(err, apperr.NotFound) {
+			return engine.Principal{}, apperr.New(apperr.Unauthenticated, "invalid token")
+		}
+		return engine.Principal{}, err
+	}
+	if t.RevokedAt != nil || !now.Before(t.ExpiresAt) {
+		return engine.Principal{}, apperr.New(apperr.Unauthenticated, "token expired or revoked")
+	}
+	var p engine.Principal
+	if t.OwnerUserID != nil {
+		u, err := s.store.GetUser(ctx, *t.OwnerUserID)
+		if err != nil {
+			return engine.Principal{}, err
+		}
+		if u.Status != StatusActive {
+			return engine.Principal{}, apperr.New(apperr.Unauthenticated, "token owner is disabled")
+		}
+		p = s.principalFor(u)
+	} else {
+		p = engine.Principal{Username: "group:" + t.OwnerGroup, Groups: []string{t.OwnerGroup}, Admin: t.OwnerGroup == s.cfg.AdminGroup}
+	}
+	p.ViaToken = true
+	p.TokenScopes = t.Scopes
+	p.TokenRepos = t.Repositories
+	s.mu.Lock()
+	s.tokens[key] = cachedToken{principal: p, tokenID: t.ID, until: now.Add(tokenCacheTTL)}
+	s.mu.Unlock()
+	if t.LastUsedAt == nil || now.Sub(*t.LastUsedAt) > time.Hour {
+		if err := s.store.TouchToken(ctx, t.ID, now); err != nil {
+			s.log.WarnContext(ctx, "touch token failed", obs.FieldError, err)
+		}
+	}
+	return p, nil
+}
+
+func (s *Service) forgetTokens() {
+	s.mu.Lock()
+	s.tokens = map[string]cachedToken{}
+	s.mu.Unlock()
+}
+
+func (s *Service) ChangePassword(ctx context.Context, userID int64, current, next string) error {
+	u, err := s.store.GetUser(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if u.Source != SourceLocal {
+		return apperr.New(apperr.Invalid, "only local accounts have passwords")
+	}
+	if !VerifyPassword(u.PasswordHash, current) {
+		return apperr.New(apperr.Invalid, "current password is incorrect")
+	}
+	if current == next {
+		return apperr.New(apperr.Invalid, "new password must differ from the current one")
+	}
+	if err := s.ValidatePassword(next); err != nil {
+		return err
+	}
+	hash, err := HashPassword(next)
+	if err != nil {
+		return apperr.Wrap(apperr.Internal, "hash password", err)
+	}
+	u.PasswordHash = hash
+	u.MustChangePassword = false
+	u.UpdatedAt = s.clock.Now()
+	if err := s.store.UpdateUser(ctx, u); err != nil {
+		return err
+	}
+	s.Audit(ctx, AuditEntry{Actor: u.Username, Action: "password_change", Result: "success"})
+	return nil
+}
+
+type CreateTokenRequest struct {
+	Name         string
+	Scopes       []engine.Action
+	Repositories []string
+	ExpiresIn    time.Duration
+	OwnerGroup   string
+}
+
+func (s *Service) CreateToken(ctx context.Context, who engine.Principal, req CreateTokenRequest) (string, Token, error) {
+	if who.Anonymous || who.ViaToken {
+		return "", Token{}, apperr.New(apperr.Forbidden, "tokens can only be created from a portal session")
+	}
+	req.Name = strings.TrimSpace(req.Name)
+	if req.Name == "" || len(req.Name) > 128 {
+		return "", Token{}, apperr.New(apperr.Invalid, "token name must be 1 to 128 characters")
+	}
+	if len(req.Scopes) == 0 {
+		return "", Token{}, apperr.New(apperr.Invalid, "at least one scope is required")
+	}
+	for _, sc := range req.Scopes {
+		if sc != engine.ActionRead && sc != engine.ActionWrite && sc != engine.ActionDelete {
+			return "", Token{}, apperr.New(apperr.Invalid, "scope must be read, write or delete")
+		}
+	}
+	def, max := personalTokenDefault, personalTokenMax
+	if req.OwnerGroup != "" {
+		if !slices.Contains(who.Groups, req.OwnerGroup) {
+			return "", Token{}, apperr.New(apperr.Forbidden, "you can only create tokens for groups you belong to")
+		}
+		def, max = groupTokenDefault, groupTokenMax
+	}
+	if req.ExpiresIn <= 0 {
+		req.ExpiresIn = def
+	}
+	if req.ExpiresIn > max {
+		return "", Token{}, apperr.New(apperr.Invalid, "token lifetime exceeds the allowed maximum")
+	}
+	secret, err := NewTokenSecret()
+	if err != nil {
+		return "", Token{}, apperr.Wrap(apperr.Internal, "generate token", err)
+	}
+	now := s.clock.Now()
+	t := Token{
+		Name: req.Name, Hash: HashSecret(secret), DisplayPrefix: secret[:len(TokenPrefix)+4],
+		Scopes: dedupeActions(req.Scopes), Repositories: req.Repositories,
+		ExpiresAt: now.Add(req.ExpiresIn), CreatedBy: who.Username, CreatedAt: now,
+	}
+	if req.OwnerGroup != "" {
+		t.OwnerGroup = req.OwnerGroup
+	} else {
+		uid := who.UserID
+		t.OwnerUserID = &uid
+	}
+	created, err := s.store.CreateToken(ctx, t)
+	if err != nil {
+		return "", Token{}, err
+	}
+	s.Audit(ctx, AuditEntry{Actor: who.Username, Action: "token_create", Result: "success", Details: map[string]any{"token_id": created.ID, "name": created.Name}})
+	return secret, created, nil
+}
+
+func dedupeActions(in []engine.Action) []engine.Action {
+	out := make([]engine.Action, 0, len(in))
+	for _, a := range in {
+		if !slices.Contains(out, a) {
+			out = append(out, a)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func (s *Service) ListTokens(ctx context.Context, who engine.Principal) ([]Token, error) {
+	return s.store.ListTokens(ctx, who.UserID, who.Groups)
+}
+
+func (s *Service) RevokeToken(ctx context.Context, who engine.Principal, id int64) error {
+	t, err := s.store.GetToken(ctx, id)
+	if err != nil {
+		return err
+	}
+	owns := (t.OwnerUserID != nil && *t.OwnerUserID == who.UserID) || (t.OwnerGroup != "" && slices.Contains(who.Groups, t.OwnerGroup))
+	if !owns && !who.Admin {
+		return apperr.New(apperr.NotFound, "token not found")
+	}
+	if err := s.store.RevokeToken(ctx, id, s.clock.Now()); err != nil {
+		return err
+	}
+	s.forgetTokens()
+	s.Audit(ctx, AuditEntry{Actor: who.Username, Action: "token_revoke", Result: "success", Details: map[string]any{"token_id": id}})
+	return nil
+}
