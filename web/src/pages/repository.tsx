@@ -42,6 +42,29 @@ function Breadcrumbs({ repo, path }: { repo: string; path: string }) {
   );
 }
 
+function GroupMembers({ repo }: { repo: Repository }) {
+  const { t } = useTranslation();
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("browse.groupTitle")}</CardTitle>
+        <CardDescription>{t("browse.groupHint")}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ol className="ml-4 list-decimal text-sm">
+          {(repo.members ?? []).map((m) => (
+            <li key={m}>
+              <Link className="text-primary hover:underline" to={`/repositories/${m}`}>
+                {m}
+              </Link>
+            </li>
+          ))}
+        </ol>
+      </CardContent>
+    </Card>
+  );
+}
+
 function Browser({ repository }: { repository: Repository }) {
   const { t, i18n } = useTranslation();
   const repo = repository.name;
@@ -251,7 +274,7 @@ export function RepositoryPage() {
         }
       />
       <div className="grid gap-6 lg:grid-cols-[1fr_24rem]">
-        <Browser repository={repo} />
+        {repo.type === "group" ? <GroupMembers repo={repo} /> : <Browser repository={repo} />}
         {repo.format === "go" ? <GoSetup repo={repo} canPublish={canUpload} /> : <MavenSetup repo={repo} />}
       </div>
     </div>

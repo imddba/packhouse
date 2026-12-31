@@ -62,7 +62,14 @@
   "visibility": { "public": "公开", "hidden": "隐藏", "private": "私有" },
   "userStatus": { "active": "正常", "disabled": "已禁用" },
   "scopes": { "read": "读取", "write": "写入", "delete": "删除", "admin": "管理" },
-  "browse": { "empty": "目录为空", "name": "名称", "size": "大小", "updated": "上传时间" },
+  "browse": {
+    "empty": "目录为空",
+    "name": "名称",
+    "size": "大小",
+    "updated": "上传时间",
+    "groupTitle": "组成员",
+    "groupHint": "group 仓库本身不存放文件，请浏览成员仓库；解析时按下面的顺序查找。"
+  },
   "setup": {
     "title": "客户端配置",
     "deploy": "在 pom.xml 中加入以下配置后，用 mvn deploy 发布到该仓库。",

@@ -71,7 +71,14 @@
   "visibility": { "public": "Public", "hidden": "Hidden", "private": "Private" },
   "userStatus": { "active": "Active", "disabled": "Disabled" },
   "scopes": { "read": "Read", "write": "Write", "delete": "Delete", "admin": "Admin" },
-  "browse": { "empty": "Empty directory", "name": "Name", "size": "Size", "updated": "Uploaded" },
+  "browse": {
+    "empty": "Empty directory",
+    "name": "Name",
+    "size": "Size",
+    "updated": "Uploaded",
+    "groupTitle": "Group members",
+    "groupHint": "A group has no files of its own. Browse a member repository; members are searched in this order."
+  },
   "setup": {
     "title": "Client setup",
     "deploy": "Add this to pom.xml and publish with mvn deploy.",

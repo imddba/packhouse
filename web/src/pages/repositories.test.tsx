@@ -43,6 +43,12 @@ describe("repositories", () => {
     renderAt("/repositories/maven-public");
     expect(await screen.findByText(/<mirrorOf>\*<\/mirrorOf>/)).toBeInTheDocument();
     expect(screen.getByText("maven-releases → maven-central")).toBeInTheDocument();
+    expect(screen.getByText("Group members")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "maven-central" })).toHaveAttribute(
+      "href",
+      "/repositories/maven-central",
+    );
+    expect(screen.queryByText("Empty directory")).not.toBeInTheDocument();
   });
 
   it("shows proxy upstream and an empty directory", async () => {
