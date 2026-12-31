@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"example.com/packhouse/internal/adapter/gomod"
 	"example.com/packhouse/internal/adapter/maven"
 	"example.com/packhouse/internal/api/gen"
 	"example.com/packhouse/internal/apperr"
@@ -51,6 +52,7 @@ type Server struct {
 	authz    *auth.Authorizer
 	audit    AuditLister
 	maven    *maven.Adapter
+	gomod    *gomod.Adapter
 	webhooks *webhook.Service
 	clock    clock.Clock
 	log      *slog.Logger
@@ -66,6 +68,7 @@ type Deps struct {
 	Audit      AuditLister
 	Maven      *maven.Adapter
 	Webhooks   *webhook.Service
+	Go         *gomod.Adapter
 	Clock      clock.Clock
 	Logger     *slog.Logger
 }
@@ -73,7 +76,7 @@ type Deps struct {
 func New(d Deps) *Server {
 	return &Server{
 		cfg: d.Config, eng: d.Engine, repos: d.Repos, blobs: d.Blobs, auth: d.Auth, authz: d.Authorizer,
-		audit: d.Audit, maven: d.Maven, webhooks: d.Webhooks, clock: d.Clock, log: d.Logger,
+		audit: d.Audit, maven: d.Maven, gomod: d.Go, webhooks: d.Webhooks, clock: d.Clock, log: d.Logger,
 	}
 }
 
@@ -178,7 +181,7 @@ func remoteAddr(r *http.Request) string {
 func (s *Server) GetSystemInfo(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, gen.SystemInfo{
 		Version: s.cfg.Version, Commit: s.cfg.Commit, BaseUrl: s.cfg.BaseURL,
-		Formats: []string{string(engine.FormatMaven)}, PasswordMinLength: s.auth.Config().PasswordMinLength,
+		Formats: []string{string(engine.FormatMaven), string(engine.FormatGo)}, PasswordMinLength: s.auth.Config().PasswordMinLength,
 	})
 }
 

@@ -72,6 +72,8 @@ type ProxyConfig struct {
 	ReadTimeoutSeconds    int          `json:"read_timeout_seconds"`
 	MaxConcurrency        int          `json:"max_concurrency"`
 	HTTPProxy             string       `json:"http_proxy,omitempty"`
+	SumDBName             string       `json:"sumdb_name,omitempty"`
+	SumDBURL              string       `json:"sumdb_url,omitempty"`
 	DenyPaths             []string     `json:"deny_paths,omitempty"`
 }
 

@@ -134,6 +134,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repositories/{name}/go/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["parameters"]["RepositoryName"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publish a Go module version from the portal. Requires write access to the target hosted repository. */
+        post: operations["uploadGoModule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repositories/{name}/assets/{id}": {
         parameters: {
             query?: never;
@@ -602,6 +621,10 @@ export interface components {
             auth_secret?: string;
             auth_header?: string;
             http_proxy?: string;
+            /** @description Go proxies only. Checksum database name served under /sumdb/; defaults to sum.golang.org. */
+            sumdb_name?: string;
+            /** @description Go proxies only. Checksum database URL requests are forwarded to; defaults to https://sum.golang.org. */
+            sumdb_url?: string;
             /**
              * @description Paths that are answered with 404 without contacting the upstream or reading the cache.
              *     An entry ending in `/` denies every path below it. Omit to keep the current list.
@@ -697,6 +720,17 @@ export interface components {
             classifiers?: string[];
             /** @description Extension for each file, in the same order. */
             extensions?: string[];
+        };
+        GoUploadForm: {
+            module: string;
+            version: string;
+            /**
+             * Format: binary
+             * @description The go.mod file; derived from the zip when omitted.
+             */
+            mod?: string;
+            /** Format: binary */
+            zip: string;
         };
         UploadResult: {
             repository: string;
@@ -1214,6 +1248,33 @@ export interface operations {
         requestBody: {
             content: {
                 "multipart/form-data": components["schemas"]["MavenUploadForm"];
+            };
+        };
+        responses: {
+            /** @description Uploaded files. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadResult"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    uploadGoModule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["parameters"]["RepositoryName"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["GoUploadForm"];
             };
         };
         responses: {

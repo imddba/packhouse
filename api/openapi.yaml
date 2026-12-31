@@ -192,6 +192,25 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/UploadResult" }
         default: { $ref: "#/components/responses/Error" }
+  /repositories/{name}/go/upload:
+    parameters:
+      - $ref: "#/components/parameters/RepositoryName"
+    post:
+      tags: [repositories]
+      operationId: uploadGoModule
+      summary: Publish a Go module version from the portal. Requires write access to the target hosted repository.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/GoUploadForm" }
+      responses:
+        "201":
+          description: Uploaded files.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UploadResult" }
+        default: { $ref: "#/components/responses/Error" }
   /repositories/{name}/assets/{id}:
     parameters:
       - $ref: "#/components/parameters/RepositoryName"
@@ -719,6 +738,12 @@ components:
           description: Write-only. Password, bearer token or header value.
         auth_header: { type: string }
         http_proxy: { type: string }
+        sumdb_name:
+          type: string
+          description: Go proxies only. Checksum database name served under /sumdb/; defaults to sum.golang.org.
+        sumdb_url:
+          type: string
+          description: Go proxies only. Checksum database URL requests are forwarded to; defaults to https://sum.golang.org.
         deny_paths:
           type: array
           description: |
@@ -833,6 +858,17 @@ components:
           type: array
           description: Extension for each file, in the same order.
           items: { type: string }
+    GoUploadForm:
+      type: object
+      required: [module, version, zip]
+      properties:
+        module: { type: string }
+        version: { type: string }
+        mod:
+          type: string
+          format: binary
+          description: The go.mod file; derived from the zip when omitted.
+        zip: { type: string, format: binary }
     UploadResult:
       type: object
       required: [repository, assets]

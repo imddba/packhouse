@@ -53,6 +53,7 @@ func (s *Server) toRepository(ctx context.Context, r engine.Repository, p engine
 			MetadataTtlSeconds: intPtr(c.Proxy.MetadataTTLSeconds), NegativeTtlSeconds: intPtr(c.Proxy.NegativeTTLSeconds),
 			StaleGraceSeconds: intPtr(c.Proxy.StaleGraceSeconds), AuthType: &authType,
 			AuthUsername: strPtr(c.Proxy.Auth.Username), AuthHeader: strPtr(c.Proxy.Auth.Header), HttpProxy: strPtr(c.Proxy.HTTPProxy),
+			SumdbName: strPtr(c.Proxy.SumDBName), SumdbUrl: strPtr(c.Proxy.SumDBURL),
 		}
 		if len(c.Proxy.DenyPaths) > 0 {
 			deny := slices.Clone(c.Proxy.DenyPaths)
@@ -240,6 +241,14 @@ func applyProxy(c *engine.RepoConfig, in *gen.ProxySettings) error {
 	pc.NegativeTTLSeconds = deref(in.NegativeTtlSeconds)
 	pc.StaleGraceSeconds = deref(in.StaleGraceSeconds)
 	pc.HTTPProxy = deref(in.HttpProxy)
+	pc.SumDBName = strings.TrimSpace(deref(in.SumdbName))
+	pc.SumDBURL = strings.TrimSpace(deref(in.SumdbUrl))
+	if pc.SumDBURL != "" && !strings.HasPrefix(pc.SumDBURL, "http://") && !strings.HasPrefix(pc.SumDBURL, "https://") {
+		return apperr.New(apperr.Invalid, "sumdb_url must be an http or https URL")
+	}
+	if strings.ContainsAny(pc.SumDBName, "/ ") {
+		return apperr.New(apperr.Invalid, "sumdb_name must be a host name such as sum.golang.org")
+	}
 	pc.Auth.Type = string(deref(in.AuthType))
 	pc.Auth.Username = deref(in.AuthUsername)
 	pc.Auth.Header = deref(in.AuthHeader)
@@ -360,7 +369,7 @@ func (s *Server) CreateRepository(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, apperr.New(apperr.Invalid, "repository name may contain letters, digits, dot, underscore and hyphen"))
 		return
 	}
-	if in.Format != string(engine.FormatMaven) {
+	if in.Format != string(engine.FormatMaven) && in.Format != string(engine.FormatGo) {
 		s.fail(w, r, apperr.New(apperr.Invalid, "unsupported format: "+in.Format))
 		return
 	}

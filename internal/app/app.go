@@ -11,6 +11,7 @@ import (
 	"os"
 	"time"
 
+	"example.com/packhouse/internal/adapter/gomod"
 	"example.com/packhouse/internal/adapter/maven"
 	"example.com/packhouse/internal/api"
 	"example.com/packhouse/internal/auth"
@@ -49,6 +50,7 @@ type Options struct {
 	Transport        http.RoundTripper
 	WebhookTransport http.RoundTripper
 	Portal           fs.FS
+	SumDBPolicy      gomod.SumDBPolicy
 }
 
 func New(o Options) (*App, error) {
@@ -87,12 +89,17 @@ func New(o Options) (*App, error) {
 	}, o.Logger)
 	authz := auth.NewAuthorizer(authSvc, namespaces)
 	mavenAdapter := maven.New(eng, repos, authz, o.Logger)
+	sumdb := o.SumDBPolicy
+	if sumdb == nil {
+		sumdb = gomod.NamespaceSumDB(eng.Namespaces())
+	}
+	goAdapter := gomod.New(gomod.Options{Engine: eng, Repos: repos, Authz: authz, Logger: o.Logger, Metrics: metrics, SumDBPolicy: sumdb})
 	apiServer := api.New(api.Deps{
 		Config: api.Config{
 			BaseURL: cfg.HTTP.BaseURL, BucketPrefix: cfg.S3.BucketPrefix, AutoCreateBuckets: cfg.S3.AutoCreateBuckets,
 			SecureCookies: cfg.Auth.SecureCookies, Version: buildinfo.Version, Commit: buildinfo.Commit,
 		},
-		Engine: eng, Repos: repos, Blobs: blobs, Auth: authSvc, Authorizer: authz, Audit: store, Maven: mavenAdapter,
+		Engine: eng, Repos: repos, Blobs: blobs, Auth: authSvc, Authorizer: authz, Audit: store, Maven: mavenAdapter, Go: goAdapter,
 		Webhooks: hooks, Clock: o.Clock, Logger: o.Logger,
 	})
 	portal := o.Portal
@@ -105,7 +112,7 @@ func New(o Options) (*App, error) {
 	}
 	srv := server.New(server.Deps{
 		Logger: o.Logger, Metrics: metrics, Clock: o.Clock, Repos: repos, Blobs: blobs, DB: store, Auth: authSvc,
-		API: apiServer, Adapters: []server.Adapter{mavenAdapter}, Portal: portal,
+		API: apiServer, Adapters: []server.Adapter{mavenAdapter, goAdapter}, Portal: portal,
 	})
 	return &App{
 		Config: cfg, Logger: o.Logger, Clock: o.Clock, Store: store, Blobs: blobs, Engine: eng, Repos: repos,

@@ -70,6 +70,7 @@ type Metrics struct {
 	HTTPDuration      *prometheus.HistogramVec
 	UpstreamFetches   *prometheus.CounterVec
 	CacheResults      *prometheus.CounterVec
+	Publishes         *prometheus.CounterVec
 	NamespaceRules    *prometheus.CounterVec
 	WebhookDeliveries *prometheus.CounterVec
 }
@@ -95,6 +96,10 @@ func NewMetrics() *Metrics {
 			Name: "pkg_proxy_cache_results_total",
 			Help: "Proxy cache lookups by repository and result.",
 		}, []string{"repo", "result"}),
+		Publishes: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "pkg_publishes_total",
+			Help: "Publish requests by repository, format, file kind and result.",
+		}, []string{"repo", "format", "kind", "result"}),
 		NamespaceRules: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "pkg_namespace_rule_hits_total",
 			Help: "Dependency confusion rule hits by repository and rule.",
@@ -107,7 +112,7 @@ func NewMetrics() *Metrics {
 	reg.MustRegister(
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
-		m.HTTPRequests, m.HTTPDuration, m.UpstreamFetches, m.CacheResults, m.NamespaceRules, m.WebhookDeliveries,
+		m.HTTPRequests, m.HTTPDuration, m.UpstreamFetches, m.CacheResults, m.Publishes, m.NamespaceRules, m.WebhookDeliveries,
 	)
 	return m
 }

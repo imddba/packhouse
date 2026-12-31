@@ -97,6 +97,47 @@ function initial(): Db {
         can_admin: true,
         created_at: now,
       },
+      {
+        name: "go-hosted",
+        format: "go",
+        type: "hosted",
+        url: "http://localhost:8080/repository/go-hosted/",
+        visibility: "private",
+        write_policy: "deny_redeploy",
+        allowed_names: ["git.example.com/team/*", "git.example.com/infra/..."],
+        can_write: true,
+        can_admin: true,
+        created_at: now,
+      },
+      {
+        name: "go-proxy",
+        format: "go",
+        type: "proxy",
+        url: "http://localhost:8080/repository/go-proxy/",
+        visibility: "public",
+        proxy: {
+          upstream_url: "https://proxy.golang.org",
+          mode: "online",
+          auth_type: "",
+          sumdb_name: "sum.golang.org",
+          sumdb_url: "https://sum.golang.org",
+        },
+        can_write: false,
+        can_admin: true,
+        created_at: now,
+      },
+      {
+        name: "go-group",
+        format: "go",
+        type: "group",
+        url: "http://localhost:8080/repository/go-group/",
+        visibility: "public",
+        members: ["go-hosted", "go-proxy"],
+        write_member: "go-hosted",
+        can_write: true,
+        can_admin: true,
+        created_at: now,
+      },
     ],
     tokens: [
       {
@@ -298,7 +339,7 @@ const handlers = [
       version: "0.1.0",
       commit: "abc",
       base_url: "http://localhost",
-      formats: ["maven"],
+      formats: ["maven", "go"],
       password_min_length: 12,
     }),
   ),
@@ -358,6 +399,18 @@ const handlers = [
     const path = new URL(request.url).searchParams.get("path") ?? "";
     return HttpResponse.json({ items: db.browse[path] ?? [] });
   }),
+  http.post("*/api/v1/repositories/:name/go/upload", ({ params }) =>
+    HttpResponse.json(
+      {
+        repository: params.name === "go-group" ? "go-hosted" : String(params.name),
+        assets: [
+          { ...asset("git.example.com/team/lib/@v/v1.2.3.mod", 31), repository: "go-hosted" },
+          { ...asset("git.example.com/team/lib/@v/v1.2.3.zip", 32), repository: "go-hosted" },
+        ],
+      },
+      { status: 201 },
+    ),
+  ),
   http.delete("*/api/v1/repositories/:name/assets/:id", () => new HttpResponse(null, { status: 204 })),
   http.get("*/api/v1/components", ({ request }) => {
     const url = new URL(request.url);

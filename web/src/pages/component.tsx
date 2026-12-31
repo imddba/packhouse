@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useComponent, useDeleteAsset } from "@/features/components";
+import { goGetSnippet } from "@/features/gomod";
 import { dependencySnippet, fileName, splitCoordinates } from "@/features/maven";
 import type { PurgeRequest, PurgeResult } from "@/features/purge";
 import { useRepository } from "@/features/repositories";
@@ -95,6 +96,12 @@ function AssetRow({
   );
 }
 
+function usageSnippet(format: string, name: string, version: string): string {
+  if (format === "go") return goGetSnippet(name, version);
+  const { groupId, artifactId } = splitCoordinates(name);
+  return dependencySnippet(groupId, artifactId, version);
+}
+
 export function ComponentPage() {
   const { t, i18n } = useTranslation();
   const { id = "" } = useParams();
@@ -104,7 +111,6 @@ export function ComponentPage() {
   const [purged, setPurged] = useState<PurgeResult | null>(null);
   if (isPending) return <Loading />;
   if (!data) return <ErrorMessage error={error} />;
-  const { groupId, artifactId } = splitCoordinates(data.name);
   const onPurge = repo.data?.can_admin ? setTarget : undefined;
   return (
     <div className="grid gap-6">
@@ -149,7 +155,7 @@ export function ComponentPage() {
             <CardTitle>{t("component.usage")}</CardTitle>
           </CardHeader>
           <CardContent>
-            <CodeBlock code={dependencySnippet(groupId, artifactId, data.latest_version)} />
+            <CodeBlock code={usageSnippet(data.format, data.name, data.latest_version)} />
           </CardContent>
         </Card>
       ) : null}

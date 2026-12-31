@@ -32,7 +32,7 @@ func TestListAndGetRepositoriesRespectRoles(t *testing.T) {
 			t.Fatalf("anonymous view leaks privileges: %+v", r)
 		}
 	}
-	if strings.Join(names, ",") != "maven-central,maven-public,maven-releases,maven-snapshots" {
+	if strings.Join(names, ",") != "go-group,go-hosted,go-proxy,maven-central,maven-public,maven-releases,maven-snapshots" {
 		t.Fatalf("repositories = %v", names)
 	}
 	admin := env.Admin(t)
@@ -150,7 +150,7 @@ func TestHostedRepositoryLifecycle(t *testing.T) {
 	}
 	list = repoList{}
 	admin.JSON(http.MethodGet, "/api/v1/repositories", nil, &list)
-	if len(list.Items) != 6 {
+	if len(list.Items) != 9 {
 		t.Fatalf("admin sees %d repositories", len(list.Items))
 	}
 	expectError(t, admin, http.MethodPut, "/api/v1/repositories/team-libs", map[string]any{"visibility": "nope"}, http.StatusBadRequest, apperr.Invalid)

@@ -47,8 +47,19 @@ Maven 的 `~/.m2/settings.xml`：
 
 `PKG_TOKEN` 在门户的“访问令牌”页面创建。
 
+Go 模块（`go-hosted`、`go-proxy`、`go-group`）：
+
+```sh
+go env -w GOPROXY=http://localhost:8080/repository/go-group/
+go env -w GONOSUMDB=git.example.com
+PKG_TOKEN=pkg_xxx packhouse go-publish --repository http://localhost:8080/repository/go-hosted/ --version v1.0.0
+```
+
+客户端配置、发布工具和 CI 模板见 [Go 模块](docs/go-modules.md)。
+
 ## 文档
 
 - [AGENTS.md](AGENTS.md)：仓库结构、命令和工程规则（编码代理与新成员共用）
 - [功能设计](docs/pkg-platform-functional-design.md)、[技术选型](docs/pkg-platform-tech-selection.md)、[决策记录](docs/adr/README.md)
+- [Go 模块：客户端配置与发布](docs/go-modules.md)
 - [部署](deploy/README.md)

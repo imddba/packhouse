@@ -67,7 +67,15 @@
     "title": "客户端配置",
     "deploy": "在 pom.xml 中加入以下配置后，用 mvn deploy 发布到该仓库。",
     "resolve": "在 ~/.m2/settings.xml 中加入以下配置，所有依赖都经过该仓库解析。",
-    "tokenHint": "PKG_TOKEN 是在“访问令牌”页面创建的令牌，用户名可以任意填写。"
+    "tokenHint": "PKG_TOKEN 是在“访问令牌”页面创建的令牌，用户名可以任意填写。",
+    "goResolve": "执行以下命令，通过该仓库解析 Go 模块。",
+    "goUseGroup": "建议把 GOPROXY 指向包含该仓库的组仓库 {{name}}（{{url}}），内部模块和公共模块都从同一个地址解析。",
+    "goPrefixPlaceholder": "把 git.example.com 换成内部模块的路径前缀，多个用逗号分隔。",
+    "goProxyOnly": "GOPROXY 只能填写本平台的地址，不要追加 ,https://proxy.golang.org 或 direct。",
+    "goNoPrivate": "内部模块前缀不要写进 GOPRIVATE 或 GONOPROXY，否则 go 会绕过代理直接访问代码仓库。",
+    "goNetrc": "访问私有仓库时，在 ~/.netrc 中加入凭据：",
+    "goPublish": "在模块源码目录中用 packhouse 命令行发布版本：",
+    "goTokenHint": "把 <token> 换成在“访问令牌”页面创建的令牌，用户名可以任意填写。"
   },
   "search": {
     "title": "搜索",
@@ -93,9 +101,9 @@
     "confirmDelete": "确定删除 {{name}}？文件会进入回收站，保留期内可以恢复。"
   },
   "upload": {
-    "title": "上传 Maven 组件",
-    "description": "在浏览器中上传构件，效果与 mvn deploy 相同：遵守仓库的版本策略和覆盖规则，并自动生成元数据和校验和。",
-    "noTargets": "没有可以上传的仓库。需要对某个正式版本地仓库有写权限。",
+    "title": "上传组件",
+    "description": "在浏览器中上传包，遵守仓库的版本策略和覆盖规则，并自动生成元数据和校验和。",
+    "noTargets": "没有可以上传的仓库。需要对某个 Maven 正式版本地仓库或 Go 本地仓库有写权限。",
     "coordinates": "坐标",
     "repository": "目标仓库",
     "releaseOnly": "只支持正式版本，快照请使用 mvn deploy。",
@@ -110,7 +118,16 @@
     "noFiles": "至少选择一个文件",
     "submit": "上传",
     "done": "已上传 {{count}} 个文件到 {{repository}}",
-    "viewComponent": "查看组件"
+    "viewComponent": "查看组件",
+    "goModule": "模块",
+    "modulePath": "模块路径",
+    "goVersionHint": "规范的语义化版本，例如 v1.2.3 或 v1.2.3-rc.1。",
+    "invalidModule": "模块路径不合法",
+    "invalidGoVersion": "请使用以 v 开头的语义化版本，例如 v1.2.3",
+    "goFilesHint": "模块 zip 中的文件必须以 <module>@<version>/ 开头，选择后会自动填入模块路径和版本。不选 go.mod 时使用 zip 中的 go.mod。",
+    "moduleZip": "模块 zip",
+    "goMod": "go.mod（可选）",
+    "noZip": "请选择模块 zip"
   },
   "namespaceStatus": { "pending": "待审批", "approved": "已批准" },
   "namespaces": {
@@ -157,7 +174,7 @@
     "allRepositories": "全部",
     "create": "创建令牌",
     "created": "令牌 {{name}} 已创建。请立即复制，关闭页面后无法再次查看：",
-    "usage": "在 Maven settings.xml 的 <server> 中把它作为密码使用，用户名任意。",
+    "usage": "在 Maven settings.xml 的 <server> 中或 Go 的 ~/.netrc 中把它作为密码使用，用户名任意。",
     "empty": "还没有令牌",
     "expiresAt": "过期时间",
     "lastUsed": "最近使用",
@@ -241,7 +258,12 @@
     "time": "时间",
     "actor": "操作人",
     "target": "对象",
-    "result": "结果"
+    "result": "结果",
+    "allowedNamesHintGo": "每行一个通配符，例如 git.example.com/team/*。留空表示不限制。",
+    "sumdbName": "校验和数据库名称",
+    "sumdbNameHint": "通过 /sumdb/ 提供给 go 客户端，默认 sum.golang.org。",
+    "sumdbUrl": "校验和数据库地址",
+    "sumdbUrlHint": "校验和数据库请求转发到这个地址，默认 https://sum.golang.org。"
   },
   "purge": {
     "action": "立即清除",

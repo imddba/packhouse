@@ -10,7 +10,7 @@ import {
   splitCoordinates,
 } from "@/features/maven";
 import { uploadTargets } from "@/features/repositories";
-import { buildUploadForm, guessFile } from "@/features/upload";
+import { buildGoUploadForm, buildUploadForm, guessFile } from "@/features/upload";
 import en from "@/locales/en.json";
 import zh from "@/locales/zh-CN.json";
 import { db } from "@/test/server";
@@ -63,10 +63,29 @@ describe("helpers", () => {
     expect(form.get("group_id")).toBe("g");
     expect(form.has("packaging")).toBe(false);
     expect(splitList("a, b  c,,")).toEqual(["a", "b", "c"]);
+    const zip = new File(["z"], "v1.0.0.zip");
+    const goForm = buildGoUploadForm({ module: " a.com/m ", version: "v1.0.0" }, { zip });
+    expect(goForm.get("module")).toBe("a.com/m");
+    expect(goForm.has("mod")).toBe(false);
+    expect([...goForm.keys()]).toEqual(["module", "version", "zip"]);
+    const withMod = buildGoUploadForm(
+      { module: "a.com/m", version: "v1.0.0" },
+      { zip, mod: new File(["module a.com/m"], "go.mod") },
+    );
+    expect([...withMod.keys()]).toEqual(["module", "version", "mod", "zip"]);
   });
 
   it("selects upload targets", () => {
-    expect(uploadTargets(db.repositories).map((r) => r.name)).toEqual(["maven-releases", "maven-public"]);
+    expect(uploadTargets(db.repositories).map((r) => r.name)).toEqual([
+      "maven-releases",
+      "maven-public",
+      "go-hosted",
+      "go-group",
+    ]);
+    const goHosted = db.repositories.find((r) => r.name === "go-hosted")!;
+    expect(uploadTargets([{ ...goHosted, write_policy: "read_only" }])).toEqual([]);
+    expect(uploadTargets([{ ...goHosted, format: "npm" }])).toEqual([]);
+    expect(uploadTargets([{ ...goHosted, can_write: false }])).toEqual([]);
     expect(uploadTargets(undefined)).toEqual([]);
   });
 
