@@ -400,23 +400,6 @@ func TestFollowRedirectsDirectly(t *testing.T) {
 	}
 }
 
-func TestRefuseLinkLocal(t *testing.T) {
-	t.Parallel()
-	for _, addr := range []string{"169.254.169.254:80", "[fe80::1]:443"} {
-		if err := refuseLinkLocal("tcp", addr, nil); err == nil {
-			t.Fatalf("%s must be refused", addr)
-		}
-	}
-	for _, addr := range []string{"10.0.0.5:8081", "127.0.0.1:80", "203.0.113.7:443"} {
-		if err := refuseLinkLocal("tcp", addr, nil); err != nil {
-			t.Fatalf("%s: %v", addr, err)
-		}
-	}
-	if err := refuseLinkLocal("tcp", "no-port", nil); err == nil {
-		t.Fatal("malformed address must be refused")
-	}
-}
-
 func TestTTLDefaultsAndOverrides(t *testing.T) {
 	t.Parallel()
 	m, n, g := ttls(nil)

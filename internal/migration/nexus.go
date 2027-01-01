@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -13,6 +12,7 @@ import (
 
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/model"
+	"example.com/packhouse/internal/netguard"
 )
 
 const (
@@ -108,14 +108,7 @@ func newClient(conn Connection, transport http.RoundTripper, timeout time.Durati
 		return nil, err
 	}
 	if transport == nil {
-		transport = &http.Transport{
-			Proxy:                 http.ProxyFromEnvironment,
-			DialContext:           (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
-			TLSHandshakeTimeout:   10 * time.Second,
-			ResponseHeaderTimeout: timeout,
-			MaxIdleConnsPerHost:   4,
-			IdleConnTimeout:       90 * time.Second,
-		}
+		transport = netguard.Transport(10*time.Second, timeout, 4)
 	}
 	host := base.Host
 	return &client{base: base, conn: conn, http: &http.Client{

@@ -22,6 +22,7 @@ import (
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/clock"
 	"example.com/packhouse/internal/model"
+	"example.com/packhouse/internal/netguard"
 	"example.com/packhouse/internal/obs"
 )
 
@@ -117,10 +118,14 @@ type Service struct {
 
 func New(o Options) *Service {
 	cfg := o.Config.withDefaults()
+	transport := o.Transport
+	if transport == nil {
+		transport = netguard.Transport(cfg.Timeout, cfg.Timeout, 4)
+	}
 	return &Service{
 		store: o.Store, clock: o.Clock, log: o.Logger, metrics: o.Metrics, node: o.NodeID, cfg: cfg,
 		client: &http.Client{
-			Transport:     o.Transport,
+			Transport:     transport,
 			Timeout:       cfg.Timeout,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},

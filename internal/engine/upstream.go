@@ -5,17 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"reflect"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/clock"
+	"example.com/packhouse/internal/netguard"
 	"example.com/packhouse/internal/obs"
 )
 
@@ -156,14 +155,7 @@ func (u *Upstreams) transportFor(cfg ProxyConfig) http.RoundTripper {
 		return u.transport
 	}
 	connect := secondsOr(cfg.ConnectTimeoutSeconds, defaultConnectTimeout)
-	t := &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
-		DialContext:           (&net.Dialer{Timeout: connect, Control: refuseLinkLocal}).DialContext,
-		TLSHandshakeTimeout:   connect,
-		ResponseHeaderTimeout: secondsOr(cfg.ReadTimeoutSeconds, defaultReadTimeout),
-		MaxIdleConnsPerHost:   positiveOr(cfg.MaxConcurrency, defaultMaxConcurrency),
-		IdleConnTimeout:       90 * time.Second,
-	}
+	t := netguard.Transport(connect, secondsOr(cfg.ReadTimeoutSeconds, defaultReadTimeout), positiveOr(cfg.MaxConcurrency, defaultMaxConcurrency))
 	if cfg.HTTPProxy != "" {
 		if pu, err := url.Parse(cfg.HTTPProxy); err == nil {
 			t.Proxy = http.ProxyURL(pu)
@@ -216,17 +208,6 @@ func followRedirects(base *url.URL, auth UpstreamAuth) func(*http.Request, []*ht
 		}
 		return nil
 	}
-}
-
-func refuseLinkLocal(_, address string, _ syscall.RawConn) error {
-	host, _, err := net.SplitHostPort(address)
-	if err != nil {
-		return err
-	}
-	if ip := net.ParseIP(host); ip != nil && (ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast()) {
-		return fmt.Errorf("connection to link-local address %s refused", host)
-	}
-	return nil
 }
 
 type upstreamRequest struct {
