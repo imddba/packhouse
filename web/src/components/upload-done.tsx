@@ -1,12 +1,15 @@
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
 import type { UploadResult } from "@/api/client";
+import { ErrorMessage } from "@/components/error-message";
 import { Alert } from "@/components/ui/alert";
-import { fileName } from "@/features/maven";
+import { Button } from "@/components/ui/button";
+import type { PortalUpload } from "@/features/upload";
+import { fileName } from "@/lib/utils";
 
-export function UploadDone({ result, query }: { result: UploadResult; query: string }) {
+function UploadDone({ result, query }: { result: UploadResult; query: string }) {
   const { t } = useTranslation();
   return (
     <Alert variant="success">
@@ -26,7 +29,7 @@ export function UploadDone({ result, query }: { result: UploadResult; query: str
   );
 }
 
-export function UploadProgress({ value }: { value: number }) {
+function UploadProgress({ value }: { value: number }) {
   const { t } = useTranslation();
   return (
     <progress
@@ -35,5 +38,23 @@ export function UploadProgress({ value }: { value: number }) {
       max={100}
       value={Math.round(value * 100)}
     />
+  );
+}
+
+export function UploadFooter({ state, query }: { state: PortalUpload; query: string }) {
+  const { t } = useTranslation();
+  const { upload, progress } = state;
+  return (
+    <>
+      <ErrorMessage error={upload.error} />
+      {upload.isPending ? <UploadProgress value={progress} /> : null}
+      {upload.data ? <UploadDone result={upload.data} query={query} /> : null}
+      <div>
+        <Button type="submit" disabled={upload.isPending}>
+          <Upload />
+          {t("upload.submit")}
+        </Button>
+      </div>
+    </>
   );
 }

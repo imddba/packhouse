@@ -2,7 +2,11 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 
 import { api, unwrap } from "@/api/client";
 
-import { isChecksum } from "./maven";
+const CHECKSUM = /^(?:[0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64}|[0-9a-f]{128})$/i;
+
+export function isChecksum(q: string): boolean {
+  return CHECKSUM.test(q.trim());
+}
 
 export function useSearch(q: string, repository: string) {
   const trimmed = q.trim();

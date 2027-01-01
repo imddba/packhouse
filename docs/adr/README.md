@@ -21,3 +21,4 @@
 | [0013](0013-oidc-login.md) | OIDC 单点登录与登录方式开关 | 已接受 |
 | [0014](0014-nexus-migration.md) | Nexus 透传、双读与数据迁移任务 | 已接受 |
 | [0015](0015-format-modules.md) | 格式模块注册表与按格式的仓库设置 | 已接受 |
+| [0016](0016-portal-format-directories.md) | 门户的格式目录与格式注册表 | 已接受 |

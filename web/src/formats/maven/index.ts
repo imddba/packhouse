@@ -1,0 +1,20 @@
+import type { FormatDescriptor } from "@/formats/types";
+
+import { MavenRepositoryFields, policyKey, toSettings, toValues, versionPolicy } from "./settings";
+import { MavenSetup } from "./setup";
+import { dependencySnippet } from "./snippets";
+import { MavenUploadForm } from "./upload-form";
+
+export const maven: FormatDescriptor = {
+  name: "maven",
+  label: "Maven",
+  upstreamPlaceholder: "https://repo1.maven.org/maven2/",
+  allowedNamesHintKey: "maven:allowedNamesHint",
+  SetupPanel: MavenSetup,
+  UploadForm: MavenUploadForm,
+  acceptsUpload: (hosted) => versionPolicy(hosted) !== "snapshot",
+  policyKey,
+  usageSnippet: dependencySnippet,
+  namespace: { placeholder: "com.company.team", hintKey: "maven:namespace.prefixHint" },
+  settings: { toValues, toSettings, Fields: MavenRepositoryFields },
+};

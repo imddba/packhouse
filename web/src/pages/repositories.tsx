@@ -7,7 +7,8 @@ import { Empty, Loading, PageHeader } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useRepositories, versionPolicy } from "@/features/repositories";
+import { useRepositories } from "@/features/repositories";
+import { formatOf } from "@/formats";
 
 export function RepositoriesPage() {
   const { t } = useTranslation();
@@ -34,31 +35,32 @@ export function RepositoriesPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {data.map((r) => (
-                  <TableRow key={r.name}>
-                    <TableCell className="font-medium">
-                      <Link
-                        className="text-primary hover:underline"
-                        to={`/repositories/${encodeURIComponent(r.name)}`}
-                      >
-                        {r.name}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{r.format}</TableCell>
-                    <TableCell>
-                      <Badge variant="secondary">{t(`repositoryType.${r.type}`)}</Badge>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {r.type === "hosted" && versionPolicy(r) ? t(`versionPolicy.${versionPolicy(r)}`) : "-"}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-1">
-                        <code className="truncate font-mono text-xs">{r.url}</code>
-                        <CopyButton value={r.url} />
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {data.map((r) => {
+                  const policy = formatOf(r.format).policyKey?.(r);
+                  return (
+                    <TableRow key={r.name}>
+                      <TableCell className="font-medium">
+                        <Link
+                          className="text-primary hover:underline"
+                          to={`/repositories/${encodeURIComponent(r.name)}`}
+                        >
+                          {r.name}
+                        </Link>
+                      </TableCell>
+                      <TableCell>{r.format}</TableCell>
+                      <TableCell>
+                        <Badge variant="secondary">{t(`repositoryType.${r.type}`)}</Badge>
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">{policy ? t(policy) : "-"}</TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-1">
+                          <code className="truncate font-mono text-xs">{r.url}</code>
+                          <CopyButton value={r.url} />
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           )}

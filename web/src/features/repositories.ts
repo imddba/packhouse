@@ -2,10 +2,6 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 
 import { api, unwrap, type Repository, type RepositoryInput, type RepositoryUpdate } from "@/api/client";
 
-export function versionPolicy(r: Repository) {
-  return r.settings?.maven?.version_policy;
-}
-
 export function useRepositories() {
   return useQuery({
     queryKey: ["repositories"],
@@ -60,16 +56,4 @@ export function useDeleteRepository() {
     mutationFn: (name: string) => unwrap(api.DELETE("/repositories/{name}", { params: { path: { name } } })),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["repositories"] }),
   });
-}
-
-function canUpload(r: Repository): boolean {
-  if (!r.can_write) return false;
-  if (r.type === "group") return !!r.write_member && (r.format === "maven" || r.format === "go");
-  if (r.type !== "hosted" || r.write_policy === "read_only") return false;
-  if (r.format === "go") return true;
-  return r.format === "maven" && versionPolicy(r) !== "snapshot";
-}
-
-export function uploadTargets(repos: Repository[] | undefined): Repository[] {
-  return (repos ?? []).filter(canUpload);
 }

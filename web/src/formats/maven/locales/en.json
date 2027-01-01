@@ -1,0 +1,30 @@
+{
+  "setup": {
+    "deploy": "Add this to pom.xml and publish with mvn deploy.",
+    "resolve": "Add this to ~/.m2/settings.xml to resolve every dependency through this repository.",
+    "tokenHint": "PKG_TOKEN is a token created on the Tokens page; any username works."
+  },
+  "upload": {
+    "coordinates": "Coordinates",
+    "releaseOnly": "Release versions only; publish snapshots with mvn deploy.",
+    "generatePom": "Generate a POM when none is uploaded",
+    "pomIncluded": "A POM file is included",
+    "invalidCoordinate": "Only letters, digits, dots, underscores and hyphens",
+    "noSnapshot": "Snapshot versions cannot be uploaded from the portal",
+    "filesHint": "Leave the classifier empty for the main artifact; sources and javadoc are the usual classifiers. Extensions are detected from file names.",
+    "chooseFiles": "Choose files",
+    "noFiles": "Choose at least one file"
+  },
+  "settings": {
+    "versionPolicy": "Version policy"
+  },
+  "versionPolicy": {
+    "release": "Release",
+    "snapshot": "Snapshot",
+    "mixed": "Mixed"
+  },
+  "allowedNamesHint": "One glob per line, e.g. com/company/*. Empty means unrestricted.",
+  "namespace": {
+    "prefixHint": "groupId prefix, e.g. com.company"
+  }
+}

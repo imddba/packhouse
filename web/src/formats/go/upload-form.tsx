@@ -1,20 +1,21 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FileArchive, Trash2, Upload } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
-import { ErrorMessage } from "@/components/error-message";
 import { Field } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
-import { UploadDone, UploadProgress } from "@/components/upload-done";
-import { GO_MODULE, GO_VERSION, parseGoModModule, readZipPrefix, versionFromZipName } from "@/features/gomod";
-import { uploadGo } from "@/features/upload";
+import { UploadFooter } from "@/components/upload-done";
+import { usePortalUpload } from "@/features/upload";
+import type { UploadFormProps } from "@/formats/types";
 import { formatBytes } from "@/lib/utils";
+
+import { GO_MODULE, GO_VERSION, parseGoModModule, readZipPrefix, versionFromZipName } from "./module";
+import { buildGoForm } from "./upload";
 
 function FilePicker({
   label,
@@ -70,17 +71,19 @@ function FilePicker({
   );
 }
 
-export function GoUploadForm({ repository, picker }: { repository: string; picker: ReactNode }) {
-  const { t } = useTranslation();
-  const qc = useQueryClient();
+export function GoUploadForm({ repository, picker }: UploadFormProps) {
+  const { t } = useTranslation("go");
   const [zip, setZip] = useState<File>();
   const [mod, setMod] = useState<File>();
   const [missingZip, setMissingZip] = useState(false);
-  const [progress, setProgress] = useState(0);
+  const state = usePortalUpload(repository, () => {
+    setZip(undefined);
+    setMod(undefined);
+  });
 
   const schema = z.object({
     module: z.string().trim().regex(GO_MODULE, t("upload.invalidModule")),
-    version: z.string().trim().regex(GO_VERSION, t("upload.invalidGoVersion")),
+    version: z.string().trim().regex(GO_VERSION, t("upload.invalidVersion")),
   });
   type Values = z.infer<typeof schema>;
   const form = useForm<Values>({
@@ -88,19 +91,6 @@ export function GoUploadForm({ repository, picker }: { repository: string; picke
     defaultValues: { module: "", version: "" },
   });
   const errors = form.formState.errors;
-
-  const upload = useMutation({
-    mutationFn: ({ values, file }: { values: Values; file: File }) => {
-      setProgress(0);
-      return uploadGo(repository, values, { zip: file, mod }, setProgress);
-    },
-    onSuccess: () => {
-      setZip(undefined);
-      setMod(undefined);
-      void qc.invalidateQueries({ queryKey: ["components"] });
-      void qc.invalidateQueries({ queryKey: ["browse"] });
-    },
-  });
 
   const fill = (name: keyof Values, value: string, overwrite: boolean) => {
     if (!value || (!overwrite && form.getValues(name).trim())) return;
@@ -127,21 +117,21 @@ export function GoUploadForm({ repository, picker }: { repository: string; picke
       onSubmit={form.handleSubmit(
         (values) => {
           setMissingZip(!zip);
-          if (zip) upload.mutate({ values, file: zip });
+          if (zip) state.upload.mutate(buildGoForm(values, { zip, mod }));
         },
         () => setMissingZip(!zip),
       )}
     >
       <Card>
         <CardHeader>
-          <CardTitle>{t("upload.goModule")}</CardTitle>
+          <CardTitle>{t("upload.module")}</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           {picker}
           <Field label={t("upload.modulePath")} error={errors.module?.message}>
             <Input placeholder="git.example.com/team/lib" {...form.register("module")} />
           </Field>
-          <Field label="version" error={errors.version?.message} hint={t("upload.goVersionHint")}>
+          <Field label="version" error={errors.version?.message} hint={t("upload.versionHint")}>
             <Input placeholder="v1.2.3" {...form.register("version")} />
           </Field>
         </CardContent>
@@ -149,7 +139,7 @@ export function GoUploadForm({ repository, picker }: { repository: string; picke
       <Card>
         <CardHeader>
           <CardTitle>{t("upload.files")}</CardTitle>
-          <CardDescription>{t("upload.goFilesHint")}</CardDescription>
+          <CardDescription>{t("upload.filesHint")}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3">
           <FilePicker
@@ -169,15 +159,7 @@ export function GoUploadForm({ repository, picker }: { repository: string; picke
           />
         </CardContent>
       </Card>
-      <ErrorMessage error={upload.error} />
-      {upload.isPending ? <UploadProgress value={progress} /> : null}
-      {upload.data ? <UploadDone result={upload.data} query={form.getValues("module")} /> : null}
-      <div>
-        <Button type="submit" disabled={upload.isPending}>
-          <Upload />
-          {t("upload.submit")}
-        </Button>
-      </div>
+      <UploadFooter state={state} query={form.getValues("module")} />
     </form>
   );
 }

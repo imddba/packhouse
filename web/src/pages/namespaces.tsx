@@ -23,18 +23,13 @@ import {
   type NamespaceStatus,
 } from "@/features/namespaces";
 import { useSession } from "@/features/session";
-
-const FORMATS = ["maven", "go"] as const;
-const PLACEHOLDERS: Record<(typeof FORMATS)[number], string> = {
-  maven: "com.company.team",
-  go: "git.example.com/team/",
-};
+import { defaultFormat, formatOf, namespaceFormats } from "@/formats";
 
 function RequestForm({ groups }: { groups: string[] }) {
   const { t } = useTranslation();
   const create = useRequestNamespace();
   const schema = z.object({
-    format: z.enum(FORMATS),
+    format: z.string(),
     prefix: z.string().trim().min(1, t("validation.required")),
     ownerGroup: z.string().min(1, t("validation.required")),
   });
@@ -42,9 +37,9 @@ function RequestForm({ groups }: { groups: string[] }) {
   type Output = z.output<typeof schema>;
   const form = useForm<Values, unknown, Output>({
     resolver: zodResolver(schema),
-    defaultValues: { format: "maven", prefix: "", ownerGroup: "" },
+    defaultValues: { format: defaultFormat, prefix: "", ownerGroup: "" },
   });
-  const format = useWatch({ control: form.control, name: "format" });
+  const rules = formatOf(useWatch({ control: form.control, name: "format" })).namespace;
   const errors = form.formState.errors;
 
   const onSubmit = form.handleSubmit((v) =>
@@ -70,19 +65,19 @@ function RequestForm({ groups }: { groups: string[] }) {
         <form className="grid gap-4 md:grid-cols-3" onSubmit={onSubmit} noValidate>
           <Field label={t("namespaces.format")}>
             <Select {...form.register("format")}>
-              {FORMATS.map((f) => (
-                <option key={f} value={f}>
-                  {t(`namespaces.formats.${f}`)}
+              {namespaceFormats().map((f) => (
+                <option key={f.name} value={f.name}>
+                  {f.label}
                 </option>
               ))}
             </Select>
           </Field>
           <Field
             label={t("namespaces.prefix")}
-            hint={t(`namespaces.prefixHint.${format}`)}
+            hint={rules ? t(rules.hintKey) : undefined}
             error={errors.prefix?.message}
           >
-            <Input placeholder={PLACEHOLDERS[format]} {...form.register("prefix")} />
+            <Input placeholder={rules?.placeholder} {...form.register("prefix")} />
           </Field>
           <Field label={t("namespaces.ownerGroup")} error={errors.ownerGroup?.message}>
             <Select {...form.register("ownerGroup")}>

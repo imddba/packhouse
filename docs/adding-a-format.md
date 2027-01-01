@@ -19,11 +19,15 @@
    - 格式契约测试：在适配器包里加 `contract_integration_test.go`，实现 `internal/testkit/formattest.Fixture`（怎样构造包和版本、发布用哪些协议路径、下载和元数据路径、门户表单、导入文件、组件名、升序版本列表、命名空间前缀），调用 `formattest.Run`。它检查 hosted 发布下载、禁止覆盖、经 group 下载、门户上传、导入幂等、组件接口的版本顺序和命名空间规则一。
    - 协议端到端测试：`test/e2e/formats/npm/`（`format.yaml`、`run.sh`、夹具），用真实客户端跑；目录名同时是提交范围。
    - 本地试用：`dev/try/formats/npm/`，包括 `Dockerfile`（带真实客户端的官方镜像）、`format.env`（`NAMESPACE`、`NEEDS_PACKHOUSE`）和 `try.sh`。`try.sh` 按 `COUNT`、`VERSIONS` 上传固定名称的测试包（已存在就跳过），用空的本地缓存构建并运行一个依赖这些包的应用，最后把 `包数 上传数 跳过数 下载文件数 ok|failed` 写进 `$TRY_OUT`。参考 `dev/try/formats/maven/`。
-6. **门户**：仓库表单的格式设置、上传页的表单、仓库页的使用说明，文案中英文都放在 `web/src/locales/`。
+6. **门户**：格式代码都在 `web/src/formats/npm/`，页面不用改，背景见 ADR 0016。参考 `web/src/formats/go/`。
+   - `index.ts` 导出一个 `FormatDescriptor`（`web/src/formats/types.ts`）：`name`（等于格式名）、`label`、`upstreamPlaceholder`、`allowedNamesHintKey`、`SetupPanel`（仓库页的客户端配置，需要查其他仓库时自己用 `useRepositories`），以及按需的 `UploadForm`（用 `usePortalUpload` 和 `UploadFooter`，只负责字段和构造 `POST /repositories/{name}/upload` 的 multipart 表单，字段与规范的 `NpmUploadForm` 一致）、`acceptsUpload`（hosted 仓库能否从门户上传）、`policyKey`、`usageSnippet`（组件页的使用示例）、`namespace`（格式支持命名空间时的前缀占位和提示）、`settings`（格式有设置时：`toValues` 把 `settings.npm` 转成表单值，`toSettings` 按仓库类型转回，`Fields` 是仓库表单里的字段）。
+   - 注册：在 `web/src/formats/index.ts` 的 `formats` 里加 `npm`。没有注册的格式在门户里按通用界面显示。
+   - 文案：`web/src/formats/npm/locales/en.json` 和 `zh-CN.json`，自动加载为 `npm` 命名空间；组件里用 `useTranslation("npm")`，共享文案仍在 `web/src/locales/`，描述里的文案键写成 `npm:<键>`。
+   - 测试放在格式目录里：客户端配置面板、上传表单的字段和 multipart 构造、设置的 `toValues`/`toSettings` 往返、使用示例；`src/i18n.test.ts` 检查两种语言的文案键一致，`src/formats/guard.test.ts` 禁止 `src/formats` 以外出现格式名字面量和 `format === "..."` 比较。
 7. **文档**：偏离设计的地方写 ADR；新指标、日志字段、配置项按 `AGENTS.md` 的完成标准处理。
 
 ## 检查
 
 - `go test ./internal/app/` 检查 `model.Formats()` 的每种格式都注册了模块、模块实现了全部必需能力、带设置的格式在 `FormatSettings` 里有成员、bootstrap 参数和子命令不冲突；服务启动时做同样的注册检查。
-- `make test-integration` 跑格式契约测试，`make test-e2e FORMAT=npm` 跑真实客户端。
+- `make test-integration` 跑格式契约测试，`make test-e2e FORMAT=npm` 跑真实客户端，`make test-web` 跑门户的格式测试。
 - `make check` 通过后再提交。

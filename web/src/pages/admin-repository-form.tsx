@@ -13,6 +13,8 @@ import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { splitList } from "@/features/admin";
 import { useRepositories, useRepository, useSaveRepository } from "@/features/repositories";
 import { useSystemInfo } from "@/features/session";
+import { defaultFormat, formatNames, formatOf, settingsValues } from "@/formats";
+import type { SettingsValues } from "@/formats/types";
 import { RepositoryMigrationCard } from "@/pages/admin-repository-migration";
 
 type Values = {
@@ -21,7 +23,6 @@ type Values = {
   type: "hosted" | "proxy" | "group";
   visibility: "public" | "hidden" | "private";
   writePolicy: "deny_redeploy" | "allow_redeploy" | "read_only";
-  versionPolicy: "release" | "snapshot" | "mixed";
   allowedNames: string;
   maxFileSizeMiB: string;
   upstreamNameCheck: boolean;
@@ -34,26 +35,19 @@ type Values = {
   authUsername: string;
   authSecret: string;
   authHeader: string;
-  sumdbName: string;
-  sumdbUrl: string;
   writeMember: string;
+  settings: Record<string, SettingsValues>;
 };
 
 const MIB = 1024 * 1024;
 
-const UPSTREAM_PLACEHOLDER: Record<string, string> = {
-  maven: "https://repo1.maven.org/maven2/",
-  go: "https://proxy.golang.org",
-};
-
 export function toValues(r?: Repository): Values {
   return {
     name: r?.name ?? "",
-    format: r?.format ?? "maven",
+    format: r?.format ?? defaultFormat,
     type: r?.type ?? "hosted",
     visibility: r?.visibility ?? "public",
     writePolicy: r?.write_policy ?? "deny_redeploy",
-    versionPolicy: r?.settings?.maven?.version_policy ?? "release",
     allowedNames: (r?.allowed_names ?? []).join("\n"),
     maxFileSizeMiB: r?.max_file_size ? String(Math.round(r.max_file_size / MIB)) : "",
     upstreamNameCheck: r?.upstream_name_check ?? true,
@@ -66,9 +60,8 @@ export function toValues(r?: Repository): Values {
     authUsername: r?.proxy?.auth_username ?? "",
     authSecret: "",
     authHeader: r?.proxy?.auth_header ?? "",
-    sumdbName: r?.settings?.go?.sumdb_name ?? "",
-    sumdbUrl: r?.settings?.go?.sumdb_url ?? "",
     writeMember: r?.write_member ?? "",
+    settings: settingsValues(r?.settings),
   };
 }
 
@@ -79,11 +72,12 @@ export function toInput(v: Values, members: string[]): RepositoryInput {
     type: v.type,
     visibility: v.visibility,
   };
+  const settings = formatOf(v.format).settings?.toSettings(v.settings[v.format] ?? {}, v.type);
+  if (settings) base.settings = settings;
   if (v.type === "hosted") {
     return {
       ...base,
       write_policy: v.writePolicy,
-      settings: v.format === "maven" ? { maven: { version_policy: v.versionPolicy } } : undefined,
       allowed_names: splitList(v.allowedNames),
       max_file_size: v.maxFileSizeMiB ? Number(v.maxFileSizeMiB) * MIB : undefined,
       upstream_name_check: v.upstreamNameCheck,
@@ -103,10 +97,6 @@ export function toInput(v: Values, members: string[]): RepositoryInput {
         auth_secret: v.authSecret || undefined,
         auth_header: v.authHeader || undefined,
       },
-      settings:
-        v.format === "go"
-          ? { go: { sumdb_name: v.sumdbName.trim(), sumdb_url: v.sumdbUrl.trim() } }
-          : undefined,
     };
   }
   return { ...base, members, write_member: v.writeMember || undefined };
@@ -195,6 +185,9 @@ function RepositoryForm({ existing }: { existing?: Repository }) {
   const form = useForm<Values>({ defaultValues: toValues(existing) });
   const [type, format, authType] = useWatch({ control: form.control, name: ["type", "format", "authType"] });
   const editing = !!existing;
+  const descriptor = formatOf(format);
+  const SettingsFields = descriptor.settings?.Fields;
+  const settingsField = (name: string) => form.register(`settings.${format}.${name}`);
   const candidates = (repos.data ?? []).filter((r) => r.format === format && r.name !== existing?.name);
   const hostedMembers = members.filter((m) => candidates.find((c) => c.name === m)?.type === "hosted");
 
@@ -214,7 +207,7 @@ function RepositoryForm({ existing }: { existing?: Repository }) {
           </Field>
           <Field label={t("repositories.format")}>
             <Select disabled={editing} {...form.register("format")}>
-              {(info?.formats ?? ["maven"]).map((f) => (
+              {formatNames(info?.formats).map((f) => (
                 <option key={f} value={f}>
                   {f}
                 </option>
@@ -256,21 +249,8 @@ function RepositoryForm({ existing }: { existing?: Repository }) {
                 ))}
               </Select>
             </Field>
-            {format === "maven" ? (
-              <Field label={t("admin.versionPolicy")}>
-                <Select {...form.register("versionPolicy")}>
-                  {(["release", "snapshot", "mixed"] as const).map((v) => (
-                    <option key={v} value={v}>
-                      {t(`versionPolicy.${v}`)}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            ) : null}
-            <Field
-              label={t("admin.allowedNames")}
-              hint={t(format === "go" ? "admin.allowedNamesHintGo" : "admin.allowedNamesHint")}
-            >
+            {SettingsFields ? <SettingsFields type="hosted" field={settingsField} /> : null}
+            <Field label={t("admin.allowedNames")} hint={t(descriptor.allowedNamesHintKey)}>
               <Textarea rows={3} {...form.register("allowedNames")} />
             </Field>
             <Field label={t("admin.maxFileSize")}>
@@ -294,7 +274,7 @@ function RepositoryForm({ existing }: { existing?: Repository }) {
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <Field label={t("admin.upstreamUrl")}>
               <Input
-                placeholder={UPSTREAM_PLACEHOLDER[format] ?? UPSTREAM_PLACEHOLDER.maven}
+                placeholder={descriptor.upstreamPlaceholder}
                 {...form.register("upstreamUrl", { required: true })}
               />
             </Field>
@@ -336,16 +316,7 @@ function RepositoryForm({ existing }: { existing?: Repository }) {
                 <Input type="password" autoComplete="off" {...form.register("authSecret")} />
               </Field>
             ) : null}
-            {format === "go" ? (
-              <>
-                <Field label={t("admin.sumdbName")} hint={t("admin.sumdbNameHint")}>
-                  <Input placeholder="sum.golang.org" {...form.register("sumdbName")} />
-                </Field>
-                <Field label={t("admin.sumdbUrl")} hint={t("admin.sumdbUrlHint")}>
-                  <Input placeholder="https://sum.golang.org" {...form.register("sumdbUrl")} />
-                </Field>
-              </>
-            ) : null}
+            {SettingsFields ? <SettingsFields type="proxy" field={settingsField} /> : null}
           </CardContent>
         </Card>
       ) : null}
@@ -366,6 +337,7 @@ function RepositoryForm({ existing }: { existing?: Repository }) {
                 ))}
               </Select>
             </Field>
+            {SettingsFields ? <SettingsFields type="group" field={settingsField} /> : null}
           </CardContent>
         </Card>
       ) : null}

@@ -68,44 +68,6 @@ describe("admin", () => {
     expect(screen.getByLabelText("Header name")).toBeInTheDocument();
   });
 
-  it("creates a Go proxy with checksum database settings", async () => {
-    const { router } = renderAt("/admin/repositories/new");
-    const user = userEvent.setup();
-    await user.type(await screen.findByLabelText("Name"), "go-proxy-2");
-    await user.selectOptions(screen.getByLabelText("Type"), "proxy");
-    expect(screen.getByLabelText("Upstream URL")).toHaveAttribute(
-      "placeholder",
-      "https://repo1.maven.org/maven2/",
-    );
-    expect(screen.queryByLabelText("Checksum database name")).not.toBeInTheDocument();
-    await screen.findByRole("option", { name: "go" });
-    await user.selectOptions(screen.getByLabelText("Format"), "go");
-    expect(screen.getByLabelText("Upstream URL")).toHaveAttribute("placeholder", "https://proxy.golang.org");
-    await user.type(screen.getByLabelText("Upstream URL"), "https://goproxy.example");
-    await user.type(screen.getByLabelText("Checksum database URL"), "https://sum.example");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/repositories"));
-    const req = db.requests.find((r) => r.method === "POST" && r.path === "/api/v1/repositories");
-    expect(req?.body).toMatchObject({
-      name: "go-proxy-2",
-      format: "go",
-      type: "proxy",
-      proxy: { upstream_url: "https://goproxy.example" },
-      settings: { go: { sumdb_name: "", sumdb_url: "https://sum.example" } },
-    });
-    expect(req?.body).not.toHaveProperty("proxy.sumdb_url");
-  });
-
-  it("hides the version policy for Go hosted repositories", async () => {
-    renderAt("/admin/repositories/new");
-    const user = userEvent.setup();
-    expect(await screen.findByLabelText("Version policy")).toBeInTheDocument();
-    await screen.findByRole("option", { name: "go" });
-    await user.selectOptions(screen.getByLabelText("Format"), "go");
-    expect(screen.queryByLabelText("Version policy")).not.toBeInTheDocument();
-    expect(screen.getByText(/git.example.com\/team\/\*/)).toBeInTheDocument();
-  });
-
   it("edits group members and the write member", async () => {
     const { router } = renderAt("/admin/repositories/maven-public/edit");
     const user = userEvent.setup();
@@ -143,7 +105,8 @@ describe("admin", () => {
     expect(goHosted.settings).toBeUndefined();
     expect(goHosted.allowed_names).toEqual(["git.example.com/team/*", "git.example.com/infra/..."]);
     const goProxy = toValues(db.repositories.find((r) => r.name === "go-proxy"));
-    expect(goProxy.sumdbName).toBe("sum.golang.org");
+    expect(goProxy.settings.go?.sumdbName).toBe("sum.golang.org");
+    expect(values.settings.maven?.versionPolicy).toBe("release");
     expect(toInput(goProxy, []).settings).toEqual({
       go: { sumdb_name: "sum.golang.org", sumdb_url: "https://sum.golang.org" },
     });

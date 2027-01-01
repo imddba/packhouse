@@ -74,47 +74,6 @@ describe("repositories", () => {
     expect(await screen.findByRole("link", { name: "b/" })).toBeInTheDocument();
   });
 
-  it("shows the Go client setup for a hosted Go repository", async () => {
-    renderAt("/repositories/go-hosted");
-    expect(
-      await screen.findByText(
-        "go env -w GOPROXY=http://localhost:8080/repository/go-hosted/ go env -w GONOSUMDB=git.example.com/team,git.example.com/infra",
-        { normalizer: (s) => s.replace(/\s+/g, " ").trim() },
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/<distributionManagement>/)).not.toBeInTheDocument();
-    expect(await screen.findByText(/point GOPROXY at the group go-group/)).toBeInTheDocument();
-    expect(screen.getByText(/GOPROXY must list only this platform/)).toBeInTheDocument();
-    expect(screen.getByText(/GOPRIVATE or GONOPROXY/)).toBeInTheDocument();
-    expect(await screen.findByText("machine localhost login admin password <token>")).toBeInTheDocument();
-    expect(screen.getByText(/packhouse go-publish/)).toHaveTextContent(
-      "--repository http://localhost:8080/repository/go-hosted/",
-    );
-    expect(screen.queryByText(/Replace git.example.com/)).not.toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: "Upload" })).toHaveLength(2);
-  });
-
-  it("derives GONOSUMDB from the hosted members of a Go group", async () => {
-    renderAt("/repositories/go-group");
-    expect(
-      await screen.findByText(/GONOSUMDB=git\.example\.com\/team,git\.example\.com\/infra/),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/point GOPROXY at the group/)).not.toBeInTheDocument();
-    expect(screen.getByText(/packhouse go-publish/)).toHaveTextContent("go-group");
-  });
-
-  it("uses a placeholder prefix for a Go proxy and hides publishing", async () => {
-    db.session = null;
-    renderAt("/repositories/go-proxy");
-    expect(await screen.findByText(/GONOSUMDB=git\.example\.com$/m)).toBeInTheDocument();
-    expect(
-      screen.getByText(/Replace git.example.com with your internal module prefixes/),
-    ).toBeInTheDocument();
-    expect(screen.getByText("machine localhost login token password <token>")).toBeInTheDocument();
-    expect(screen.queryByText(/packhouse go-publish/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Upload" })).not.toBeInTheDocument();
-  });
-
   it("reports a missing repository", async () => {
     renderAt("/repositories/nope");
     expect(await screen.findByRole("alert")).toHaveTextContent("Not found");

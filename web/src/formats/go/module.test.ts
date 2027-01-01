@@ -14,7 +14,7 @@ import {
   parseZipPrefix,
   readZipPrefix,
   versionFromZipName,
-} from "./gomod";
+} from "./module";
 
 const repo = (name: string) => db.repositories.find((r) => r.name === name)!;
 

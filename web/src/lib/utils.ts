@@ -21,3 +21,7 @@ export function formatDate(value: string | undefined, locale: string): string {
   if (!value) return "-";
   return new Date(value).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
 }
+
+export function fileName(path: string): string {
+  return path.slice(path.lastIndexOf("/") + 1);
+}

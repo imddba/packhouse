@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router";
 
 import type { Repository } from "@/api/client";
-import { CodeBlock } from "@/components/copy-button";
 import { ErrorMessage } from "@/components/error-message";
 import { Empty, Loading, PageHeader } from "@/components/page";
 import { PurgeDialog } from "@/components/purge-dialog";
@@ -13,17 +12,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { goEnvSnippet, goPublishSnippet, internalPrefixes, netrcSnippet } from "@/features/gomod";
-import { distributionSnippet, settingsSnippet } from "@/features/maven";
 import type { PurgeResult } from "@/features/purge";
-import {
-  uploadTargets,
-  useBrowse,
-  useRepositories,
-  useRepository,
-  versionPolicy,
-} from "@/features/repositories";
-import { useSession } from "@/features/session";
+import { useBrowse, useRepository } from "@/features/repositories";
+import { formatOf, uploadTargets } from "@/formats";
 import { formatBytes, formatDate } from "@/lib/utils";
 
 function Breadcrumbs({ repo, path }: { repo: string; path: string }) {
@@ -180,69 +171,6 @@ function Browser({ repository }: { repository: Repository }) {
   );
 }
 
-function MavenSetup({ repo }: { repo: Repository }) {
-  const { t } = useTranslation();
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("setup.title")}</CardTitle>
-        <CardDescription>{t(repo.type === "hosted" ? "setup.deploy" : "setup.resolve")}</CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-3">
-        {repo.type === "hosted" ? (
-          <CodeBlock code={distributionSnippet(repo.url, versionPolicy(repo) === "snapshot")} />
-        ) : (
-          <CodeBlock code={settingsSnippet(repo.url)} />
-        )}
-        <p className="text-xs text-muted-foreground">{t("setup.tokenHint")}</p>
-      </CardContent>
-    </Card>
-  );
-}
-
-function GoSetup({ repo, canPublish }: { repo: Repository; canPublish: boolean }) {
-  const { t } = useTranslation();
-  const repos = useRepositories();
-  const session = useSession();
-  const prefixes = internalPrefixes(repo, repos.data);
-  const group =
-    repo.type === "group"
-      ? undefined
-      : repos.data?.find((r) => r.format === "go" && r.type === "group" && r.members?.includes(repo.name));
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("setup.title")}</CardTitle>
-        <CardDescription>{t("setup.goResolve")}</CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-3">
-        <CodeBlock code={goEnvSnippet(repo.url, prefixes)} />
-        {group ? (
-          <p className="text-xs text-muted-foreground">
-            {t("setup.goUseGroup", { name: group.name, url: group.url })}
-          </p>
-        ) : null}
-        {prefixes.length === 0 ? (
-          <p className="text-xs text-muted-foreground">{t("setup.goPrefixPlaceholder")}</p>
-        ) : null}
-        <ul className="ml-4 list-disc text-xs text-muted-foreground">
-          <li>{t("setup.goProxyOnly")}</li>
-          <li>{t("setup.goNoPrivate")}</li>
-        </ul>
-        <p className="text-sm">{t("setup.goNetrc")}</p>
-        <CodeBlock code={netrcSnippet(repo.url, session.data?.username ?? "token")} />
-        {canPublish ? (
-          <>
-            <p className="text-sm">{t("setup.goPublish")}</p>
-            <CodeBlock code={goPublishSnippet(repo.url)} />
-          </>
-        ) : null}
-        <p className="text-xs text-muted-foreground">{t("setup.goTokenHint")}</p>
-      </CardContent>
-    </Card>
-  );
-}
-
 export function RepositoryPage() {
   const { t } = useTranslation();
   const { name = "" } = useParams();
@@ -252,6 +180,8 @@ export function RepositoryPage() {
   if (!repo) return <ErrorMessage error={error} />;
 
   const canUpload = uploadTargets([repo]).length > 0;
+  const format = formatOf(repo.format);
+  const policy = format.policyKey?.(repo);
   return (
     <div className="grid gap-6">
       <PageHeader
@@ -260,9 +190,7 @@ export function RepositoryPage() {
           <span className="flex flex-wrap items-center gap-2">
             <Badge variant="secondary">{repo.format}</Badge>
             <Badge variant="outline">{t(`repositoryType.${repo.type}`)}</Badge>
-            {repo.type === "hosted" && versionPolicy(repo) ? (
-              <Badge variant="outline">{t(`versionPolicy.${versionPolicy(repo)}`)}</Badge>
-            ) : null}
+            {policy ? <Badge variant="outline">{t(policy)}</Badge> : null}
             {repo.type === "hosted" && repo.upstream_name_check === false ? (
               <Badge variant="outline">{t("repositories.upstreamNameCheckOff")}</Badge>
             ) : null}
@@ -281,7 +209,7 @@ export function RepositoryPage() {
       />
       <div className="grid gap-6 lg:grid-cols-[1fr_24rem]">
         {repo.type === "group" ? <GroupMembers repo={repo} /> : <Browser repository={repo} />}
-        {repo.format === "go" ? <GoSetup repo={repo} canPublish={canUpload} /> : <MavenSetup repo={repo} />}
+        <format.SetupPanel repo={repo} canPublish={canUpload} />
       </div>
     </div>
   );

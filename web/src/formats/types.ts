@@ -1,0 +1,44 @@
+import type { ComponentType, ReactNode } from "react";
+import type { UseFormRegisterReturn } from "react-hook-form";
+
+import type { Repository, Schemas } from "@/api/client";
+
+export type FormatSettings = Schemas["FormatSettings"];
+
+export type RepositoryType = Schemas["RepositoryType"];
+
+export type SettingsValues = Record<string, string>;
+
+export type SetupPanelProps = { repo: Repository; canPublish: boolean };
+
+export type UploadFormProps = { repository: string; picker: ReactNode };
+
+export type RepositoryFieldsProps = {
+  type: RepositoryType;
+  field: (name: string) => UseFormRegisterReturn;
+};
+
+export type SettingsEditor = {
+  toValues: (settings: FormatSettings | undefined) => SettingsValues;
+  toSettings: (values: SettingsValues, type: RepositoryType) => FormatSettings | undefined;
+  Fields: ComponentType<RepositoryFieldsProps>;
+};
+
+export type NamespaceRules = {
+  placeholder: string;
+  hintKey: string;
+};
+
+export type FormatDescriptor = {
+  name: string;
+  label: string;
+  upstreamPlaceholder: string;
+  allowedNamesHintKey: string;
+  SetupPanel: ComponentType<SetupPanelProps>;
+  UploadForm?: ComponentType<UploadFormProps>;
+  acceptsUpload?: (hosted: Repository) => boolean;
+  policyKey?: (repo: Repository) => string | undefined;
+  usageSnippet?: (name: string, version: string) => string;
+  namespace?: NamespaceRules;
+  settings?: SettingsEditor;
+};

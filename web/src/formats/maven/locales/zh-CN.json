@@ -1,0 +1,30 @@
+{
+  "setup": {
+    "deploy": "在 pom.xml 中加入以下配置后，用 mvn deploy 发布到该仓库。",
+    "resolve": "在 ~/.m2/settings.xml 中加入以下配置，所有依赖都经过该仓库解析。",
+    "tokenHint": "PKG_TOKEN 是在“访问令牌”页面创建的令牌，用户名可以任意填写。"
+  },
+  "upload": {
+    "coordinates": "坐标",
+    "releaseOnly": "只支持正式版本，快照请使用 mvn deploy。",
+    "generatePom": "没有 POM 时自动生成",
+    "pomIncluded": "已包含 POM 文件",
+    "invalidCoordinate": "只能包含字母、数字、点、下划线和连字符",
+    "noSnapshot": "门户上传不支持快照版本",
+    "filesHint": "主构件不填 classifier；源码包通常是 sources，文档包是 javadoc。扩展名根据文件名自动识别。",
+    "chooseFiles": "选择文件",
+    "noFiles": "至少选择一个文件"
+  },
+  "settings": {
+    "versionPolicy": "版本策略"
+  },
+  "versionPolicy": {
+    "release": "正式版",
+    "snapshot": "快照",
+    "mixed": "混合"
+  },
+  "allowedNamesHint": "每行一个通配模式，例如 com/company/*，留空表示不限制。",
+  "namespace": {
+    "prefixHint": "groupId 前缀，例如 com.company"
+  }
+}

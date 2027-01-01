@@ -1,0 +1,33 @@
+{
+  "setup": {
+    "resolve": "执行以下命令，通过该仓库解析 Go 模块。",
+    "useGroup": "建议把 GOPROXY 指向包含该仓库的组仓库 {{name}}（{{url}}），内部模块和公共模块都从同一个地址解析。",
+    "prefixPlaceholder": "把 git.example.com 换成内部模块的路径前缀，多个用逗号分隔。",
+    "proxyOnly": "GOPROXY 只能填写本平台的地址，不要追加 ,https://proxy.golang.org 或 direct。",
+    "noPrivate": "内部模块前缀不要写进 GOPRIVATE 或 GONOPROXY，否则 go 会绕过代理直接访问代码仓库。",
+    "netrc": "访问私有仓库时，在 ~/.netrc 中加入凭据：",
+    "publish": "在模块源码目录中用 packhouse 命令行发布版本：",
+    "tokenHint": "把 <token> 换成在“访问令牌”页面创建的令牌，用户名可以任意填写。"
+  },
+  "upload": {
+    "module": "模块",
+    "modulePath": "模块路径",
+    "versionHint": "规范的语义化版本，例如 v1.2.3 或 v1.2.3-rc.1。",
+    "invalidModule": "模块路径不合法",
+    "invalidVersion": "请使用以 v 开头的语义化版本，例如 v1.2.3",
+    "filesHint": "模块 zip 中的文件必须以 <module>@<version>/ 开头，选择后会自动填入模块路径和版本。不选 go.mod 时使用 zip 中的 go.mod。",
+    "moduleZip": "模块 zip",
+    "goMod": "go.mod（可选）",
+    "noZip": "请选择模块 zip"
+  },
+  "allowedNamesHint": "每行一个通配符，例如 git.example.com/team/*。留空表示不限制。",
+  "settings": {
+    "sumdbName": "校验和数据库名称",
+    "sumdbNameHint": "通过 /sumdb/ 提供给 go 客户端，默认 sum.golang.org。",
+    "sumdbUrl": "校验和数据库地址",
+    "sumdbUrlHint": "校验和数据库请求转发到这个地址，默认 https://sum.golang.org。"
+  },
+  "namespace": {
+    "prefixHint": "模块路径前缀，例如 git.example.com/"
+  }
+}

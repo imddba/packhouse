@@ -1,0 +1,33 @@
+{
+  "setup": {
+    "resolve": "Run these commands to resolve Go modules through this repository.",
+    "useGroup": "Recommended: point GOPROXY at the group {{name}} ({{url}}) so internal and public modules resolve through one URL.",
+    "prefixPlaceholder": "Replace git.example.com with your internal module prefixes, comma separated.",
+    "proxyOnly": "GOPROXY must list only this platform: do not append ,https://proxy.golang.org or direct.",
+    "noPrivate": "Do not put internal module prefixes in GOPRIVATE or GONOPROXY, otherwise go bypasses the proxy and fetches from version control directly.",
+    "netrc": "For private repositories, add your credentials to ~/.netrc:",
+    "publish": "Publish a module version from its source directory with the packhouse CLI:",
+    "tokenHint": "Replace <token> with a token created on the Tokens page; any username works."
+  },
+  "upload": {
+    "module": "Module",
+    "modulePath": "Module path",
+    "versionHint": "Canonical semantic version, e.g. v1.2.3 or v1.2.3-rc.1.",
+    "invalidModule": "Not a valid module path",
+    "invalidVersion": "Use a semantic version starting with v, e.g. v1.2.3",
+    "filesHint": "Entries in the module zip must start with <module>@<version>/; module path and version are filled in from the zip. Without a go.mod file the one in the zip is used.",
+    "moduleZip": "Module zip",
+    "goMod": "go.mod (optional)",
+    "noZip": "Choose the module zip"
+  },
+  "allowedNamesHint": "One glob per line, e.g. git.example.com/team/*. Empty means unrestricted.",
+  "settings": {
+    "sumdbName": "Checksum database name",
+    "sumdbNameHint": "Served to go clients under /sumdb/; defaults to sum.golang.org.",
+    "sumdbUrl": "Checksum database URL",
+    "sumdbUrlHint": "Checksum database requests are forwarded here; defaults to https://sum.golang.org."
+  },
+  "namespace": {
+    "prefixHint": "Module path prefix, e.g. git.example.com/"
+  }
+}

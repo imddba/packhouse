@@ -33,20 +33,11 @@ export function distributionSnippet(url: string, snapshot: boolean, serverId = "
 </distributionManagement>`;
 }
 
-export function dependencySnippet(groupId: string, artifactId: string, version: string): string {
+export function dependencySnippet(name: string, version: string): string {
+  const { groupId, artifactId } = splitCoordinates(name);
   return `<dependency>
   <groupId>${groupId}</groupId>
   <artifactId>${artifactId}</artifactId>
   <version>${version}</version>
 </dependency>`;
-}
-
-const CHECKSUM = /^(?:[0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64}|[0-9a-f]{128})$/i;
-
-export function isChecksum(q: string): boolean {
-  return CHECKSUM.test(q.trim());
-}
-
-export function fileName(path: string): string {
-  return path.slice(path.lastIndexOf("/") + 1);
 }

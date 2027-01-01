@@ -77,7 +77,7 @@ Makefile 是唯一入口，`make help` 列出全部目标。
 6. **管理接口先写规范。** 改 `/api/v1` 时先改 `api/openapi.yaml`，再 `make gen`，生成的代码不手改。
 7. **迁移。** 用 `make migrate-new NAME=...` 新建，已发布的迁移不修改；表结构变更要兼容滚动升级（先加后删）。
 8. **覆盖率只升不降。** 门槛在 `coverage.thresholds`：Go 总体 75%，核心包（engine、sqlstore、s3store、auth、各适配器）85%，前端 70%。
-9. **界面文案中英文都有**，放在 `web/src/locales/`。
+9. **界面文案中英文都有**，放在 `web/src/locales/`，格式相关的放在 `web/src/formats/<格式>/locales/`。
 
 ## 提交
 
