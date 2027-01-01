@@ -526,7 +526,7 @@ func TestMetadataExportAndReindex(t *testing.T) {
 	testkit.NoErr(t, err, "reindex")
 	sum := l.LastSummary
 	if l.LastResult != model.JobResultSucceeded || sum["indexed"] != 2 || sum["versions_restored"] != 1 || sum["restore_missing_versions"] != 1 ||
-		sum["skipped"] != 1 || sum["derived"] != 1 || sum["unsupported"] != 1 {
+		sum["skipped"] != 1 || sum["derived"] != 1 || sum["unsupported"] != 1 || sum["details_refreshed"]+sum["details_skipped"] != 1 || sum["details_failed"] != 0 {
 		t.Fatalf("reindex = %+v", l)
 	}
 	if !f.visible(releases, lib) || !bytes.Equal(f.fetch(releases, lib), []byte("lib 1.0")) {
@@ -660,7 +660,7 @@ func TestJobsAPI(t *testing.T) {
 	for _, j := range list.Items {
 		names = append(names, j.Name)
 	}
-	want := []string{jobs.JobAuditLog, jobs.JobCleanup, jobs.JobScrub, jobs.JobMetadataExport, jobs.JobOrphanScan, jobs.JobPendingUploads, jobs.JobRecycle, jobs.JobReindex}
+	want := []string{jobs.JobAuditLog, jobs.JobCleanup, jobs.JobScrub, jobs.JobMetadataExport, jobs.JobOrphanScan, jobs.JobPendingUploads, jobs.JobRecycle, jobs.JobReindex, jobs.JobRepoStats}
 	slices.Sort(want)
 	if !slices.Equal(names, want) {
 		t.Fatalf("jobs = %v", names)
@@ -675,6 +675,37 @@ func TestJobsAPI(t *testing.T) {
 	}
 	if ran, err := f.svc.Runner().TryRun(f.ctx(), jobs.JobRecycle); err != nil || !ran {
 		t.Fatalf("requested job runs: %v %v", ran, err)
+	}
+
+	f.deploy(releases, jar("com.acme", "lib", "1.0"), []byte("lib 1.0"))
+	var repo struct {
+		Stats *struct {
+			Packages int64 `json:"packages"`
+			Files    int64 `json:"files"`
+			Bytes    int64 `json:"bytes"`
+		} `json:"stats"`
+	}
+	if status := f.admin.JSON(http.MethodGet, "/api/v1/repositories/"+releases, nil, &repo); status != http.StatusOK || repo.Stats != nil {
+		t.Fatalf("no stats before the job ran: %d %+v", status, repo.Stats)
+	}
+	f.run(jobs.JobRepoStats)
+	if status := f.admin.JSON(http.MethodGet, "/api/v1/repositories/"+releases, nil, &repo); status != http.StatusOK || repo.Stats == nil || repo.Stats.Packages != 1 || repo.Stats.Files != 1 || repo.Stats.Bytes != int64(len("lib 1.0")) {
+		t.Fatalf("stats after the job: %d %+v", status, repo.Stats)
+	}
+	var all struct {
+		Items []struct {
+			Name  string          `json:"name"`
+			Type  string          `json:"type"`
+			Stats json.RawMessage `json:"stats"`
+		} `json:"items"`
+	}
+	if status := f.admin.JSON(http.MethodGet, "/api/v1/repositories", nil, &all); status != http.StatusOK {
+		t.Fatalf("list repositories: %d", status)
+	}
+	for _, r := range all.Items {
+		if (r.Type == "hosted") != (len(r.Stats) > 0) {
+			t.Fatalf("stats of %s = %s", r.Name, r.Stats)
+		}
 	}
 	if status := f.admin.JSON(http.MethodPost, "/api/v1/jobs/reindex/run", nil, nil); status != http.StatusBadRequest {
 		t.Fatalf("reindex through run: %d", status)

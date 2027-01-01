@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 
 	"example.com/packhouse/internal/apperr"
@@ -20,6 +21,7 @@ const (
 	stagingMarker = ".pkg-staging-"
 	phaseScan     = "scan"
 	phaseRestore  = "restore"
+	phaseDetails  = "details"
 )
 
 type ReindexState struct {
@@ -149,10 +151,58 @@ func (s *Service) reindexRepository(ctx context.Context, run *Run, st *ReindexSt
 		save()
 		s.log.InfoContext(ctx, "repository index rebuilt from storage", obs.FieldJob, JobReindex, obs.FieldRepo, repo.Name)
 	}
-	if st.Restore {
-		return s.restoreRepository(ctx, run, repo)
+	if st.Phase == phaseRestore {
+		if st.Restore {
+			if err := s.restoreRepository(ctx, run, repo); err != nil {
+				return err
+			}
+		}
+		st.Phase, st.After = phaseDetails, ""
+		save()
 	}
-	return nil
+	return s.refreshDetails(ctx, run, repo, st, save)
+}
+
+func (s *Service) refreshDetails(ctx context.Context, run *Run, repo model.Repository, st *ReindexState, save func()) error {
+	det, ok := format.Capability[format.Details](s.formats, repo.Format)
+	if !ok {
+		return nil
+	}
+	after, _ := strconv.ParseInt(st.After, 10, 64)
+	for {
+		if err := run.Checkpoint(ctx); err != nil {
+			return err
+		}
+		pkgs, err := s.store.ListPackagesAfter(ctx, repo.ID, after, packageBatch)
+		if err != nil || len(pkgs) == 0 {
+			return err
+		}
+		ids := make([]int64, 0, len(pkgs))
+		for _, p := range pkgs {
+			ids = append(ids, p.ID)
+		}
+		stats, err := s.store.ListVersionStats(ctx, ids)
+		if err != nil {
+			return err
+		}
+		for _, v := range stats {
+			if ctx.Err() != nil {
+				return ErrStopped
+			}
+			err := det.RefreshDetails(ctx, repo, model.Version{ID: v.VersionID, PackageID: v.PackageID, Version: v.Version, Status: v.Status})
+			switch {
+			case err == nil:
+				run.Count("details_refreshed", 1)
+			case apperr.Is(err, apperr.NotFound):
+				run.Count("details_skipped", 1)
+			default:
+				run.Count("details_failed", 1)
+			}
+		}
+		after = ids[len(ids)-1]
+		st.After = strconv.FormatInt(after, 10)
+		save()
+	}
 }
 
 func (s *Service) scanRepository(ctx context.Context, run *Run, repo model.Repository, st *ReindexState, save func()) error {

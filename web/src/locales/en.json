@@ -508,6 +508,9 @@
     }
   },
   "jobs": {
+    "contents": "Contents",
+    "contentsValue_one": "{{packages}} packages, {{count}} file, {{size}}",
+    "contentsValue_other": "{{packages}} packages, {{count}} files, {{size}}",
     "tab": "Background jobs",
     "title": "Background jobs",
     "description": "Recycle bin expiry, cleanup policies, audit log partitions, metadata exports and storage checks. Each job runs on one replica at a time.",
@@ -536,7 +539,8 @@
       "metadata_export": "Metadata export",
       "reindex": "Rebuild index",
       "orphan_scan": "Orphaned object scan",
-      "data_scrub": "Checksum scrub"
+      "data_scrub": "Checksum scrub",
+      "repository_stats": "Repository contents"
     },
     "reindex": {
       "title": "Rebuild index",

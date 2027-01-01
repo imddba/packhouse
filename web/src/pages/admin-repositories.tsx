@@ -9,6 +9,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useDeleteRepository, useRepositories } from "@/features/repositories";
+import { formatBytes } from "@/lib/utils";
 import { MigrationStateBadge } from "@/pages/admin-repository-migration";
 
 export function AdminRepositoriesPage() {
@@ -40,6 +41,7 @@ export function AdminRepositoriesPage() {
                   <TableHead>{t("admin.visibility")}</TableHead>
                   <TableHead>{t("admin.bucket")}</TableHead>
                   <TableHead>{t("repositoryMigration.column")}</TableHead>
+                  <TableHead>{t("jobs.contents")}</TableHead>
                   <TableHead />
                 </TableRow>
               </TableHeader>
@@ -54,6 +56,15 @@ export function AdminRepositoriesPage() {
                     <TableCell className="font-mono text-xs">{r.bucket || "-"}</TableCell>
                     <TableCell>
                       <MigrationStateBadge state={r.migration_state} />
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {r.stats
+                        ? t("jobs.contentsValue", {
+                            packages: r.stats.packages,
+                            count: r.stats.files,
+                            size: formatBytes(r.stats.bytes),
+                          })
+                        : "-"}
                     </TableCell>
                     <TableCell className="text-right">
                       {r.type === "group" ? null : (

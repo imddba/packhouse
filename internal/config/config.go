@@ -101,6 +101,7 @@ type Jobs struct {
 	DailyAt    string        `mapstructure:"daily_at"`
 	TimeZone   string        `mapstructure:"time_zone"`
 	WeeklyDay  string        `mapstructure:"weekly_day"`
+	StatsEvery time.Duration `mapstructure:"stats_interval"`
 }
 
 func (j Jobs) Location() (*time.Location, error) {
@@ -252,6 +253,7 @@ var Fields = []Field{
 	{Key: "jobs.daily_at", Default: "03:00", Description: "Time of day (HH:MM in jobs.time_zone) at which daily and weekly jobs start: cleanup policies, audit partitions, metadata export, orphan scan and data scrub."},
 	{Key: "jobs.time_zone", Default: "Local", Description: "Time zone of jobs.daily_at, such as Asia/Shanghai or UTC. Local uses the time zone of the server."},
 	{Key: "jobs.weekly_day", Default: "sunday", Description: "Day of the week on which the weekly orphan scan and data scrub run."},
+	{Key: "jobs.stats_interval", Default: 15 * time.Minute, Description: "How often the package, file and byte counts of hosted repositories are recomputed for the portal and the pkg_repository_contents metric."},
 	{Key: "recycle.interval", Default: time.Hour, Description: "How often the recycle job deletes expired files from the recycle bin and the pending-upload job cleans up abandoned uploads."},
 	{Key: "recycle.retention", Default: 7 * 24 * time.Hour, Description: "How long deleted files stay in the recycle bin and can be restored before their objects and index rows are deleted."},
 	{Key: "recycle.pending_max_age", Default: 24 * time.Hour, Description: "Age after which an upload that never completed is considered abandoned and its record and object are deleted."},

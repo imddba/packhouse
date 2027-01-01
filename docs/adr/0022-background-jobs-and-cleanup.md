@@ -15,6 +15,7 @@
 - **抢占**：`internal/jobs.Runner` 每个任务一个循环，按 `jobs.interval`（30 秒）用注入的时钟醒来，用带条件的 `UPDATE` 抢租约：租约为空或已过期，并且任务到期。到期条件在 SQL 里判断：上次开始时间早于本周期的起点，或有人请求了运行，或上次运行被中断（`stopped`，或开始后没有结束）。影响行数为 1 才算抢到，所以同一周期只有一个副本执行一次。
 - **续租与中断**：任务在每批之间调用 `Checkpoint`：保存变化的 `state`，每过租约时长的三分之一续租一次（租约默认 `jobs.lease` 2 分钟）。续租或保存时发现租约已被别的副本接管，任务以 `stopped` 结束，不再写入。进程退出时正在运行的任务记为 `stopped`，下一个副本在租约过期后从保存的 `state` 续跑。不用单独的续租协程，是为了让任务只在批次之间被打断、所有等待都走注入的时钟。
 - **调度**：回收站和上传中文件的清理按间隔（`recycle.interval`，1 小时）；清理策略、审计分区、元数据导出每天在 `jobs.daily_at`（03:00）；孤儿扫描和数据巡检每周在 `jobs.weekly_day`（周日）的同一时间。时间按 `jobs.time_zone` 计算，默认 `Local`，可填 IANA 时区名，时区数据编译进二进制。新建的任务行以创建时间作为上次开始时间，所以部署后等到下一个周期才第一次运行。
+- **仓库内容统计**：`repository_stats` 任务每 `jobs.stats_interval`（15 分钟）调用引擎的 `SummarizeRepositories`（ADR 0033），重算 hosted 仓库的包数、文件数和字节数，写入 `repository_stats` 并更新指标 `pkg_repository_contents`；仓库接口以 `stats` 字段返回，门户的仓库管理页显示。
 - **批次**：每批最多 `jobs.batch_size`（1000）条，批之间可以用 `jobs.batch_pause`（默认 0）限速。
 - **关闭**：`jobs.enabled: false` 时这个副本不跑任何后台任务，可以把后台任务固定到部分副本上。
 - **观测**：指标 `pkg_job_runs_total{job,result}`、`pkg_job_duration_seconds{job}`、`pkg_job_items_total{job,kind}`、`pkg_job_last_success_timestamp_seconds{job}`、`pkg_job_backlog{job}`；日志字段 `job`、`node`。管理接口 `GET /api/v1/jobs` 列出各任务的周期、租约、下次运行时间和上次结果，`POST /api/v1/jobs/{job}/run` 请求立即运行（写审计 `job_run`），门户“后台任务”页展示并提供“立即运行”。

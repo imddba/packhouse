@@ -1204,6 +1204,21 @@ export interface components {
             can_admin?: boolean;
             /** Format: date-time */
             created_at: string;
+            stats?: components["schemas"]["RepositoryStats"];
+        };
+        /**
+         * @description Contents of a hosted repository, recomputed by the `repository_stats` background job every
+         *     `jobs.stats_interval`. Absent until the job has run once.
+         */
+        RepositoryStats: {
+            /** Format: int64 */
+            packages: number;
+            /** Format: int64 */
+            files: number;
+            /** Format: int64 */
+            bytes: number;
+            /** Format: date-time */
+            computed_at: string;
         };
         RepositoryList: {
             items: components["schemas"]["Repository"][];
