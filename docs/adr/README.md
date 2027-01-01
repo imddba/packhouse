@@ -26,3 +26,4 @@
 | [0018](0018-resume-upstream-transfers.md) | 代理回源中断时按范围续传 | 已接受 |
 | [0019](0019-follow-upstream-redirects.md) | 回源时跟随指向任意主机的跳转 | 已接受 |
 | [0020](0020-postgres-text-collation.md) | PostgreSQL 的文本列统一用 COLLATE "C" | 已接受 |
+| [0021](0021-release-1.0-scope.md) | 1.0 的范围 | 已接受 |
