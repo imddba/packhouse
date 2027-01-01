@@ -41,6 +41,14 @@ const (
 	FieldFailed     = "failed"
 	FieldJob        = "job"
 	FieldState      = "state"
+	FieldBucket     = "bucket"
+	FieldKey        = "key"
+	FieldPolicy     = "policy"
+	FieldBytes      = "bytes"
+	FieldNode       = "node"
+	FieldPartitions = "partitions"
+	FieldExpected   = "expected_sha256"
+	FieldActual     = "actual_sha256"
 )
 
 func NewLogger(w io.Writer, level, format string) *slog.Logger {
@@ -88,6 +96,11 @@ type Metrics struct {
 	MigrationFiles    *prometheus.CounterVec
 	VersionDetails    *prometheus.CounterVec
 	RepositoryStats   *prometheus.GaugeVec
+	JobRuns           *prometheus.CounterVec
+	JobDuration       *prometheus.HistogramVec
+	JobItems          *prometheus.CounterVec
+	JobLastSuccess    *prometheus.GaugeVec
+	JobBacklog        *prometheus.GaugeVec
 }
 
 func NewMetrics() *Metrics {
@@ -147,12 +160,34 @@ func NewMetrics() *Metrics {
 			Name: "pkg_repository_contents",
 			Help: "Packages, files and bytes of hosted repositories from the last periodic summary, by repository and kind.",
 		}, []string{"repo", "kind"}),
+		JobRuns: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "pkg_job_runs_total",
+			Help: "Background job runs by job and result: succeeded, failed or stopped.",
+		}, []string{"job", "result"}),
+		JobDuration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Name:    "pkg_job_duration_seconds",
+			Help:    "Duration of background job runs by job.",
+			Buckets: []float64{0.1, 1, 10, 60, 300, 900, 3600, 4 * 3600, 12 * 3600},
+		}, []string{"job"}),
+		JobItems: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "pkg_job_items_total",
+			Help: "Items handled by background jobs by job and kind, such as deleted, failed or mismatch.",
+		}, []string{"job", "kind"}),
+		JobLastSuccess: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Name: "pkg_job_last_success_timestamp_seconds",
+			Help: "Unix time at which the last successful run of a background job finished on this replica.",
+		}, []string{"job"}),
+		JobBacklog: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Name: "pkg_job_backlog",
+			Help: "Work a background job left for later at the end of its last run on this replica, such as expired files still in the recycle bin.",
+		}, []string{"job"}),
 	}
 	reg.MustRegister(
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 		m.HTTPRequests, m.HTTPDuration, m.UpstreamFetches, m.CacheResults, m.Publishes, m.NamespaceRules, m.WebhookDeliveries, m.Logins,
 		m.NexusRequests, m.MigrationJobs, m.MigrationFiles, m.VersionDetails, m.RepositoryStats,
+		m.JobRuns, m.JobDuration, m.JobItems, m.JobLastSuccess, m.JobBacklog,
 	)
 	return m
 }

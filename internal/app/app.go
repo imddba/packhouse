@@ -21,6 +21,7 @@ import (
 	"example.com/packhouse/internal/config"
 	"example.com/packhouse/internal/engine"
 	"example.com/packhouse/internal/format"
+	"example.com/packhouse/internal/jobs"
 	"example.com/packhouse/internal/migration"
 	"example.com/packhouse/internal/model"
 	"example.com/packhouse/internal/obs"
@@ -46,6 +47,7 @@ type App struct {
 	Authz      *auth.Authorizer
 	Webhooks   *webhook.Service
 	Migrations *migration.Service
+	Jobs       *jobs.Service
 	Handler    http.Handler
 }
 
@@ -116,6 +118,11 @@ func New(o Options) (*App, error) {
 		Clock: o.Clock, Logger: o.Logger, Metrics: metrics, Audit: authSvc, Transport: o.Transport, NodeID: nodeID,
 		Config: migration.Config{Interval: cfg.Migration.Interval, Lease: cfg.Migration.Lease, Timeout: cfg.Migration.Timeout},
 	})
+	background, err := newJobs(cfg, o, store, blobs, eng, formats, authSvc, metrics, nodeID)
+	if err != nil {
+		_ = store.Close()
+		return nil, err
+	}
 	apiServer := api.New(api.Deps{
 		Config: api.Config{
 			BaseURL: cfg.HTTP.BaseURL, BucketPrefix: cfg.S3.BucketPrefix, AutoCreateBuckets: cfg.S3.AutoCreateBuckets,
@@ -123,7 +130,7 @@ func New(o Options) (*App, error) {
 			OIDCDisplayName: cfg.Auth.OIDC.DisplayName, EmergencyAdmin: cfg.Auth.EmergencyAdmin,
 		},
 		Engine: eng, Repos: repos, Blobs: blobs, Auth: authSvc, OIDC: oidcClient, Authorizer: authz, Audit: store, Formats: formats,
-		Webhooks: hooks, Migrations: migrations, Clock: o.Clock, Logger: o.Logger,
+		Webhooks: hooks, Migrations: migrations, Jobs: background, Clock: o.Clock, Logger: o.Logger,
 	})
 	portal := o.Portal
 	if portal == nil {
@@ -139,8 +146,49 @@ func New(o Options) (*App, error) {
 	})
 	return &App{
 		Config: cfg, Logger: o.Logger, Clock: o.Clock, Store: store, Blobs: blobs, Engine: eng, Repos: repos, Formats: formats,
-		Auth: authSvc, Authz: authz, Webhooks: hooks, Migrations: migrations, Handler: srv.Handler(),
+		Auth: authSvc, Authz: authz, Webhooks: hooks, Migrations: migrations, Jobs: background, Handler: srv.Handler(),
 	}, nil
+}
+
+func newJobs(cfg config.Config, o Options, store *sqlstore.Store, blobs *s3store.Store, eng *engine.Engine, formats *format.Registry,
+	audit *auth.Service, metrics *obs.Metrics, nodeID string,
+) (*jobs.Service, error) {
+	loc, err := cfg.Jobs.Location()
+	if err != nil {
+		return nil, fmt.Errorf("jobs.time_zone: %w", err)
+	}
+	at, err := cfg.Jobs.DailyOffset()
+	if err != nil {
+		return nil, err
+	}
+	weekday, err := cfg.Jobs.Weekday()
+	if err != nil {
+		return nil, err
+	}
+	runner := jobs.NewRunner(jobs.RunnerOptions{
+		Store: store, Clock: o.Clock, Logger: o.Logger, Metrics: metrics, NodeID: nodeID,
+		Config: jobs.Config{Interval: cfg.Jobs.Interval, Lease: cfg.Jobs.Lease, BatchSize: cfg.Jobs.BatchSize, BatchPause: cfg.Jobs.BatchPause},
+	})
+	svc := jobs.NewService(jobs.Options{
+		Store: store, Blobs: blobs, Engine: eng, Formats: formats, Clock: o.Clock, Logger: o.Logger, Audit: audit, Runner: runner,
+		Settings: jobs.Settings{
+			RecycleRetention: cfg.Recycle.Retention, PendingMaxAge: cfg.Recycle.PendingMaxAge, ProxyDefaultDays: cfg.Cleanup.ProxyDefaultNotDownloaded,
+			AuditRetention: cfg.Audit.Retention, AuditMonthsAhead: cfg.Audit.PartitionsAhead, ExportRetention: cfg.Export.Retention,
+			OrphanMinAge: cfg.Orphans.MinAge, OrphanReportLimit: cfg.Orphans.ReportLimit, ScrubSampleSize: cfg.Scrub.SampleSize,
+			MetadataBucket: cfg.S3.BucketPrefix + engine.MetadataBucket, Version: buildinfo.Version,
+		},
+	})
+	every := cfg.Recycle.Interval
+	if every <= 0 {
+		every = time.Hour
+	}
+	runner.Register(svc.Jobs(jobs.Schedules{
+		Recycle: jobs.Schedule{Every: every},
+		Daily:   jobs.Schedule{Daily: true, At: at, Loc: loc},
+		Weekly:  jobs.Schedule{Weekly: true, Weekday: weekday, At: at, Loc: loc},
+		Export:  cfg.Export.Enabled, OrphanScan: cfg.Orphans.Enabled, Scrub: cfg.Scrub.Enabled, AuditLog: true, CleanupJobs: cfg.Cleanup.Enabled,
+	})...)
+	return svc, nil
 }
 
 func registerFormats(r *format.Registry, d formatDeps) error {
@@ -189,7 +237,7 @@ func (a *App) Close() error {
 }
 
 func (a *App) FlushDownloads(ctx context.Context) error {
-	return a.Engine.Downloads().Flush(ctx, a.Store)
+	return errors.Join(a.Engine.Downloads().Flush(ctx, a.Store), a.Engine.CacheDownloads().FlushTo(ctx, a.Store.RecordProxyDownloads))
 }
 
 func (a *App) Serve(ctx context.Context) error {
@@ -210,6 +258,9 @@ func (a *App) Serve(ctx context.Context) error {
 	go a.Webhooks.Run(ctx)
 	go a.Auth.RunDirectorySync(ctx, auth.DirectorySyncInterval)
 	go a.Migrations.Run(ctx)
+	if a.Config.Jobs.Enabled {
+		go a.Jobs.Runner().Run(ctx)
+	}
 	for {
 		select {
 		case err := <-errCh:

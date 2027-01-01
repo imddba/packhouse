@@ -76,6 +76,7 @@ linters:
             - "**/internal/api/**"
             - "**/internal/server/**"
             - "**/internal/migration/**"
+            - "**/internal/jobs/**"
             - "**/internal/auth/**"
             - "**/internal/webhook/**"
             - "**/internal/format/**"
