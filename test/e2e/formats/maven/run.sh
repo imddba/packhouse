@@ -54,7 +54,7 @@ if (cd "$work/lib" && mvn_run -Drevision="$release" deploy >"$work/redeploy.log"
   echo "redeploy unexpectedly succeeded" >&2
   exit 1
 fi
-grep -q '409' "$work/redeploy.log"
+grep -q '409' "$work/redeploy.log" || { cat "$work/redeploy.log" >&2; exit 1; }
 
 step "deploy snapshot $snapshot twice"
 (cd "$work/lib" && mvn_run -Drevision="$snapshot" deploy)
@@ -81,7 +81,7 @@ if mvn -B -s "$work/settings.xml" -Dmaven.repo.local="$m2" deploy:deploy-file \
   echo "deploying commons-lang3 unexpectedly succeeded" >&2
   exit 1
 fi
-grep -q '409' "$work/upstream-name.log"
+grep -q '409' "$work/upstream-name.log" || { cat "$work/upstream-name.log" >&2; exit 1; }
 status="$(api -X PUT --data-binary @"$work/fake.jar" "$base/repository/maven-releases/org/apache/commons/commons-lang3/0.0.1-packhouse/commons-lang3-0.0.1-packhouse.jar")"
 test "$status" = 409
 grep -q 'register an internal namespace' "$work/api.out"

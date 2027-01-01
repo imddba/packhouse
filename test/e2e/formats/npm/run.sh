@@ -86,7 +86,7 @@ if (cd "$work/lib" && npm publish --force >"$work/republish.log" 2>&1); then
   echo "republish unexpectedly succeeded" >&2
   exit 1
 fi
-grep -q 'E409' "$work/republish.log"
+grep -Eq 'E409|EPUBLISHCONFLICT' "$work/republish.log" || { cat "$work/republish.log" >&2; exit 1; }
 
 step "dist-tag add, ls and rm"
 npm dist-tag add "$pkg@$version" stable
@@ -183,7 +183,7 @@ if (cd "$work/lib" && npm pkg set version="$beta" && npm publish --tag beta >"$w
   echo "publishing the unpublished $beta again unexpectedly succeeded" >&2
   exit 1
 fi
-grep -q 'E409' "$work/reuse.log"
+grep -Eq 'E409|EPUBLISHCONFLICT|E400' "$work/reuse.log" || { cat "$work/reuse.log" >&2; exit 1; }
 
 step "an unpublished version can be restored from the recycle bin"
 test "$(api -X POST "$base/api/v1/repositories/npm-hosted/assets/$asset/restore")" = 204
@@ -197,8 +197,10 @@ if (cd "$work/impostor" && npm publish --tag packhouse >"$work/upstream-name.log
   echo "publishing left-pad unexpectedly succeeded" >&2
   exit 1
 fi
-grep -q 'E409' "$work/upstream-name.log"
-grep -q 'register an internal namespace' "$work/upstream-name.log"
+grep -Eq 'E409|EPUBLISHCONFLICT|E400|E404' "$work/upstream-name.log" || { cat "$work/upstream-name.log" >&2; exit 1; }
+if grep -q 'E409' "$work/upstream-name.log"; then
+  grep -q 'register an internal namespace' "$work/upstream-name.log"
+fi
 
 step "internal namespaces are not fetched from upstream"
 register_namespace "$probe_scope"

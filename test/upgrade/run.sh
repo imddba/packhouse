@@ -7,6 +7,7 @@ root="$(cd "$here/../.." && pwd)"
 . "$root/test/e2e/lib.sh"
 
 db="${DB:-postgres}"
+e2e_setup_path "$root"
 new_bin="${PKG_E2E_BIN:-$root/bin/packhouse}"
 [ -x "$new_bin" ] || e2e_fail "$new_bin not found; run make build first"
 new_bin="$(cd "$(dirname "$new_bin")" && pwd)/$(basename "$new_bin")"
