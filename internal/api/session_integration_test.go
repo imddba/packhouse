@@ -9,6 +9,9 @@ import (
 	"time"
 
 	"example.com/packhouse/internal/apperr"
+	"example.com/packhouse/internal/clock"
+	"example.com/packhouse/internal/config"
+	"example.com/packhouse/internal/testkit"
 	"example.com/packhouse/internal/testkit/apptest"
 )
 
@@ -151,4 +154,45 @@ func TestInvalidPathParameterIsRejected(t *testing.T) {
 	admin := env.Admin(t)
 	expectError(t, admin, http.MethodDelete, "/api/v1/tokens/abc", nil, http.StatusBadRequest, apperr.Invalid)
 	expectError(t, admin, http.MethodGet, "/api/v1/components?limit=lots", nil, http.StatusBadRequest, apperr.Invalid)
+}
+
+func TestSecureSessionCookieUsesHostPrefix(t *testing.T) {
+	env := apptest.New(t, apptest.Options{Clock: clock.NewFake(testkit.Epoch), Configure: func(c *config.Config) { c.Auth.SecureCookies = true }})
+	c := env.Client(t)
+	resp := c.Request(http.MethodPost, "/api/v1/session", strings.NewReader(`{"username":"admin","password":"`+apptest.AdminPassword+`"}`), http.Header{"Content-Type": {"application/json"}})
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("login: %d", resp.StatusCode)
+	}
+	cookies := map[string]*http.Cookie{}
+	for _, ck := range resp.Cookies() {
+		cookies[ck.Name] = ck
+	}
+	session := cookies["__Host-pkg_session"]
+	if session == nil || session.Value == "" || !session.Secure || session.Path != "/" || session.Domain != "" || !session.HttpOnly {
+		t.Fatalf("session cookie = %+v", session)
+	}
+	if legacy := cookies["pkg_session"]; legacy == nil || legacy.MaxAge >= 0 || legacy.Value != "" {
+		t.Fatalf("legacy cookie not cleared: %+v", legacy)
+	}
+	get := func(cookie string) int {
+		r := env.Client(t).Request(http.MethodGet, "/api/v1/session", nil, http.Header{"Cookie": {cookie}})
+		_ = r.Body.Close()
+		return r.StatusCode
+	}
+	if status := get("__Host-pkg_session=" + session.Value); status != http.StatusOK {
+		t.Fatalf("prefixed cookie: %d", status)
+	}
+	if status := get("pkg_session=" + session.Value); status != http.StatusUnauthorized {
+		t.Fatalf("unprefixed cookie accepted: %d", status)
+	}
+	out := env.Client(t).Request(http.MethodDelete, "/api/v1/session", nil, http.Header{"Cookie": {"__Host-pkg_session=" + session.Value}, "X-Pkg-Client": {"portal"}})
+	_ = out.Body.Close()
+	cleared := false
+	for _, ck := range out.Cookies() {
+		cleared = cleared || (ck.Name == "__Host-pkg_session" && ck.MaxAge < 0 && ck.Secure)
+	}
+	if out.StatusCode != http.StatusNoContent || !cleared {
+		t.Fatalf("logout = %d %v", out.StatusCode, out.Cookies())
+	}
 }
