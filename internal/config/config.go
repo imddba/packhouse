@@ -18,6 +18,7 @@ type HTTP struct {
 	Listen          string        `mapstructure:"listen"`
 	BaseURL         string        `mapstructure:"base_url"`
 	ShutdownTimeout time.Duration `mapstructure:"shutdown_timeout"`
+	DrainDelay      time.Duration `mapstructure:"drain_delay"`
 }
 
 type Database struct {
@@ -204,7 +205,8 @@ func (f Field) EnvName() string {
 var Fields = []Field{
 	{Key: "http.listen", Default: ":8080", Description: "Address the HTTP server listens on."},
 	{Key: "http.base_url", Default: "http://localhost:8080", Description: "Public base URL used to build download links in metadata."},
-	{Key: "http.shutdown_timeout", Default: 30 * time.Second, Description: "Time allowed for in-flight requests to finish on shutdown."},
+	{Key: "http.shutdown_timeout", Default: 30 * time.Second, Description: "Time allowed for in-flight requests to finish after the drain delay. Keep the systemd TimeoutStopSec above http.drain_delay plus this value."},
+	{Key: "http.drain_delay", Default: 10 * time.Second, Description: "After SIGTERM, /readyz fails and the server keeps serving for this long so the load balancer stops sending new requests; set it to at least the health check interval times the failure threshold."},
 	{Key: "database.driver", Default: "postgres", Description: "Database driver: postgres or mysql."},
 	{Key: "database.dsn", Default: "", Secret: true, Description: "Database connection string. postgres: postgres://user:pass@host:5432/db?sslmode=disable; mysql: user:pass@tcp(host:3306)/db. For mysql, parseTime, UTC, READ-COMMITTED isolation and the utf8mb4_0900_bin collation are always applied."},
 	{Key: "database.max_open_conns", Default: 20, Description: "Maximum open database connections per replica."},
@@ -338,6 +340,9 @@ func (c Config) Validate() error {
 	var errs []error
 	if c.HTTP.Listen == "" {
 		errs = append(errs, errors.New("http.listen must not be empty"))
+	}
+	if c.HTTP.ShutdownTimeout < 0 || c.HTTP.DrainDelay < 0 {
+		errs = append(errs, errors.New("http.shutdown_timeout and http.drain_delay must not be negative"))
 	}
 	if u, err := url.Parse(c.HTTP.BaseURL); err != nil || u.Scheme == "" || u.Host == "" {
 		errs = append(errs, fmt.Errorf("http.base_url must be an absolute URL, got %q", c.HTTP.BaseURL))

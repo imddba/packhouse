@@ -49,6 +49,7 @@ type App struct {
 	Migrations *migration.Service
 	Jobs       *jobs.Service
 	Handler    http.Handler
+	server     *server.Server
 }
 
 type Options struct {
@@ -146,7 +147,7 @@ func New(o Options) (*App, error) {
 	})
 	return &App{
 		Config: cfg, Logger: o.Logger, Clock: o.Clock, Store: store, Blobs: blobs, Engine: eng, Repos: repos, Formats: formats,
-		Auth: authSvc, Authz: authz, Webhooks: hooks, Migrations: migrations, Jobs: background, Handler: srv.Handler(),
+		Auth: authSvc, Authz: authz, Webhooks: hooks, Migrations: migrations, Jobs: background, Handler: srv.Handler(), server: srv,
 	}, nil
 }
 
@@ -274,16 +275,38 @@ func (a *App) Serve(ctx context.Context) error {
 			}
 			return err
 		case <-ctx.Done():
-			a.Logger.Info("shutting down")
-			shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), a.Config.HTTP.ShutdownTimeout)
+			base := context.WithoutCancel(ctx)
+			err := gracefulShutdown(base, hs, a.server, a.Clock, a.Logger, a.Config.HTTP.DrainDelay, a.Config.HTTP.ShutdownTimeout)
+			flushCtx, cancel := context.WithTimeout(base, a.Config.HTTP.ShutdownTimeout)
 			defer cancel()
-			err := hs.Shutdown(shutdownCtx)
-			if ferr := a.FlushDownloads(shutdownCtx); ferr != nil {
+			if ferr := a.FlushDownloads(flushCtx); ferr != nil {
 				a.Logger.Warn("final flush of download counts failed", obs.FieldError, ferr)
 			}
 			return err
 		}
 	}
+}
+
+type drainer interface {
+	Drain()
+}
+
+func gracefulShutdown(ctx context.Context, hs *http.Server, d drainer, clk clock.Clock, logger *slog.Logger, delay, timeout time.Duration) error {
+	d.Drain()
+	hs.SetKeepAlivesEnabled(false)
+	if delay > 0 {
+		logger.Info("draining: readiness fails, still serving until the load balancer removes this node", obs.FieldDurationMS, delay.Milliseconds())
+		_ = clk.Sleep(ctx, delay)
+	}
+	logger.Info("shutting down: waiting for in-flight requests", obs.FieldDurationMS, timeout.Milliseconds())
+	shutdownCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	if err := hs.Shutdown(shutdownCtx); err != nil {
+		logger.Warn("in-flight requests did not finish before http.shutdown_timeout", obs.FieldError, err)
+		return err
+	}
+	logger.Info("shutdown complete")
+	return nil
 }
 
 func (a *App) flushLoop(ctx context.Context) {
