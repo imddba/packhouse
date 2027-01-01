@@ -49,6 +49,7 @@ install_npm_tool() {
   ln -sfn "$dest/npm/bin/$pkg" "$dest/bin/$pkg"
 }
 
+rm -rf "${dest:?}/bin"
 mkdir -p "$dest/bin"
 case "$tier" in
   pinned) ;;
@@ -67,9 +68,6 @@ case "$tier" in
   *) echo "usage: $0 pinned|latest|minimum" >&2; exit 2 ;;
 esac
 
-if [ -n "${GITHUB_PATH:-}" ] && [ "$tier" != pinned ]; then
-  echo "$dest/bin" >>"$GITHUB_PATH"
-fi
 export PATH="$dest/bin:$PATH"
 echo "clients ($tier):"
 echo "  mvn  $(mvn -v 2>/dev/null | head -n 1 || echo missing)"

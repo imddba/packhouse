@@ -51,7 +51,7 @@ if PKG_TOKEN="$PKG_E2E_TOKEN" "$packhouse" go-publish --repository "$hosted" --d
   echo "republish unexpectedly succeeded" >&2
   exit 1
 fi
-grep -q '409' "$work/republish.log"
+grep -q '409' "$work/republish.log" || { cat "$work/republish.log" >&2; exit 1; }
 
 step "group lists the published version"
 grep -qx "$version" <<<"$(curl -fsS "$group$escaped/@v/list")"

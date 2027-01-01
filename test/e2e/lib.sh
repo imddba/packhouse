@@ -11,6 +11,23 @@ E2E_S3_ACCESS_KEY="${E2E_S3_ACCESS_KEY:-packhouse}"
 E2E_S3_SECRET_KEY="${E2E_S3_SECRET_KEY:-packhouse-dev-secret}"
 E2E_ADMIN_PASSWORD="${E2E_ADMIN_PASSWORD:-e2e-initial-password}"
 
+e2e_clients_dir() {
+  printf '%s' "${CLIENTS_DIR:-${RUNNER_TEMP:-/tmp}/packhouse-clients}"
+}
+
+e2e_setup_path() {
+  local root="$1" paths clients
+  if command -v mise >/dev/null 2>&1; then
+    paths="$(cd "$root" && mise bin-paths 2>/dev/null | paste -sd: -)"
+    [ -z "$paths" ] || PATH="$paths:$PATH"
+  fi
+  clients="$(e2e_clients_dir)/bin"
+  if [ -d "$clients" ] && [ -n "$(ls -A "$clients")" ]; then
+    PATH="$clients:$PATH"
+  fi
+  export PATH
+}
+
 e2e_fail() {
   echo "e2e: $*" >&2
   exit 1
