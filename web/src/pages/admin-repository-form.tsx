@@ -36,10 +36,17 @@ type Values = {
   authSecret: string;
   authHeader: string;
   writeMember: string;
+  sameNameShield: "" | "on" | "off";
+  shieldExceptions: string;
   settings: Record<string, SettingsValues>;
 };
 
 const MIB = 1024 * 1024;
+
+function shieldValue(on: boolean | undefined): Values["sameNameShield"] {
+  if (on === undefined) return "";
+  return on ? "on" : "off";
+}
 
 export function toValues(r?: Repository): Values {
   return {
@@ -61,6 +68,8 @@ export function toValues(r?: Repository): Values {
     authSecret: "",
     authHeader: r?.proxy?.auth_header ?? "",
     writeMember: r?.write_member ?? "",
+    sameNameShield: shieldValue(r?.same_name_shield),
+    shieldExceptions: (r?.same_name_shield_exceptions ?? []).join("\n"),
     settings: settingsValues(r?.settings),
   };
 }
@@ -99,7 +108,13 @@ export function toInput(v: Values, members: string[]): RepositoryInput {
       },
     };
   }
-  return { ...base, members, write_member: v.writeMember || undefined };
+  return {
+    ...base,
+    members,
+    write_member: v.writeMember || undefined,
+    same_name_shield: v.sameNameShield === "" ? undefined : v.sameNameShield === "on",
+    same_name_shield_exceptions: splitList(v.shieldExceptions),
+  };
 }
 
 function MembersEditor({
@@ -189,7 +204,9 @@ function RepositoryForm({ existing }: { existing?: Repository }) {
   const SettingsFields = descriptor.settings?.Fields;
   const settingsField = (name: string) => form.register(`settings.${format}.${name}`);
   const candidates = (repos.data ?? []).filter((r) => r.format === format && r.name !== existing?.name);
-  const hostedMembers = members.filter((m) => candidates.find((c) => c.name === m)?.type === "hosted");
+  const hostedMembers = members.filter((m) =>
+    repos.data ? candidates.find((c) => c.name === m)?.type === "hosted" : m === existing?.write_member,
+  );
 
   const onSubmit = form.handleSubmit((v) =>
     save.mutate(toInput(v, members), { onSuccess: () => navigate("/admin/repositories") }),
@@ -336,6 +353,18 @@ function RepositoryForm({ existing }: { existing?: Repository }) {
                   </option>
                 ))}
               </Select>
+            </Field>
+            <Field label={t("admin.sameNameShield")} hint={t("admin.sameNameShieldHint")}>
+              <Select {...form.register("sameNameShield")}>
+                <option value="">
+                  {t(descriptor.sameNameShield ? "admin.shieldDefaultOn" : "admin.shieldDefaultOff")}
+                </option>
+                <option value="on">{t("admin.shieldOn")}</option>
+                <option value="off">{t("admin.shieldOff")}</option>
+              </Select>
+            </Field>
+            <Field label={t("admin.shieldExceptions")} hint={t("admin.shieldExceptionsHint")}>
+              <Textarea rows={2} {...form.register("shieldExceptions")} />
             </Field>
             {SettingsFields ? <SettingsFields type="group" field={settingsField} /> : null}
           </CardContent>

@@ -72,6 +72,7 @@ describe("admin", () => {
     const { router } = renderAt("/admin/repositories/maven-public/edit");
     const user = userEvent.setup();
     expect(await screen.findByLabelText("Name")).toBeDisabled();
+    expect(screen.getByLabelText("Write member")).toHaveValue("maven-releases");
     await user.click(screen.getByRole("button", { name: "Move maven-central up" }));
     await user.click(screen.getByRole("button", { name: "Remove maven-releases" }));
     await user.selectOptions(screen.getByLabelText("Add member"), "maven-snapshots");

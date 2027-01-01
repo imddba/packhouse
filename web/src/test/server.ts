@@ -356,7 +356,7 @@ function initial(): Db {
         members: ["releases", "central"],
         packhouse_exists: false,
       },
-      { name: "npm-hosted", format: "npm", type: "hosted", supported: false, packhouse_exists: false },
+      { name: "pypi-hosted", format: "pypi", type: "hosted", supported: false, packhouse_exists: false },
     ],
     migrations: [
       {

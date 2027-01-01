@@ -3,9 +3,10 @@ import type { Repository } from "@/api/client";
 import { genericFormat } from "./generic";
 import { go } from "./go";
 import { maven } from "./maven";
+import { npm } from "./npm";
 import type { FormatDescriptor, FormatSettings, SettingsValues } from "./types";
 
-export const formats = { maven, go } satisfies Record<string, FormatDescriptor>;
+export const formats = { maven, go, npm } satisfies Record<string, FormatDescriptor>;
 
 export type Format = keyof typeof formats;
 

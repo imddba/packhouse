@@ -8,12 +8,12 @@ describe("upload", () => {
   it("lists only repositories of formats with a portal upload form", async () => {
     db.repositories = [
       ...db.repositories,
-      { ...db.repositories.find((r) => r.name === "go-hosted")!, name: "npm-hosted", format: "npm" },
+      { ...db.repositories.find((r) => r.name === "go-hosted")!, name: "cargo-hosted", format: "cargo" },
     ];
-    renderAt("/upload?repository=npm-hosted");
+    renderAt("/upload?repository=cargo-hosted");
     const target = await screen.findByLabelText("Target repository");
     expect(target).toHaveValue("maven-releases");
-    expect(screen.queryByRole("option", { name: /npm-hosted/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /cargo-hosted/ })).not.toBeInTheDocument();
     expect(screen.getByRole("option", { name: "go-group → go-hosted (go)" })).toBeInTheDocument();
     await userEvent.setup().selectOptions(target, "maven-public");
     expect(screen.getByLabelText("groupId")).toBeInTheDocument();

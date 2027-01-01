@@ -1,0 +1,33 @@
+{
+  "setup": {
+    "title": "客户端配置",
+    "resolve": "在项目或用户目录的 .npmrc 中加入以下内容，通过该仓库安装包。",
+    "useGroup": "建议把包含该仓库的组仓库 {{name}}（{{url}}）作为 registry，内部包和公共包都从同一个地址解析。",
+    "registryOnly": "registry 只能填写本平台的地址，不要把内部 scope 指向 registry.npmjs.org。",
+    "noLogin": "不支持 npm login 和 npm token，把 PKG_TOKEN 设为在“访问令牌”页面创建的令牌。",
+    "otherClients": "pnpm 和 yarn 1 读取同一份 .npmrc。",
+    "publish": "发布时在 package.json 中设置 publishConfig，然后执行 npm publish：",
+    "scopeHint": "内部包使用登记过的 scope，例如 @company，先在“命名空间”页面登记。",
+    "tokenHint": "发布需要有写权限的令牌，npm unpublish 还需要删除权限。"
+  },
+  "upload": {
+    "package": "包",
+    "packageHint": "上传 npm pack 生成的 tarball，包名和版本从 package/package.json 读取。",
+    "tag": "dist-tag",
+    "tagHint": "指向上传版本的 dist-tag，默认 latest。",
+    "invalidTag": "标签不能包含空格或斜杠，也不能像版本号",
+    "tarball": "包 tarball（.tgz）",
+    "noTarball": "请选择包 tarball"
+  },
+  "allowedNamesHint": "每行一个通配符，例如 @company/*。留空表示不限制。",
+  "settings": {
+    "allowedScopes": "允许的 scope",
+    "allowedScopesHint": "每行一个 scope，例如 @company。留空表示不限制。",
+    "allowUnscoped": "不带 scope 的包",
+    "unscopedAllowed": "接受",
+    "unscopedRejected": "拒绝"
+  },
+  "namespace": {
+    "prefixHint": "npm scope，例如 @company"
+  }
+}

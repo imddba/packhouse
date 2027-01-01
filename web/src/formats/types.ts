@@ -41,4 +41,5 @@ export type FormatDescriptor = {
   usageSnippet?: (name: string, version: string) => string;
   namespace?: NamespaceRules;
   settings?: SettingsEditor;
+  sameNameShield?: boolean;
 };

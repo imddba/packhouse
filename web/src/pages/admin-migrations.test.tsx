@@ -72,9 +72,9 @@ describe("migration jobs", () => {
     const user = userEvent.setup();
     await connect(user);
     expect(await screen.findByText("Connected; repositories found: 4.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Select npm-hosted")).toBeDisabled();
+    expect(screen.getByLabelText("Select pypi-hosted")).toBeDisabled();
     expect(screen.getByText("Format not supported")).toBeInTheDocument();
-    expect(screen.queryByLabelText("Target repository for npm-hosted")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Target repository for pypi-hosted")).not.toBeInTheDocument();
     expect(screen.getByText("Remote: https://repo1.maven.org/maven2/")).toBeInTheDocument();
     expect(screen.getByText("Members: releases, central")).toBeInTheDocument();
     expect(screen.getByText("Already exists in Packhouse (proxy)")).toBeInTheDocument();
@@ -125,7 +125,7 @@ describe("migration jobs", () => {
     await user.click(all);
     expect(screen.getByLabelText("Select releases")).toBeChecked();
     expect(screen.getByLabelText("Select central")).toBeChecked();
-    expect(screen.getByLabelText("Select npm-hosted")).not.toBeChecked();
+    expect(screen.getByLabelText("Select pypi-hosted")).not.toBeChecked();
     expect(all).toBeChecked();
     await user.click(screen.getByLabelText("Select central"));
     expect(all).not.toBeChecked();

@@ -1,0 +1,33 @@
+{
+  "setup": {
+    "title": "Client setup",
+    "resolve": "Add these lines to .npmrc in your project or home directory to install packages through this repository.",
+    "useGroup": "Recommended: use the group {{name}} ({{url}}) as the registry so internal and public packages resolve through one URL.",
+    "registryOnly": "Use only this platform as the registry; do not point internal scopes at registry.npmjs.org.",
+    "noLogin": "npm login and npm token are not supported; set PKG_TOKEN to a token created on the Tokens page.",
+    "otherClients": "pnpm and yarn 1 read the same .npmrc.",
+    "publish": "To publish, set publishConfig in package.json and run npm publish:",
+    "scopeHint": "Internal packages use a registered scope such as @company; register it on the Namespaces page first.",
+    "tokenHint": "Publishing needs a token with write access; npm unpublish also needs delete access."
+  },
+  "upload": {
+    "package": "Package",
+    "packageHint": "Upload a tarball created by npm pack; name and version are read from package/package.json.",
+    "tag": "dist-tag",
+    "tagHint": "The dist-tag to point at the uploaded version, latest by default.",
+    "invalidTag": "Tags cannot contain spaces or slashes and must not look like a version",
+    "tarball": "Package tarball (.tgz)",
+    "noTarball": "Choose the package tarball"
+  },
+  "allowedNamesHint": "One glob per line, e.g. @company/*. Empty means unrestricted.",
+  "settings": {
+    "allowedScopes": "Allowed scopes",
+    "allowedScopesHint": "One scope per line, e.g. @company. Empty means any scope.",
+    "allowUnscoped": "Unscoped packages",
+    "unscopedAllowed": "Accepted",
+    "unscopedRejected": "Rejected"
+  },
+  "namespace": {
+    "prefixHint": "npm scope, e.g. @company"
+  }
+}
