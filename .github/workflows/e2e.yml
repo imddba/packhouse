@@ -1,0 +1,48 @@
+name: e2e
+
+on:
+  workflow_call:
+    inputs:
+      db:
+        description: Database of the server under test, postgres or mysql
+        type: string
+        default: postgres
+      clients:
+        description: Client versions, pinned (mise.toml and the runner), latest or minimum (format.yaml)
+        type: string
+        default: pinned
+      formats:
+        description: Space separated formats; empty runs every directory under test/e2e/formats
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  GOTOOLCHAIN: local
+
+jobs:
+  e2e:
+    name: ${{ inputs.db }}, ${{ inputs.clients }} clients
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DB: ${{ inputs.db }}
+      FORMAT: ${{ inputs.formats }}
+      CLIENTS: ${{ inputs.clients }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --wait "$DB" seaweedfs
+      - uses: ./.github/actions/setup
+      - run: make build
+      - run: test/e2e/clients.sh "$CLIENTS"
+      - run: test/e2e/ci.sh
+      - if: failure()
+        run: docker compose logs --tail=200
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-${{ inputs.db }}-${{ inputs.clients }}-logs
+          path: .cache/e2e
+          retention-days: 7

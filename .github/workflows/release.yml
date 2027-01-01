@@ -1,0 +1,74 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .goreleaser.yaml
+      - cliff.toml
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  GOTOOLCHAIN: local
+
+jobs:
+  daily:
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/daily.yml
+
+  minimum-clients:
+    name: minimum clients
+    uses: ./.github/workflows/e2e.yml
+    with:
+      db: postgres
+      clients: minimum
+
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - run: goreleaser check
+      - run: make release-snapshot
+      - run: git-cliff --unreleased --strip all
+
+  release:
+    needs: [daily, minimum-clients, package]
+    if: always() && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS"
+          ! grep -Eq '"result": "(failure|cancelled|skipped)"' <<<"$RESULTS"
+
+  publish:
+    needs: [release]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - run: git-cliff --latest --strip all > "$RUNNER_TEMP/notes.md"
+      - run: goreleaser release --clean --release-notes "$RUNNER_TEMP/notes.md"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
