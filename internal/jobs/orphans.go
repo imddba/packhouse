@@ -64,36 +64,71 @@ func (s *Service) bucketsToScan(ctx context.Context) (map[string]bucketRepos, er
 	return out, nil
 }
 
+type orphanScanState struct {
+	Bucket string       `json:"bucket"`
+	After  string       `json:"after"`
+	Report OrphanReport `json:"report"`
+}
+
+const orphanResumeWindow = 48 * time.Hour
+
+func (s *Service) orphanScanState(ctx context.Context, run *Run, now time.Time) orphanScanState {
+	fresh := orphanScanState{Report: OrphanReport{GeneratedAt: now.UTC(), Items: []OrphanObject{}}}
+	if run.State() == "" {
+		return fresh
+	}
+	var st orphanScanState
+	if err := json.Unmarshal([]byte(run.State()), &st); err != nil || st.Report.GeneratedAt.IsZero() || now.Sub(st.Report.GeneratedAt) > orphanResumeWindow {
+		s.log.InfoContext(ctx, "orphan scan starts over", obs.FieldJob, JobOrphanScan)
+		return fresh
+	}
+	if st.Report.Items == nil {
+		st.Report.Items = []OrphanObject{}
+	}
+	run.Note("scanned", st.Report.Scanned)
+	run.Note("orphans", st.Report.Orphans)
+	s.log.InfoContext(ctx, "orphan scan resumes", obs.FieldJob, JobOrphanScan, obs.FieldBucket, st.Bucket, obs.FieldKey, st.After)
+	return st
+}
+
 func (s *Service) OrphanScan(ctx context.Context, run *Run) error {
 	buckets, err := s.bucketsToScan(ctx)
 	if err != nil {
 		return err
 	}
-	now := s.clock.Now()
-	report := OrphanReport{GeneratedAt: now.UTC(), Items: []OrphanObject{}}
+	st := s.orphanScanState(ctx, run, s.clock.Now())
+	settled := st.Report.GeneratedAt.Add(-s.cfg.OrphanMinAge)
 	for _, b := range slices.Sorted(maps.Keys(buckets)) {
-		report.Buckets = append(report.Buckets, b)
-		if err := s.scanBucket(ctx, run, b, buckets[b], now.Add(-s.cfg.OrphanMinAge), &report); err != nil {
+		if b < st.Bucket {
+			continue
+		}
+		if b != st.Bucket {
+			st.Bucket, st.After = b, ""
+			st.Report.Buckets = append(st.Report.Buckets, b)
+		}
+		if err := s.scanBucket(ctx, run, buckets[b], settled, &st); err != nil {
 			return err
 		}
 	}
-	key, err := s.writeReport(ctx, OrphanReportPrefix+"orphans-", now, report)
+	report := st.Report
+	key, err := s.writeReport(ctx, OrphanReportPrefix+"orphans-", report.GeneratedAt, report)
 	if err != nil {
 		return err
 	}
+	run.SetState("")
 	run.Report(s.cfg.MetadataBucket + "/" + key)
 	run.Note("orphan_bytes", report.OrphanBytes)
 	s.log.InfoContext(ctx, "orphan scan finished", obs.FieldJob, JobOrphanScan, obs.FieldCount, report.Orphans, obs.FieldBytes, report.OrphanBytes, obs.FieldKey, key)
 	return nil
 }
 
-func (s *Service) scanBucket(ctx context.Context, run *Run, bucket string, repos bucketRepos, settled time.Time, report *OrphanReport) error {
-	after := ""
+func (s *Service) scanBucket(ctx context.Context, run *Run, repos bucketRepos, settled time.Time, st *orphanScanState) error {
+	bucket, report := st.Bucket, &st.Report
 	for {
 		if err := run.Checkpoint(ctx); err != nil {
 			return err
 		}
-		page, err := s.blobs.List(ctx, bucket, "", after, run.BatchSize())
+		page, err := s.blobs.List(ctx, bucket, "", st.After, run.BatchSize())
 		if apperr.Is(err, apperr.NotFound) {
 			return nil
 		}
@@ -101,6 +136,7 @@ func (s *Service) scanBucket(ctx context.Context, run *Run, bucket string, repos
 			return err
 		}
 		groups := map[string][]model.ListedObject{}
+		after := st.After
 		for _, o := range page.Objects {
 			after = o.Key
 			report.Scanned++
@@ -115,9 +151,8 @@ func (s *Service) scanBucket(ctx context.Context, run *Run, bucket string, repos
 			}
 			groups[name] = append(groups[name], o)
 		}
-		for name, objs := range groups {
-			repo := repos[name]
-			missing, err := s.unindexed(ctx, repo, objs)
+		for _, name := range slices.Sorted(maps.Keys(groups)) {
+			missing, err := s.unindexed(ctx, repos[name], groups[name])
 			if err != nil {
 				return err
 			}
@@ -125,6 +160,9 @@ func (s *Service) scanBucket(ctx context.Context, run *Run, bucket string, repos
 				s.addOrphan(run, report, bucket, o, ReasonNotIndexed)
 			}
 		}
+		st.After = after
+		raw, _ := json.Marshal(st)
+		run.SetState(string(raw))
 		if !page.Truncated || len(page.Objects) == 0 {
 			return nil
 		}

@@ -644,6 +644,70 @@ func TestOrphanScanAndScrub(t *testing.T) {
 	}
 }
 
+func TestOrphanScanResumesFromItsState(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	repo := f.repo(releases)
+	keys := []string{repo.ObjectKey("com/acme/a/1.0/a-1.0.jar"), repo.ObjectKey("com/acme/b/1.0/b-1.0.jar"), repo.ObjectKey("com/acme/c/1.0/c-1.0.jar")}
+	for _, k := range keys {
+		f.putObject(repo.Bucket, k, []byte("stray"))
+	}
+	info, err := f.env.App.Blobs.Head(f.ctx(), repo.Bucket, keys[2])
+	testkit.NoErr(t, err, "head")
+	f.clk.Set(info.LastModified.Add(2 * day))
+	f.relogin()
+
+	state := func(generated time.Time) string {
+		raw, err := json.Marshal(map[string]any{
+			"bucket": repo.Bucket,
+			"after":  keys[0],
+			"report": map[string]any{
+				"generated_at": generated, "buckets": []string{repo.Bucket}, "scanned": 40, "orphans": 1, "orphan_bytes": 9,
+				"items": []map[string]any{{"bucket": repo.Bucket, "key": "earlier", "size": 9, "reason": jobs.ReasonUnknownRepository}},
+			},
+		})
+		testkit.NoErr(t, err, "state")
+		return string(raw)
+	}
+	resumeAt := f.clk.Now().Add(-time.Hour)
+	if l := f.runWith(jobs.JobOrphanScan, state(resumeAt)); l.State != "" || l.LastSummary["orphans"] != 3 {
+		t.Fatalf("resumed scan = %+v", l)
+	}
+	report, err := f.svc.LatestOrphanReport(f.ctx())
+	testkit.NoErr(t, err, "report")
+	got := map[string]bool{}
+	for _, i := range report.Items {
+		got[i.Key] = true
+	}
+	if !report.GeneratedAt.Equal(resumeAt) || report.Orphans != 3 || report.OrphanBytes != 19 || report.Scanned < 42 || !got["earlier"] || got[keys[0]] || !got[keys[1]] || !got[keys[2]] {
+		t.Fatalf("resumed report = %+v", report)
+	}
+
+	f.advance(time.Hour)
+	if l := f.runWith(jobs.JobOrphanScan, state(f.clk.Now().Add(-3*day))); l.LastSummary["orphans"] != 3 || l.State != "" {
+		t.Fatalf("stale state starts over = %+v", l)
+	}
+	report, err = f.svc.LatestOrphanReport(f.ctx())
+	testkit.NoErr(t, err, "report")
+	if !report.GeneratedAt.Equal(f.clk.Now()) || report.Orphans != 3 || report.OrphanBytes != 15 {
+		t.Fatalf("fresh report = %+v", report)
+	}
+
+	if l := f.runWith(jobs.JobOrphanScan, "not json"); l.LastSummary["orphans"] != 3 {
+		t.Fatalf("invalid state starts over = %+v", l)
+	}
+}
+
+func (f *fixture) runWith(name, state string) model.JobLease {
+	f.t.Helper()
+	l, err := f.svc.Runner().RunNow(f.ctx(), name, &state)
+	testkit.NoErr(f.t, err, "run %s", name)
+	if l.LastResult != model.JobResultSucceeded {
+		f.t.Fatalf("job %s: %s %s", name, l.LastResult, l.LastError)
+	}
+	return l
+}
+
 func TestJobsAPI(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
