@@ -74,3 +74,29 @@ func TestMavenDetailsCapability(t *testing.T) {
 		t.Error("isMainPOM")
 	}
 }
+
+func TestParsePOMBoundsPropertyExpansion(t *testing.T) {
+	t.Parallel()
+	big := strings.Repeat("x", 512<<10)
+	refs := strings.Repeat("${a}", 100000)
+	var deps strings.Builder
+	for range 200 {
+		deps.WriteString("<dependency><groupId>${b}</groupId><artifactId>x</artifactId><version>1</version></dependency>")
+	}
+	pom := `<project><artifactId>bomb</artifactId><properties><a>` + refs + `</a><b>` + big + `</b></properties>
+  <description>${a}</description><dependencies>` + deps.String() + `</dependencies></project>`
+	d, err := ParsePOM([]byte(pom))
+	if err != nil {
+		t.Fatal(err)
+	}
+	total := len(d.Description)
+	for _, dep := range d.Dependencies {
+		total += len(dep.Name)
+	}
+	if total > 8<<20 {
+		t.Fatalf("expanded output is %d bytes, want it bounded", total)
+	}
+	if !strings.Contains(d.Description, "${") {
+		t.Fatal("references beyond the budget must stay unexpanded")
+	}
+}
