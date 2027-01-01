@@ -41,6 +41,10 @@
 - **修改语义**：省略 `settings` 或省略与格式同名的成员表示保持原值，成员里省略的字段也保持原值，给出空字符串表示清空。原来 Go 代理的 `sumdb_*` 放在 `proxy` 里，修改代理设置时不带这两项就会被清空；现在两者分开，门户编辑 Go 代理时总是带上这两项，行为与原来一致。
 - 与 0.x 之前的字段相比这是不兼容的修改：`Repository`、`RepositorySettings` 的 `version_policy` 和 `ProxySettings` 的 `sumdb_name`、`sumdb_url` 删除。管理接口还在 1.0 之前，只有门户在用，门户同步修改。
 
+### 格式契约测试
+
+- 新增 `internal/testkit/formattest`（构建标签 `integration`），每种格式在适配器包里提供一个夹具（怎样构造包和版本、发布用的协议路径、主文件和元数据路径、门户表单、导入文件、派生文件路径、组件名、升序版本列表、命名空间前缀）并调用 `formattest.Run`。测试用该格式 `Defaults` 给出的默认仓库（禁止覆盖的 hosted、proxy、以 hosted 为写入成员的 group），检查：经 hosted 发布和下载、禁止覆盖时重复发布返回 409、经 group 下载和列出版本、经 group 的门户上传落到 hosted、同一批文件导入两次不产生重复也不改变已导入的文件（第二次允许返回冲突）、派生文件不导入、组件接口按格式的版本顺序排列、命名空间（支持时：非法前缀返回 400，登记后 proxy 不向上游请求命名空间内的路径；不支持时登记返回 400）。它和其他集成测试一样在 PostgreSQL 和 MySQL 上各跑一遍，适配器自己的集成测试保留。
+
 ### 门户上传
 
 - 两个上传接口 `POST /repositories/{name}/maven/upload`、`POST /repositories/{name}/go/upload` 合并为 `POST /repositories/{name}/upload`（multipart），取代 ADR 0002 和 ADR 0011 中的接口路径。管理接口负责按仓库格式找到模块、检查请求是 multipart、写审计（每个资产一条 `upload` 成功记录，失败一条失败记录）和组织响应，表单的解析、授权、写入都在模块的 `PortalUpload` 里，保持原来的流式处理、大小限制、Maven 自动生成 POM、Go 的 zip、mod、info 处理、webhook 和错误码。
@@ -48,7 +52,7 @@
 
 ## 后果
 
-- 新增一种格式要改的地方缩小为：适配器包、`model.Formats()`、`internal/app/formats.go`，有设置时 `api/openapi.yaml` 的 `FormatSettings`，以及端到端测试目录。漏掉注册或必需能力时单元测试和启动都会失败。
+- 新增一种格式要改的地方缩小为：适配器包、`model.Formats()`、`internal/app/formats.go`，有设置时 `api/openapi.yaml` 的 `FormatSettings`，以及端到端测试目录和格式契约测试的夹具，清单见 `docs/adding-a-format.md`。漏掉注册或必需能力时单元测试和启动都会失败。
 - 门户和调用管理接口的脚本要改用新的上传地址和 `settings` 字段；旧地址返回 404，旧字段被当作未知字段返回 400。
 - 数据库里的旧配置在被写回之前一直保持旧形状，读取时每次换算；换算只是一次 JSON 解码，代价可以忽略。
 - Maven 的版本策略检查每次请求解码一次格式设置，JSON 很小，不单独缓存。

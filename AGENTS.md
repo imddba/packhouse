@@ -32,9 +32,10 @@ internal/clock/         可注入的时钟
 api/openapi.yaml        管理接口规范，先改规范再改代码
 migrations/postgres/    goose 迁移脚本
 web/                    门户：React + Vite + Tailwind + shadcn/ui
+internal/testkit/formattest 每种格式都要通过的格式契约测试（集成测试）
 test/e2e/formats/<格式>/ 协议端到端测试和夹具
 tools/                  commentlint、covercheck
-docs/                   设计文档与 ADR
+docs/                   设计文档与 ADR；新增格式的清单见 docs/adding-a-format.md
 ```
 
 ## 常用命令

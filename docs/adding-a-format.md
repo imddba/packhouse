@@ -1,0 +1,28 @@
+# 新增一种包格式
+
+格式相关的代码都在格式模块里，上层（引擎、管理接口、服务器、迁移、bootstrap、数据访问层）只通过 `internal/format` 的能力接口使用格式，不需要改。背景和取舍见 ADR 0015。下面以格式名 `npm` 为例。
+
+## 清单
+
+1. **格式常量**：在 `internal/model/model.go` 加 `FormatNpm Format = "npm"`，并加进 `model.Formats()`。
+2. **适配器包** `internal/adapter/npm/`，一个 `Adapter` 类型实现：
+   - 必需：`format.Module`、`format.Protocol`（`/repository/<仓库>/` 下的客户端协议和取 Token）、`format.Importer`（迁移导入）、`format.Versions`（版本比较）、`format.Settings`（格式设置的校验、默认值、合并、旧配置读取、默认写入策略；没有设置时 `NormalizeSettings` 返回 `nil`）、`format.PortalUpload`（门户上传表单）、`format.Defaults`（bootstrap 的默认仓库，至少一个 `deny_redeploy` 的 hosted、一个 proxy 和以 hosted 为写入成员的 group）。
+   - 可选：`format.Namespaces`（命名空间前缀校验和前缀到仓库路径前缀的换算），`format.NexusFormats`（能从 Nexus 迁移的 Nexus 格式名和仓库设置换算）。
+   - 在包里写 `var _ format.Protocol = (*Adapter)(nil)` 这类断言，漏实现时编译失败。
+   - bootstrap 需要参数（如上游地址）时导出 `BootstrapParams []format.Param`；格式自带命令行工具时提供返回 `*cobra.Command` 的函数，放在适配器的子包里（参考 `internal/adapter/gomod/publishcli`）。
+3. **注册**：在 `internal/app/formats.go` 的 `formatModules` 里构造模块，有参数或子命令时加进 `BootstrapParams`、`FormatCommands`。这是唯一的注册点，除 `internal/app` 以外的包不能导入适配器（depguard 检查）。
+4. **管理接口规范**（先改规范再 `make gen`）：
+   - 格式有设置时，在 `api/openapi.yaml` 新增 `NpmSettings`，并在 `FormatSettings` 里加成员 `npm`，成员名必须等于格式名。
+   - 在 `POST /repositories/{name}/upload` 的说明里写清表单字段，新增 `NpmUploadForm` 并加进 `UploadForm` 的 `oneOf`。
+5. **测试**：
+   - 适配器的单元测试和集成测试，覆盖率门槛在 `coverage.thresholds` 里加一行 `example.com/packhouse/internal/adapter/npm 85`。
+   - 格式契约测试：在适配器包里加 `contract_integration_test.go`，实现 `internal/testkit/formattest.Fixture`（怎样构造包和版本、发布用哪些协议路径、下载和元数据路径、门户表单、导入文件、组件名、升序版本列表、命名空间前缀），调用 `formattest.Run`。它检查 hosted 发布下载、禁止覆盖、经 group 下载、门户上传、导入幂等、组件接口的版本顺序和命名空间规则一。
+   - 协议端到端测试：`test/e2e/formats/npm/`（`format.yaml`、`run.sh`、夹具），用真实客户端跑；目录名同时是提交范围。
+6. **门户**：仓库表单的格式设置、上传页的表单、仓库页的使用说明，文案中英文都放在 `web/src/locales/`。
+7. **文档**：偏离设计的地方写 ADR；新指标、日志字段、配置项按 `AGENTS.md` 的完成标准处理。
+
+## 检查
+
+- `go test ./internal/app/` 检查 `model.Formats()` 的每种格式都注册了模块、模块实现了全部必需能力、带设置的格式在 `FormatSettings` 里有成员、bootstrap 参数和子命令不冲突；服务启动时做同样的注册检查。
+- `make test-integration` 跑格式契约测试，`make test-e2e FORMAT=npm` 跑真实客户端。
+- `make check` 通过后再提交。
