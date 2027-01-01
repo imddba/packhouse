@@ -3,10 +3,11 @@ package app
 import (
 	"context"
 	"fmt"
+	"strings"
 
-	"example.com/packhouse/internal/adapter/gomod"
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/format"
 )
 
 type BootstrapOptions struct {
@@ -14,15 +15,20 @@ type BootstrapOptions struct {
 	AdminPassword string
 	CreateBuckets bool
 	SampleRepos   bool
-	MavenUpstream string
-	GoUpstream    string
-	GoSumDBURL    string
+	Params        map[string]string
+}
+
+func (a *App) bootstrapBuckets() []string {
+	prefix := a.Config.S3.BucketPrefix
+	var out []string
+	for _, f := range a.Formats.Formats() {
+		out = append(out, engine.BucketName(prefix, f, engine.TypeHosted))
+	}
+	return append(out, prefix+engine.CacheBucket, prefix+engine.MetadataBucket)
 }
 
 func (a *App) Bootstrap(ctx context.Context, o BootstrapOptions) error {
-	prefix := a.Config.S3.BucketPrefix
-	buckets := []string{prefix + "maven-hosted", prefix + "go-hosted", prefix + "cache", prefix + "meta"}
-	for _, b := range buckets {
+	for _, b := range a.bootstrapBuckets() {
 		err := a.Blobs.CheckBucket(ctx, b)
 		if err == nil {
 			continue
@@ -47,60 +53,28 @@ func (a *App) Bootstrap(ctx context.Context, o BootstrapOptions) error {
 	if !o.SampleRepos {
 		return nil
 	}
-	if err := a.bootstrapMaven(ctx, prefix, o.MavenUpstream); err != nil {
-		return err
-	}
-	if err := a.bootstrapGo(ctx, prefix, o.GoUpstream, o.GoSumDBURL); err != nil {
-		return err
+	for _, m := range a.Formats.Modules() {
+		d, ok := m.(format.Defaults)
+		if !ok {
+			continue
+		}
+		defs := d.DefaultRepositories(formatParams(o.Params, string(m.Format())))
+		if err := a.ensureGroup(ctx, defs.Members, defs.Group); err != nil {
+			return err
+		}
 	}
 	a.Repos.Invalidate()
 	return nil
 }
 
-func (a *App) bootstrapMaven(ctx context.Context, prefix, upstream string) error {
-	if upstream == "" {
-		upstream = "https://repo1.maven.org/maven2/"
+func formatParams(all map[string]string, f string) map[string]string {
+	out := map[string]string{}
+	for k, v := range all {
+		if name, ok := strings.CutPrefix(k, f+"."); ok {
+			out[name] = v
+		}
 	}
-	defs := []engine.Repository{
-		{
-			Name: "maven-releases", Format: engine.FormatMaven, Type: engine.TypeHosted, Bucket: prefix + "maven-hosted",
-			Config: engine.RepoConfig{Visibility: engine.VisibilityPublic, WritePolicy: engine.WriteDenyRedeploy, VersionPolicy: engine.VersionRelease},
-		},
-		{
-			Name: "maven-snapshots", Format: engine.FormatMaven, Type: engine.TypeHosted, Bucket: prefix + "maven-hosted",
-			Config: engine.RepoConfig{Visibility: engine.VisibilityPublic, WritePolicy: engine.WriteAllowRedeploy, VersionPolicy: engine.VersionSnapshot},
-		},
-		{
-			Name: "maven-central", Format: engine.FormatMaven, Type: engine.TypeProxy, Bucket: prefix + "cache",
-			Config: engine.RepoConfig{Visibility: engine.VisibilityPublic, Proxy: &engine.ProxyConfig{UpstreamURL: upstream, Mode: engine.ProxyOnline}},
-		},
-	}
-	group := engine.Repository{
-		Name: "maven-public", Format: engine.FormatMaven, Type: engine.TypeGroup,
-		Config: engine.RepoConfig{Visibility: engine.VisibilityPublic, Group: &engine.GroupConfig{WriteMember: "maven-releases"}},
-	}
-	return a.ensureGroup(ctx, defs, group)
-}
-
-func (a *App) bootstrapGo(ctx context.Context, prefix, upstream, sumdb string) error {
-	if upstream == "" {
-		upstream = gomod.DefaultUpstream
-	}
-	defs := []engine.Repository{
-		{
-			Name: "go-hosted", Format: engine.FormatGo, Type: engine.TypeHosted, Bucket: prefix + "go-hosted",
-			Config: engine.RepoConfig{Visibility: engine.VisibilityPublic, WritePolicy: engine.WriteDenyRedeploy, VersionPolicy: engine.VersionMixed},
-		},
-		{
-			Name: "go-proxy", Format: engine.FormatGo, Type: engine.TypeProxy, Bucket: prefix + "cache",
-			Config: engine.RepoConfig{Visibility: engine.VisibilityPublic, Proxy: &engine.ProxyConfig{UpstreamURL: upstream, Mode: engine.ProxyOnline, SumDBURL: sumdb}},
-		},
-	}
-	group := engine.Repository{
-		Name: "go-group", Format: engine.FormatGo, Type: engine.TypeGroup,
-		Config: engine.RepoConfig{Visibility: engine.VisibilityPublic, Group: &engine.GroupConfig{WriteMember: "go-hosted"}},
-	}
-	return a.ensureGroup(ctx, defs, group)
+	return out
 }
 
 func (a *App) ensureGroup(ctx context.Context, members []engine.Repository, group engine.Repository) error {
@@ -122,6 +96,9 @@ func (a *App) ensureRepo(ctx context.Context, r engine.Repository) (engine.Repos
 	}
 	if !apperr.Is(err, apperr.NotFound) {
 		return engine.Repository{}, err
+	}
+	if r.Bucket == "" {
+		r.Bucket = engine.BucketName(a.Config.S3.BucketPrefix, r.Format, r.Type)
 	}
 	created, err := a.Store.CreateRepository(ctx, r)
 	if err != nil {

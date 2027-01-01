@@ -5,13 +5,11 @@ import (
 	"slices"
 	"time"
 
-	"golang.org/x/mod/semver"
-
-	"example.com/packhouse/internal/adapter/maven"
 	"example.com/packhouse/internal/api/gen"
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/auth"
 	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/format"
 )
 
 func (s *Server) SearchComponents(w http.ResponseWriter, r *http.Request, params gen.SearchComponentsParams) {
@@ -76,11 +74,8 @@ func (s *Server) GetComponent(w http.ResponseWriter, r *http.Request, id gen.ID)
 		s.fail(w, r, err)
 		return
 	}
-	switch repo.Format {
-	case engine.FormatMaven:
-		slices.SortStableFunc(versions, func(a, b engine.Version) int { return -maven.CompareVersions(a.Version, b.Version) })
-	case engine.FormatGo:
-		slices.SortStableFunc(versions, func(a, b engine.Version) int { return -semver.Compare(a.Version, b.Version) })
+	if v, ok := format.Capability[format.Versions](s.formats, repo.Format); ok {
+		slices.SortStableFunc(versions, func(a, b engine.Version) int { return -v.CompareVersions(a.Version, b.Version) })
 	}
 	out := gen.ComponentDetail{
 		Id: pkg.ID, Repository: repo.Name, Format: string(repo.Format), Name: pkg.Name, Namespace: pkg.Namespace,

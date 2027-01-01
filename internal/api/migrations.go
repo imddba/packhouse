@@ -47,7 +47,7 @@ func (w *RepositoryWriter) Create(ctx context.Context, repo engine.Repository, a
 	if !repoNamePattern.MatchString(repo.Name) {
 		return engine.Repository{}, apperr.New(apperr.Invalid, "repository name may contain letters, digits, dot, underscore and hyphen")
 	}
-	repo.Bucket = bucketFor(w.bucketPrefix, repo.Format, repo.Type)
+	repo.Bucket = engine.BucketName(w.bucketPrefix, repo.Format, repo.Type)
 	if err := ensureBucket(ctx, w.blobs, w.autoCreate, repo.Bucket); err != nil {
 		return engine.Repository{}, err
 	}

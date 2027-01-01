@@ -9,6 +9,7 @@ import (
 
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/model"
 	"example.com/packhouse/internal/obs"
 	"example.com/packhouse/internal/testkit"
 )
@@ -19,9 +20,9 @@ func (h *harness) withNamespaces(approved ...string) (*engine.Engine, *engine.Na
 	if !ok {
 		h.t.Fatal("store does not implement NamespaceStore")
 	}
-	ns := engine.NewNamespaces(nsStore, h.clk)
+	ns := engine.NewNamespaces(nsStore, testkit.NamespaceRules{}, h.clk)
 	for _, p := range approved {
-		must(ns.Request(h.ctx, engine.NamespaceRequest{Format: engine.FormatMaven, Prefix: p, OwnerGroup: "owners", Actor: "admin", Approve: true}))(h.t)
+		must(ns.Request(h.ctx, engine.NamespaceRequest{Format: model.FormatMaven, Prefix: p, OwnerGroup: "owners", Actor: "admin", Approve: true}))(h.t)
 	}
 	eng := engine.New(engine.Options{
 		Store: h.store, Blobs: h.blobs, Clock: h.clk, Logger: testkit.Logger(h.t), Metrics: obs.NewMetrics(),

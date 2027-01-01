@@ -15,6 +15,7 @@ import (
 
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/model"
 	"example.com/packhouse/internal/obs"
 )
 
@@ -36,8 +37,8 @@ func New(eng *engine.Engine, repos *engine.RepoCache, authz engine.Authorizer, l
 	return &Adapter{eng: eng, repos: repos, authz: authz, log: log}
 }
 
-func (a *Adapter) Format() engine.Format {
-	return engine.FormatMaven
+func (a *Adapter) Format() model.Format {
+	return model.FormatMaven
 }
 
 func (a *Adapter) ExtractToken(r *http.Request) string {
@@ -594,12 +595,12 @@ func (a *Adapter) putChecksum(ctx context.Context, repo engine.Repository, mp Pa
 }
 
 func checkVersionPolicy(repo engine.Repository, c Coord) error {
-	switch repo.Config.VersionPolicy {
-	case engine.VersionRelease:
+	switch RepoSettings(repo).VersionPolicy {
+	case VersionRelease:
 		if c.Snapshot {
 			return apperr.New(apperr.Invalid, "release repository does not accept snapshot versions")
 		}
-	case engine.VersionSnapshot:
+	case VersionSnapshot:
 		if !c.Snapshot {
 			return apperr.New(apperr.Invalid, "snapshot repository does not accept release versions")
 		}

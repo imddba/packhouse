@@ -12,6 +12,7 @@ import (
 
 	"example.com/packhouse/internal/clock"
 	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/model"
 	"example.com/packhouse/internal/obs"
 	"example.com/packhouse/internal/testkit"
 )
@@ -270,7 +271,7 @@ func (h *harness) name(prefix string) string {
 
 func (h *harness) create(r engine.Repository) engine.Repository {
 	h.t.Helper()
-	r.Format = engine.FormatMaven
+	r.Format = model.FormatMaven
 	if r.Bucket == "" {
 		r.Bucket = h.bucket
 	}
@@ -282,7 +283,7 @@ func (h *harness) create(r engine.Repository) engine.Repository {
 
 func (h *harness) hosted(policy engine.WritePolicy, mutate func(*engine.RepoConfig)) engine.Repository {
 	h.t.Helper()
-	cfg := engine.RepoConfig{WritePolicy: policy, VersionPolicy: engine.VersionMixed}
+	cfg := engine.RepoConfig{WritePolicy: policy}
 	if mutate != nil {
 		mutate(&cfg)
 	}

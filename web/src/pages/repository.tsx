@@ -16,7 +16,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { goEnvSnippet, goPublishSnippet, internalPrefixes, netrcSnippet } from "@/features/gomod";
 import { distributionSnippet, settingsSnippet } from "@/features/maven";
 import type { PurgeResult } from "@/features/purge";
-import { uploadTargets, useBrowse, useRepositories, useRepository } from "@/features/repositories";
+import {
+  uploadTargets,
+  useBrowse,
+  useRepositories,
+  useRepository,
+  versionPolicy,
+} from "@/features/repositories";
 import { useSession } from "@/features/session";
 import { formatBytes, formatDate } from "@/lib/utils";
 
@@ -184,7 +190,7 @@ function MavenSetup({ repo }: { repo: Repository }) {
       </CardHeader>
       <CardContent className="grid gap-3">
         {repo.type === "hosted" ? (
-          <CodeBlock code={distributionSnippet(repo.url, repo.version_policy === "snapshot")} />
+          <CodeBlock code={distributionSnippet(repo.url, versionPolicy(repo) === "snapshot")} />
         ) : (
           <CodeBlock code={settingsSnippet(repo.url)} />
         )}
@@ -254,8 +260,8 @@ export function RepositoryPage() {
           <span className="flex flex-wrap items-center gap-2">
             <Badge variant="secondary">{repo.format}</Badge>
             <Badge variant="outline">{t(`repositoryType.${repo.type}`)}</Badge>
-            {repo.type === "hosted" && repo.version_policy ? (
-              <Badge variant="outline">{t(`versionPolicy.${repo.version_policy}`)}</Badge>
+            {repo.type === "hosted" && versionPolicy(repo) ? (
+              <Badge variant="outline">{t(`versionPolicy.${versionPolicy(repo)}`)}</Badge>
             ) : null}
             {repo.type === "hosted" && repo.upstream_name_check === false ? (
               <Badge variant="outline">{t("repositories.upstreamNameCheckOff")}</Badge>

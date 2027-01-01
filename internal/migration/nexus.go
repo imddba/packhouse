@@ -50,7 +50,7 @@ type NexusRepository struct {
 	RemoteURL       string
 	Members         []string
 	WritePolicy     string
-	VersionPolicy   string
+	Attributes      json.RawMessage
 	Supported       bool
 	PackhouseFormat model.Format
 	PackhouseExists bool
@@ -94,16 +94,6 @@ func (a Asset) Modified() time.Time {
 type AssetPage struct {
 	Items             []Asset `json:"items"`
 	ContinuationToken string  `json:"continuationToken"`
-}
-
-func PackhouseFormat(nexusFormat string) (model.Format, bool) {
-	switch nexusFormat {
-	case "maven2":
-		return model.FormatMaven, true
-	case "go":
-		return model.FormatGo, true
-	}
-	return "", false
 }
 
 type client struct {
@@ -197,13 +187,10 @@ type repoSettings struct {
 	Group *struct {
 		MemberNames []string `json:"memberNames"`
 	} `json:"group"`
-	Maven *struct {
-		VersionPolicy string `json:"versionPolicy"`
-	} `json:"maven"`
 }
 
 func (c *client) Repositories(ctx context.Context) ([]NexusRepository, error) {
-	var raw []repoSettings
+	var raw []json.RawMessage
 	err := c.getJSON(ctx, settingsPath, nil, &raw)
 	if apperr.Is(err, apperr.NotFound) || apperr.Is(err, apperr.BadGateway) {
 		raw = nil
@@ -213,9 +200,12 @@ func (c *client) Repositories(ctx context.Context) ([]NexusRepository, error) {
 		return nil, err
 	}
 	out := make([]NexusRepository, 0, len(raw))
-	for _, r := range raw {
-		nr := NexusRepository{Name: r.Name, Format: r.Format, Type: r.Type, URL: r.URL}
-		nr.PackhouseFormat, nr.Supported = PackhouseFormat(r.Format)
+	for _, entry := range raw {
+		var r repoSettings
+		if err := json.Unmarshal(entry, &r); err != nil {
+			return nil, apperr.Wrap(apperr.BadGateway, "nexus returned an unexpected repository entry", err)
+		}
+		nr := NexusRepository{Name: r.Name, Format: r.Format, Type: r.Type, URL: r.URL, Attributes: entry}
 		if r.Storage != nil {
 			nr.WritePolicy = r.Storage.WritePolicy
 		}
@@ -224,9 +214,6 @@ func (c *client) Repositories(ctx context.Context) ([]NexusRepository, error) {
 		}
 		if r.Group != nil {
 			nr.Members = r.Group.MemberNames
-		}
-		if r.Maven != nil {
-			nr.VersionPolicy = r.Maven.VersionPolicy
 		}
 		out = append(out, nr)
 	}

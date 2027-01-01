@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/model"
 )
 
 func TestHashPasswordRoundTrip(t *testing.T) {
@@ -247,7 +248,7 @@ func TestSubjectAndRepoMatching(t *testing.T) {
 	if subjectMatches(Grant{SubjectType: "role", Subject: "alice"}, p) {
 		t.Fatal("unknown subject type matched")
 	}
-	repo := engine.Repository{Name: "r1", Format: engine.FormatMaven}
+	repo := engine.Repository{Name: "r1", Format: model.FormatMaven}
 	if !repoMatches(Grant{Repository: "r1"}, repo) || repoMatches(Grant{Repository: "r2"}, repo) {
 		t.Fatal("repository name matching broken")
 	}

@@ -2,6 +2,7 @@ package migration
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
@@ -10,6 +11,8 @@ import (
 
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/clock"
+	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/format"
 	"example.com/packhouse/internal/model"
 	"example.com/packhouse/internal/testkit"
 )
@@ -48,7 +51,7 @@ func TestClientListsRepositoriesFromSettings(t *testing.T) {
 	for _, r := range repos {
 		byName[r.Name] = r
 	}
-	if r := byName["maven-releases"]; !r.Supported || r.PackhouseFormat != model.FormatMaven || r.WritePolicy != "ALLOW_ONCE" || r.VersionPolicy != "RELEASE" {
+	if r := byName["maven-releases"]; r.Format != "maven2" || r.WritePolicy != "ALLOW_ONCE" || !strings.Contains(string(r.Attributes), `"versionPolicy":"RELEASE"`) {
 		t.Fatalf("hosted = %+v", r)
 	}
 	if r := byName["maven-central"]; r.RemoteURL != "https://repo1.maven.org/maven2/" {
@@ -57,8 +60,8 @@ func TestClientListsRepositoriesFromSettings(t *testing.T) {
 	if r := byName["maven-public"]; strings.Join(r.Members, ",") != "maven-releases,maven-central" {
 		t.Fatalf("group = %+v", r)
 	}
-	if r := byName["npm-hosted"]; r.Supported {
-		t.Fatalf("npm should be unsupported: %+v", r)
+	if r := byName["npm-hosted"]; r.Supported || r.PackhouseFormat != "" {
+		t.Fatalf("the client does not decide support: %+v", r)
 	}
 }
 
@@ -252,38 +255,86 @@ func TestJobInputValidation(t *testing.T) {
 	}
 }
 
+type fakeModule struct{}
+
+func (fakeModule) Format() model.Format { return model.FormatMaven }
+
+func (fakeModule) NexusFormats() []string { return []string{"maven2"} }
+
+func (fakeModule) NexusSettings(repository json.RawMessage) json.RawMessage {
+	var src struct {
+		Maven struct {
+			VersionPolicy string `json:"versionPolicy"`
+		} `json:"maven"`
+	}
+	_ = json.Unmarshal(repository, &src)
+	return json.RawMessage(`{"version_policy":"` + strings.ToLower(src.Maven.VersionPolicy) + `"}`)
+}
+
+func (fakeModule) NormalizeSettings(_ model.RepoType, _, in json.RawMessage) (json.RawMessage, error) {
+	if strings.Contains(string(in), `""`) {
+		return json.RawMessage(`{"version_policy":"mixed"}`), nil
+	}
+	return in, nil
+}
+
+func (fakeModule) LegacySettings(json.RawMessage) json.RawMessage { return nil }
+
+func (fakeModule) DefaultWritePolicy(settings json.RawMessage) model.WritePolicy {
+	if strings.Contains(string(settings), "snapshot") {
+		return model.WriteAllowRedeploy
+	}
+	return ""
+}
+
+func (fakeModule) ImportKind(string) engine.ImportKind { return engine.ImportFile }
+
+func (fakeModule) Import(context.Context, engine.ImportRequest) (engine.ImportResult, error) {
+	return engine.ImportResult{}, nil
+}
+
 func TestHostedConfigFollowsNexusPolicies(t *testing.T) {
 	t.Parallel()
+	formats, err := format.NewRegistry(fakeModule{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(Options{Formats: formats})
 	cases := []struct {
 		write, version string
 		wp             model.WritePolicy
-		vp             model.VersionPolicy
+		settings       string
 	}{
-		{"ALLOW_ONCE", "RELEASE", model.WriteDenyRedeploy, model.VersionRelease},
-		{"ALLOW", "SNAPSHOT", model.WriteAllowRedeploy, model.VersionSnapshot},
-		{"", "SNAPSHOT", model.WriteAllowRedeploy, model.VersionSnapshot},
-		{"DENY", "MIXED", model.WriteReadOnly, model.VersionMixed},
-		{"", "", model.WriteDenyRedeploy, model.VersionMixed},
+		{"ALLOW_ONCE", "RELEASE", model.WriteDenyRedeploy, `{"version_policy":"release"}`},
+		{"ALLOW", "SNAPSHOT", model.WriteAllowRedeploy, `{"version_policy":"snapshot"}`},
+		{"", "SNAPSHOT", model.WriteAllowRedeploy, `{"version_policy":"snapshot"}`},
+		{"DENY", "MIXED", model.WriteReadOnly, `{"version_policy":"mixed"}`},
+		{"", "", model.WriteDenyRedeploy, `{"version_policy":"mixed"}`},
 	}
 	for _, c := range cases {
-		got := hostedConfig(NexusRepository{WritePolicy: c.write, VersionPolicy: c.version})
-		if got.WritePolicy != c.wp || got.VersionPolicy != c.vp || got.Visibility != model.VisibilityPublic {
-			t.Errorf("%s/%s = %+v", c.write, c.version, got)
+		attrs := json.RawMessage(`{"maven":{"versionPolicy":"` + c.version + `"}}`)
+		got := s.hostedConfig(NexusRepository{PackhouseFormat: model.FormatMaven, WritePolicy: c.write, Attributes: attrs})
+		if got.WritePolicy != c.wp || string(got.Settings) != c.settings || got.Visibility != model.VisibilityPublic {
+			t.Errorf("%s/%s = %+v %s", c.write, c.version, got, got.Settings)
 		}
+	}
+	other := s.hostedConfig(NexusRepository{PackhouseFormat: model.FormatGo, WritePolicy: ""})
+	if other.WritePolicy != model.WriteDenyRedeploy || other.Settings != nil {
+		t.Errorf("format without a module = %+v", other)
+	}
+	if m, ok := formats.NexusModule("maven2"); !ok || m.Format() != model.FormatMaven {
+		t.Error("maven2 is mapped to maven")
+	}
+	if _, ok := formats.NexusModule("pypi"); ok {
+		t.Error("pypi is not mapped")
+	}
+	if _, ok := s.importers[model.FormatMaven]; !ok {
+		t.Error("importers come from the registry")
 	}
 }
 
-func TestPackhouseFormatAndOptions(t *testing.T) {
+func TestMigrationOptions(t *testing.T) {
 	t.Parallel()
-	if f, ok := PackhouseFormat("maven2"); !ok || f != model.FormatMaven {
-		t.Fatal("maven2")
-	}
-	if f, ok := PackhouseFormat("go"); !ok || f != model.FormatGo {
-		t.Fatal("go")
-	}
-	if _, ok := PackhouseFormat("pypi"); ok {
-		t.Fatal("pypi")
-	}
 	since := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	until := since.Add(24 * time.Hour)
 	o := model.MigrationOptions{Since: &since, Until: &until}

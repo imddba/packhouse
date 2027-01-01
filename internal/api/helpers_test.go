@@ -11,29 +11,12 @@ import (
 	"testing"
 	"time"
 
+	"example.com/packhouse/internal/api/gen"
+	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/auth"
 	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/model"
 )
-
-func TestGuessExtension(t *testing.T) {
-	t.Parallel()
-	cases := map[string]string{
-		"lib.jar":      "jar",
-		"dist.tar.gz":  "tar.gz",
-		"dist.tar.bz2": "tar.bz2",
-		"dist.tar.xz":  "tar.xz",
-		"archive.zip":  "zip",
-		"README":       "",
-		"trailing.":    "",
-		"a.b.c.pom":    "pom",
-		".hidden":      "hidden",
-	}
-	for in, want := range cases {
-		if got := guessExtension(in); got != want {
-			t.Errorf("guessExtension(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
 
 func TestRemoteAddr(t *testing.T) {
 	t.Parallel()
@@ -124,10 +107,24 @@ func TestRepoURLTrimsTrailingSlash(t *testing.T) {
 	}
 }
 
-func TestBucketForTypes(t *testing.T) {
+func TestFormatSettingsRoundTrip(t *testing.T) {
 	t.Parallel()
-	if bucketFor("p-", engine.FormatMaven, engine.TypeHosted) != "p-maven-hosted" || bucketFor("p-", engine.FormatMaven, engine.TypeProxy) != "p-cache" || bucketFor("p-", engine.FormatMaven, engine.TypeGroup) != "" {
-		t.Fatal("bucketFor")
+	if settingsOut(model.FormatMaven, nil) != nil || settingsOut("npm", json.RawMessage(`{"a":1}`)) != nil {
+		t.Fatal("empty or unknown settings must be omitted")
+	}
+	out := settingsOut(model.FormatMaven, json.RawMessage(`{"version_policy":"release"}`))
+	if out == nil || out.Maven == nil || out.Maven.VersionPolicy == nil || *out.Maven.VersionPolicy != gen.Release {
+		t.Fatalf("settingsOut = %+v", out)
+	}
+	raw, err := settingsIn(model.FormatMaven, out)
+	if err != nil || string(raw) != `{"version_policy":"release"}` {
+		t.Fatalf("settingsIn = %s %v", raw, err)
+	}
+	if raw, err := settingsIn(model.FormatGo, nil); raw != nil || err != nil {
+		t.Fatalf("nil settings = %s %v", raw, err)
+	}
+	if _, err := settingsIn(model.FormatGo, out); !apperr.Is(err, apperr.Invalid) {
+		t.Fatalf("foreign settings error = %v", err)
 	}
 }
 

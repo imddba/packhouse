@@ -24,14 +24,9 @@ import (
 	"example.com/packhouse/internal/auth"
 	"example.com/packhouse/internal/clock"
 	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/format"
 	"example.com/packhouse/internal/obs"
 )
-
-type Adapter interface {
-	Format() engine.Format
-	ExtractToken(r *http.Request) string
-	ServeRepository(w http.ResponseWriter, r *http.Request, repo engine.Repository, p string, who engine.Principal)
-}
 
 type Nexus interface {
 	Passthrough(ctx context.Context, repo engine.Repository, in engine.PassthroughRequest) (*http.Response, error)
@@ -43,30 +38,25 @@ type Pinger interface {
 }
 
 type Deps struct {
-	Logger   *slog.Logger
-	Metrics  *obs.Metrics
-	Clock    clock.Clock
-	Repos    *engine.RepoCache
-	Blobs    engine.Blobs
-	DB       Pinger
-	Auth     *auth.Service
-	API      *api.Server
-	Adapters []Adapter
-	Nexus    Nexus
-	Portal   fs.FS
+	Logger  *slog.Logger
+	Metrics *obs.Metrics
+	Clock   clock.Clock
+	Repos   *engine.RepoCache
+	Blobs   engine.Blobs
+	DB      Pinger
+	Auth    *auth.Service
+	API     *api.Server
+	Formats *format.Registry
+	Nexus   Nexus
+	Portal  fs.FS
 }
 
 type Server struct {
-	d        Deps
-	adapters map[engine.Format]Adapter
+	d Deps
 }
 
 func New(d Deps) *Server {
-	m := map[engine.Format]Adapter{}
-	for _, a := range d.Adapters {
-		m[a.Format()] = a
-	}
-	return &Server{d: d, adapters: m}
+	return &Server{d: d}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -310,7 +300,7 @@ func (s *Server) repository(w http.ResponseWriter, r *http.Request) {
 		s.passthrough(w, r, repo)
 		return
 	}
-	adapter, ok := s.adapters[repo.Format]
+	adapter, ok := format.Capability[format.Protocol](s.d.Formats, repo.Format)
 	if !ok {
 		http.Error(w, "format not supported", http.StatusNotImplemented)
 		return

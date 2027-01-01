@@ -194,7 +194,7 @@ func TestPortalUploadPublishesModule(t *testing.T) {
 	upload := func(c *apptest.Client, repo string, fields map[string]string, files map[string][]byte) (int, []byte) {
 		t.Helper()
 		body, contentType := multipartBody(t, fields, files)
-		status, data, _ := c.Do(http.MethodPost, "/api/v1/repositories/"+repo+"/go/upload", body, http.Header{"Content-Type": {contentType}})
+		status, data, _ := c.Do(http.MethodPost, "/api/v1/repositories/"+repo+"/upload", body, http.Header{"Content-Type": {contentType}})
 		return status, data
 	}
 	fields := map[string]string{"module": mod, "version": "v1.4.0"}
@@ -236,7 +236,7 @@ func TestPortalUploadPublishesModule(t *testing.T) {
 			t.Errorf("%s: status %d, want %d: %s", c.name, status, c.status, data)
 		}
 	}
-	status, _, _ = f.admin.Do(http.MethodPost, "/api/v1/repositories/go-hosted/go/upload", []byte("x"), http.Header{"Content-Type": {"text/plain"}})
+	status, _, _ = f.admin.Do(http.MethodPost, "/api/v1/repositories/go-hosted/upload", []byte("x"), http.Header{"Content-Type": {"text/plain"}})
 	if status != http.StatusBadRequest {
 		t.Errorf("non-multipart upload = %d", status)
 	}

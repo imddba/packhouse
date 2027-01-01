@@ -8,6 +8,7 @@ import (
 
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/clock"
+	"example.com/packhouse/internal/model"
 )
 
 type listingRepoStore struct {
@@ -135,11 +136,11 @@ func TestRepoCacheMembersSortedAndFiltered(t *testing.T) {
 
 func TestRepoCacheUpstreamProxies(t *testing.T) {
 	t.Parallel()
-	hosted := Repository{ID: 1, Name: "releases", Format: FormatMaven, Type: TypeHosted}
-	central := Repository{ID: 2, Name: "central", Format: FormatMaven, Type: TypeProxy}
-	mirror := Repository{ID: 3, Name: "mirror", Format: FormatMaven, Type: TypeProxy}
-	goProxy := Repository{ID: 4, Name: "goproxy", Format: FormatGo, Type: TypeProxy}
-	other := Repository{ID: 5, Name: "other", Format: FormatMaven, Type: TypeHosted}
+	hosted := Repository{ID: 1, Name: "releases", Format: model.FormatMaven, Type: TypeHosted}
+	central := Repository{ID: 2, Name: "central", Format: model.FormatMaven, Type: TypeProxy}
+	mirror := Repository{ID: 3, Name: "mirror", Format: model.FormatMaven, Type: TypeProxy}
+	goProxy := Repository{ID: 4, Name: "goproxy", Format: model.FormatGo, Type: TypeProxy}
+	other := Repository{ID: 5, Name: "other", Format: model.FormatMaven, Type: TypeHosted}
 	members := func(rs ...Repository) []Member {
 		out := make([]Member, 0, len(rs))
 		for i, r := range rs {
@@ -147,16 +148,16 @@ func TestRepoCacheUpstreamProxies(t *testing.T) {
 		}
 		return out
 	}
-	public := Repository{ID: 6, Name: "public", Format: FormatMaven, Type: TypeGroup, Members: members(hosted, mirror, central, goProxy)}
-	second := Repository{ID: 7, Name: "second", Format: FormatMaven, Type: TypeGroup, Members: members(hosted, central)}
-	unrelated := Repository{ID: 8, Name: "unrelated", Format: FormatMaven, Type: TypeGroup, Members: members(other, central)}
+	public := Repository{ID: 6, Name: "public", Format: model.FormatMaven, Type: TypeGroup, Members: members(hosted, mirror, central, goProxy)}
+	second := Repository{ID: 7, Name: "second", Format: model.FormatMaven, Type: TypeGroup, Members: members(hosted, central)}
+	unrelated := Repository{ID: 8, Name: "unrelated", Format: model.FormatMaven, Type: TypeGroup, Members: members(other, central)}
 	s := &listingRepoStore{repos: []Repository{hosted, central, mirror, goProxy, other, public, second, unrelated}}
 	c := NewRepoCache(s, clock.NewFake(unitEpoch))
 	got, err := c.UpstreamProxies(context.Background(), hosted)
 	if err != nil || len(got) != 2 || got[0].Name != "mirror" || got[1].Name != "central" {
 		t.Fatalf("UpstreamProxies = %+v, %v", got, err)
 	}
-	if got, _ := c.UpstreamProxies(context.Background(), Repository{ID: 99, Format: FormatMaven}); len(got) != 0 {
+	if got, _ := c.UpstreamProxies(context.Background(), Repository{ID: 99, Format: model.FormatMaven}); len(got) != 0 {
 		t.Fatalf("repository in no group = %+v", got)
 	}
 	s.set(nil, errors.New("boom"))

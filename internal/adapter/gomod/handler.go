@@ -16,6 +16,7 @@ import (
 
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/model"
 	"example.com/packhouse/internal/obs"
 )
 
@@ -38,7 +39,7 @@ func NamespaceSumDB(ns *engine.Namespaces) SumDBPolicy {
 		if err != nil {
 			return apperr.Wrap(apperr.Invalid, "invalid module path", err)
 		}
-		n, ok, err := ns.Match(ctx, engine.FormatGo, esc+"/")
+		n, ok, err := ns.Match(ctx, model.FormatGo, esc+"/")
 		if err != nil {
 			return err
 		}
@@ -79,8 +80,8 @@ func New(o Options) *Adapter {
 	return &Adapter{eng: o.Engine, repos: o.Repos, authz: o.Authz, log: o.Logger, metrics: o.Metrics, sumdb: policy}
 }
 
-func (a *Adapter) Format() engine.Format {
-	return engine.FormatGo
+func (a *Adapter) Format() model.Format {
+	return model.FormatGo
 }
 
 func (a *Adapter) ExtractToken(r *http.Request) string {
@@ -541,7 +542,8 @@ func SumDBConfig(repo engine.Repository) (name, url string, ok bool) {
 	if repo.Type != engine.TypeProxy || repo.Config.Proxy == nil {
 		return "", "", false
 	}
-	name, url = repo.Config.Proxy.SumDBName, repo.Config.Proxy.SumDBURL
+	settings := RepoSettings(repo)
+	name, url = settings.SumDBName, settings.SumDBURL
 	if name == "" {
 		name = DefaultSumDBName
 	}
@@ -620,7 +622,7 @@ func (a *Adapter) WriteTarget(ctx context.Context, repo engine.Repository) (engi
 }
 
 func (a *Adapter) Upload(ctx context.Context, repo engine.Repository, who engine.Principal, pub Publication) (engine.Repository, []engine.Asset, error) {
-	if repo.Format != engine.FormatGo {
+	if repo.Format != model.FormatGo {
 		return engine.Repository{}, nil, apperr.New(apperr.Invalid, "repository is not a Go repository")
 	}
 	target, err := a.WriteTarget(ctx, repo)

@@ -4,6 +4,7 @@ package api_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/clock"
 	"example.com/packhouse/internal/config"
+	"example.com/packhouse/internal/store/sqlstore"
 	"example.com/packhouse/internal/testkit"
 	"example.com/packhouse/internal/testkit/apptest"
 )
@@ -51,7 +53,7 @@ func TestListAndGetRepositoriesRespectRoles(t *testing.T) {
 	if status := admin.JSON(http.MethodGet, "/api/v1/repositories/maven-releases", nil, &hosted); status != http.StatusOK {
 		t.Fatalf("get hosted: %d", status)
 	}
-	if hosted.Bucket == nil || *hosted.WritePolicy != "deny_redeploy" || *hosted.VersionPolicy != "release" || !*hosted.CanWrite {
+	if hosted.Bucket == nil || *hosted.WritePolicy != "deny_redeploy" || hosted.versionPolicy() != "release" || !*hosted.CanWrite {
 		t.Fatalf("hosted = %+v", hosted)
 	}
 	var proxy repoView
@@ -78,7 +80,11 @@ func TestCreateRepositoryValidation(t *testing.T) {
 		"bad type":           {"name": "n1", "format": "maven", "type": "virtual"},
 		"bad visibility":     {"name": "n1", "format": "maven", "type": "hosted", "visibility": "secret"},
 		"bad write policy":   {"name": "n1", "format": "maven", "type": "hosted", "write_policy": "sometimes"},
-		"bad version policy": {"name": "n1", "format": "maven", "type": "hosted", "version_policy": "nightly"},
+		"bad version policy": {"name": "n1", "format": "maven", "type": "hosted", "settings": map[string]any{"maven": map[string]any{"version_policy": "nightly"}}},
+		"foreign settings":   {"name": "n1", "format": "maven", "type": "hosted", "settings": map[string]any{"go": map[string]any{"sumdb_name": "x"}}},
+		"unknown setting":    {"name": "n1", "format": "maven", "type": "hosted", "settings": map[string]any{"maven": map[string]any{"bogus": 1}}},
+		"bad sumdb url":      {"name": "n1", "format": "go", "type": "proxy", "proxy": map[string]any{"upstream_url": "http://x"}, "settings": map[string]any{"go": map[string]any{"sumdb_url": "ftp://x"}}},
+		"bad sumdb name":     {"name": "n1", "format": "go", "type": "proxy", "proxy": map[string]any{"upstream_url": "http://x"}, "settings": map[string]any{"go": map[string]any{"sumdb_name": "a/b"}}},
 		"negative max size":  {"name": "n1", "format": "maven", "type": "hosted", "max_file_size": -1},
 		"proxy without cfg":  {"name": "n1", "format": "maven", "type": "proxy"},
 		"proxy bad url":      {"name": "n1", "format": "maven", "type": "proxy", "proxy": map[string]any{"upstream_url": "ftp://x"}},
@@ -108,12 +114,12 @@ func TestHostedRepositoryLifecycle(t *testing.T) {
 	if status := admin.JSON(http.MethodPost, "/api/v1/repositories", body, &created); status != http.StatusCreated {
 		t.Fatalf("create: %d", status)
 	}
-	if created.Visibility != "public" || *created.VersionPolicy != "mixed" || *created.WritePolicy != "deny_redeploy" ||
+	if created.Visibility != "public" || created.versionPolicy() != "mixed" || *created.WritePolicy != "deny_redeploy" ||
 		len(created.AllowedNames) != 1 || created.MaxFileSize == nil || *created.MaxFileSize != 1024 || created.Bucket == nil {
 		t.Fatalf("created = %+v", created)
 	}
 	var snap repoView
-	if status := admin.JSON(http.MethodPost, "/api/v1/repositories", map[string]any{"name": "team-snaps", "format": "maven", "type": "hosted", "version_policy": "snapshot"}, &snap); status != http.StatusCreated {
+	if status := admin.JSON(http.MethodPost, "/api/v1/repositories", map[string]any{"name": "team-snaps", "format": "maven", "type": "hosted", "settings": map[string]any{"maven": map[string]any{"version_policy": "snapshot"}}}, &snap); status != http.StatusCreated {
 		t.Fatalf("create snapshot repo: %d", status)
 	}
 	if *snap.WritePolicy != "allow_redeploy" {
@@ -316,11 +322,11 @@ func TestMavenUploadFromPortal(t *testing.T) {
 			t.Errorf("%s: status %d %+v", name, status, eb)
 		}
 	}
-	status, data, _ := admin.Do(http.MethodPost, "/api/v1/repositories/maven-releases/maven/upload", []byte("{}"), http.Header{"Content-Type": {"application/json"}})
+	status, data, _ := admin.Do(http.MethodPost, "/api/v1/repositories/maven-releases/upload", []byte("{}"), http.Header{"Content-Type": {"application/json"}})
 	if status != http.StatusBadRequest {
 		t.Fatalf("non multipart: %d %s", status, data)
 	}
-	status, data, _ = admin.Do(http.MethodPost, "/api/v1/repositories/maven-releases/maven/upload", []byte("--xyz\r\nbroken"), http.Header{"Content-Type": {"multipart/form-data; boundary=xyz"}})
+	status, data, _ = admin.Do(http.MethodPost, "/api/v1/repositories/maven-releases/upload", []byte("--xyz\r\nbroken"), http.Header{"Content-Type": {"multipart/form-data; boundary=xyz"}})
 	if status != http.StatusBadRequest {
 		t.Fatalf("malformed multipart: %d %s", status, data)
 	}
@@ -423,5 +429,51 @@ func TestBrowseProxyRepositoryShowsCachedEntries(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("proxy leaf = %+v", leaf)
+	}
+}
+
+func TestLegacyRepositoryConfigIsReadAndRewritten(t *testing.T) {
+	env, _ := newEnv(t)
+	admin := env.Admin(t)
+	ctx := context.Background()
+	query, selectQuery := "UPDATE repository SET config = ? WHERE name = ?", "SELECT config FROM repository WHERE name = ?"
+	if testkit.Driver() == sqlstore.Postgres {
+		query, selectQuery = "UPDATE repository SET config = $1 WHERE name = $2", "SELECT config FROM repository WHERE name = $1"
+	}
+	set := func(name, config string) {
+		t.Helper()
+		if _, err := env.App.Store.DB().ExecContext(ctx, query, config, name); err != nil {
+			t.Fatalf("seed legacy config of %s: %v", name, err)
+		}
+	}
+	set("maven-snapshots", `{"visibility":"public","write_policy":"allow_redeploy","version_policy":"snapshot"}`)
+	set("go-proxy", `{"visibility":"public","proxy":{"upstream_url":"http://127.0.0.1:1/","mode":"online","sumdb_name":"sum.example.org","sumdb_url":"http://127.0.0.1:1/sumdb/"}}`)
+	env.App.Repos.Invalidate()
+	var snaps, goProxy repoView
+	if status := admin.JSON(http.MethodGet, "/api/v1/repositories/maven-snapshots", nil, &snaps); status != http.StatusOK || snaps.versionPolicy() != "snapshot" {
+		t.Fatalf("legacy maven settings = %d %+v", status, snaps.Settings)
+	}
+	if status := admin.JSON(http.MethodGet, "/api/v1/repositories/go-proxy", nil, &goProxy); status != http.StatusOK || goProxy.Settings == nil || goProxy.Settings.Go == nil ||
+		goProxy.Settings.Go.SumDBName != "sum.example.org" || goProxy.Settings.Go.SumDBURL != "http://127.0.0.1:1/sumdb/" {
+		t.Fatalf("legacy go settings = %d %+v", status, goProxy.Settings)
+	}
+	if status := admin.JSON(http.MethodPut, "/api/v1/repositories/maven-snapshots", map[string]any{"visibility": "hidden"}, &snaps); status != http.StatusOK || snaps.versionPolicy() != "snapshot" {
+		t.Fatalf("update legacy repository = %d %+v", status, snaps)
+	}
+	var raw string
+	if err := env.App.Store.DB().QueryRowContext(ctx, selectQuery, "maven-snapshots").Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var stored map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(raw), &stored); err != nil {
+		t.Fatal(err)
+	}
+	if _, legacy := stored["version_policy"]; legacy || !strings.Contains(string(stored["settings"]), "snapshot") {
+		t.Fatalf("rewritten config = %s", raw)
+	}
+	var updated repoView
+	if status := admin.JSON(http.MethodPut, "/api/v1/repositories/go-proxy", map[string]any{"settings": map[string]any{"go": map[string]any{"sumdb_url": ""}}}, &updated); status != http.StatusOK ||
+		updated.Settings == nil || updated.Settings.Go.SumDBName != "sum.example.org" || updated.Settings.Go.SumDBURL != "" {
+		t.Fatalf("partial go settings update = %d %+v", status, updated.Settings)
 	}
 }

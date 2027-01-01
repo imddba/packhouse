@@ -74,8 +74,8 @@ function postUpload(
   });
 }
 
-function uploadUrl(repository: string, format: string): string {
-  return `/api/v1/repositories/${encodeURIComponent(repository)}/${format}/upload`;
+function uploadUrl(repository: string): string {
+  return `/api/v1/repositories/${encodeURIComponent(repository)}/upload`;
 }
 
 export function uploadMaven(
@@ -84,7 +84,7 @@ export function uploadMaven(
   files: UploadFile[],
   onProgress?: (fraction: number) => void,
 ): Promise<UploadResult> {
-  return postUpload(uploadUrl(repository, "maven"), buildUploadForm(fields, files), onProgress);
+  return postUpload(uploadUrl(repository), buildUploadForm(fields, files), onProgress);
 }
 
 export function uploadGo(
@@ -93,5 +93,5 @@ export function uploadGo(
   files: GoUploadFiles,
   onProgress?: (fraction: number) => void,
 ): Promise<UploadResult> {
-  return postUpload(uploadUrl(repository, "go"), buildGoUploadForm(fields, files), onProgress);
+  return postUpload(uploadUrl(repository), buildGoUploadForm(fields, files), onProgress);
 }

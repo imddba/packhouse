@@ -2,12 +2,10 @@ package engine
 
 import (
 	"context"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/clock"
@@ -19,8 +17,6 @@ const (
 	maxOwnerGroup      = 128
 )
 
-var mavenNamespacePattern = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_-]*(\.[A-Za-z0-9_][A-Za-z0-9_-]*)*$`)
-
 type NamespaceStore interface {
 	ListNamespaces(ctx context.Context, f NamespaceFilter) ([]Namespace, error)
 	GetNamespace(ctx context.Context, id int64) (Namespace, error)
@@ -29,16 +25,27 @@ type NamespaceStore interface {
 	DeleteNamespace(ctx context.Context, id int64, status NamespaceStatus) error
 }
 
+type NamespaceRules interface {
+	NormalizeNamespacePrefix(f Format, prefix string) (string, error)
+	NamespacePathPrefix(f Format, prefix string) string
+}
+
+type namespaceEntry struct {
+	ns         Namespace
+	pathPrefix string
+}
+
 type Namespaces struct {
 	store    NamespaceStore
+	rules    NamespaceRules
 	clock    clock.Clock
 	mu       sync.Mutex
 	loadedAt time.Time
-	byFormat map[Format][]Namespace
+	byFormat map[Format][]namespaceEntry
 }
 
-func NewNamespaces(s NamespaceStore, c clock.Clock) *Namespaces {
-	return &Namespaces{store: s, clock: c}
+func NewNamespaces(s NamespaceStore, rules NamespaceRules, c clock.Clock) *Namespaces {
+	return &Namespaces{store: s, rules: rules, clock: c}
 }
 
 func (n *Namespaces) Invalidate() {
@@ -47,7 +54,7 @@ func (n *Namespaces) Invalidate() {
 	n.mu.Unlock()
 }
 
-func (n *Namespaces) approved(ctx context.Context, f Format) ([]Namespace, error) {
+func (n *Namespaces) approved(ctx context.Context, f Format) ([]namespaceEntry, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	now := n.clock.Now()
@@ -61,12 +68,19 @@ func (n *Namespaces) approved(ctx context.Context, f Format) ([]Namespace, error
 		}
 		return nil, err
 	}
-	byFormat := map[Format][]Namespace{}
+	byFormat := map[Format][]namespaceEntry{}
 	for _, ns := range all {
-		byFormat[ns.Format] = append(byFormat[ns.Format], ns)
+		if ns.Status != NamespaceApproved {
+			continue
+		}
+		pp := n.rules.NamespacePathPrefix(ns.Format, ns.Prefix)
+		if pp == "" {
+			continue
+		}
+		byFormat[ns.Format] = append(byFormat[ns.Format], namespaceEntry{ns: ns, pathPrefix: pp})
 	}
 	for _, list := range byFormat {
-		slices.SortStableFunc(list, func(a, b Namespace) int { return len(b.PathPrefix()) - len(a.PathPrefix()) })
+		slices.SortStableFunc(list, func(a, b namespaceEntry) int { return len(b.pathPrefix) - len(a.pathPrefix) })
 	}
 	n.byFormat, n.loadedAt = byFormat, now
 	return byFormat[f], nil
@@ -80,9 +94,9 @@ func (n *Namespaces) Match(ctx context.Context, f Format, path string) (Namespac
 	if err != nil {
 		return Namespace{}, false, err
 	}
-	for _, ns := range list {
-		if ns.Covers(f, path) {
-			return ns, true, nil
+	for _, e := range list {
+		if strings.HasPrefix(path, e.pathPrefix) {
+			return e.ns, true, nil
 		}
 	}
 	return Namespace{}, false, nil
@@ -96,8 +110,8 @@ func (n *Namespaces) OwnsAny(ctx context.Context, f Format, groups []string) (bo
 	if err != nil {
 		return false, err
 	}
-	for _, ns := range list {
-		if slices.Contains(groups, ns.OwnerGroup) {
+	for _, e := range list {
+		if slices.Contains(groups, e.ns.OwnerGroup) {
 			return true, nil
 		}
 	}
@@ -117,7 +131,7 @@ type NamespaceRequest struct {
 }
 
 func (n *Namespaces) Request(ctx context.Context, r NamespaceRequest) (Namespace, error) {
-	prefix, err := NormalizeNamespacePrefix(r.Format, r.Prefix)
+	prefix, err := n.normalizePrefix(r.Format, r.Prefix)
 	if err != nil {
 		return Namespace{}, err
 	}
@@ -174,39 +188,10 @@ func (n *Namespaces) Delete(ctx context.Context, id int64) (Namespace, error) {
 	return ns, nil
 }
 
-func NormalizeNamespacePrefix(f Format, prefix string) (string, error) {
+func (n *Namespaces) normalizePrefix(f Format, prefix string) (string, error) {
 	prefix = strings.TrimSpace(prefix)
 	if prefix == "" || len(prefix) > maxNamespacePrefix {
 		return "", apperr.New(apperr.Invalid, "prefix is required and must be at most 255 characters")
 	}
-	switch f {
-	case FormatMaven:
-		if !mavenNamespacePattern.MatchString(prefix) {
-			return "", apperr.New(apperr.Invalid, "prefix must be a groupId prefix such as com.company")
-		}
-		return prefix, nil
-	case FormatGo:
-		if !validGoPrefix(prefix) {
-			return "", apperr.New(apperr.Invalid, "prefix must be a module path prefix such as git.example.com/")
-		}
-		return prefix, nil
-	}
-	return "", apperr.New(apperr.Invalid, "namespaces are supported for the maven and go formats")
-}
-
-func validGoPrefix(p string) bool {
-	if strings.HasPrefix(p, "/") || strings.HasPrefix(p, ".") || strings.ContainsAny(p, `\@`) {
-		return false
-	}
-	for _, r := range p {
-		if unicode.IsSpace(r) || unicode.IsControl(r) {
-			return false
-		}
-	}
-	for _, seg := range strings.Split(strings.TrimSuffix(p, "/"), "/") {
-		if seg == "" || seg == "." || seg == ".." {
-			return false
-		}
-	}
-	return true
+	return n.rules.NormalizeNamespacePrefix(f, prefix)
 }

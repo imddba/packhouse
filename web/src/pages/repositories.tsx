@@ -7,7 +7,7 @@ import { Empty, Loading, PageHeader } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useRepositories } from "@/features/repositories";
+import { useRepositories, versionPolicy } from "@/features/repositories";
 
 export function RepositoriesPage() {
   const { t } = useTranslation();
@@ -49,7 +49,7 @@ export function RepositoriesPage() {
                       <Badge variant="secondary">{t(`repositoryType.${r.type}`)}</Badge>
                     </TableCell>
                     <TableCell className="text-muted-foreground">
-                      {r.type === "hosted" && r.version_policy ? t(`versionPolicy.${r.version_policy}`) : "-"}
+                      {r.type === "hosted" && versionPolicy(r) ? t(`versionPolicy.${versionPolicy(r)}`) : "-"}
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-1">

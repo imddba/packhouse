@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -18,6 +19,7 @@ import (
 
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/clock"
+	"example.com/packhouse/internal/model"
 )
 
 type Store struct {
@@ -26,14 +28,20 @@ type Store struct {
 	sqlDB        *sql.DB
 	clock        clock.Clock
 	queryTimeout time.Duration
+	legacy       LegacySettings
+}
+
+type LegacySettings interface {
+	LegacySettings(f model.Format, config json.RawMessage) json.RawMessage
 }
 
 type Options struct {
-	Driver       Driver
-	DSN          string
-	MaxOpenConns int
-	QueryTimeout time.Duration
-	Clock        clock.Clock
+	Driver         Driver
+	DSN            string
+	MaxOpenConns   int
+	QueryTimeout   time.Duration
+	Clock          clock.Clock
+	LegacySettings LegacySettings
 }
 
 func Open(o Options) (*Store, error) {
@@ -62,7 +70,7 @@ func Open(o Options) (*Store, error) {
 	if timeout <= 0 {
 		timeout = 5 * time.Second
 	}
-	return &Store{driver: o.Driver.orDefault(), db: db, sqlDB: sqlDB, clock: o.Clock, queryTimeout: timeout}, nil
+	return &Store{driver: o.Driver.orDefault(), db: db, sqlDB: sqlDB, clock: o.Clock, queryTimeout: timeout, legacy: o.LegacySettings}, nil
 }
 
 func (s *Store) Close() error {

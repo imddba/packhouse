@@ -161,13 +161,13 @@ func TestPluginGroupMetadataIsStoredAndMerged(t *testing.T) {
 }
 
 type repoInput struct {
-	Name          string   `json:"name"`
-	Format        string   `json:"format"`
-	Type          string   `json:"type"`
-	Visibility    string   `json:"visibility,omitempty"`
-	WritePolicy   string   `json:"write_policy,omitempty"`
-	VersionPolicy string   `json:"version_policy,omitempty"`
-	Members       []string `json:"members,omitempty"`
+	Name        string         `json:"name"`
+	Format      string         `json:"format"`
+	Type        string         `json:"type"`
+	Visibility  string         `json:"visibility,omitempty"`
+	WritePolicy string         `json:"write_policy,omitempty"`
+	Settings    map[string]any `json:"settings,omitempty"`
+	Members     []string       `json:"members,omitempty"`
 }
 
 func TestPrivateMembersAreHiddenFromAnonymousGroupReaders(t *testing.T) {
@@ -175,7 +175,8 @@ func TestPrivateMembersAreHiddenFromAnonymousGroupReaders(t *testing.T) {
 	f := newFixture(t)
 	var errBody apptest.ErrorBody
 	if status := f.admin.JSON(http.MethodPost, "/api/v1/repositories", repoInput{
-		Name: "secret-releases", Format: "maven", Type: "hosted", Visibility: "private", WritePolicy: "deny_redeploy", VersionPolicy: "release",
+		Name: "secret-releases", Format: "maven", Type: "hosted", Visibility: "private", WritePolicy: "deny_redeploy",
+		Settings: map[string]any{"maven": map[string]any{"version_policy": "release"}},
 	}, &errBody); status != http.StatusCreated {
 		t.Fatalf("create private repo: %d %+v", status, errBody)
 	}

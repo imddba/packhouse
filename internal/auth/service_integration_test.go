@@ -813,7 +813,7 @@ func TestEnsureAdminIsIdempotent(t *testing.T) {
 }
 
 func repo(name string, vis engine.Visibility) engine.Repository {
-	return engine.Repository{Name: name, Format: engine.FormatMaven, Type: engine.TypeHosted, Config: engine.RepoConfig{Visibility: vis}}
+	return engine.Repository{Name: name, Format: model.FormatMaven, Type: engine.TypeHosted, Config: engine.RepoConfig{Visibility: vis}}
 }
 
 func TestAuthorizerVisibilityAndAnonymous(t *testing.T) {

@@ -16,16 +16,18 @@ Packhouse 是公司内部统一的包管理服务，替换 Nexus。本文件是�
 ## 仓库结构
 
 ```
-cmd/packhouse/          入口：serve、migrate、bootstrap、config-reference
-internal/model/         领域类型，被 store 与上层共同依赖
+cmd/packhouse/          入口：serve、migrate、bootstrap、config-reference，格式贡献的子命令
+internal/model/         领域类型，被 store 与上层共同依赖；model.Formats() 列出全部格式
 internal/engine/        仓库引擎：hosted、proxy、group，与格式无关
-internal/adapter/<格式>/ 协议适配器，每种格式一个包
+internal/format/        格式模块的能力接口与注册表，上层只通过它使用格式
+internal/adapter/<格式>/ 格式模块：协议、导入、设置、门户上传、默认仓库等，每种格式一个包
+internal/adapter/gomod/publishcli go-publish 子命令
 internal/auth/          登录、会话、Token、授权
 internal/store/sqlstore 数据访问层（GORM 只在这里出现）
 internal/store/s3store  S3 存储层
 internal/api/           管理接口 /api/v1，gen/ 下是 oapi-codegen 生成的代码
 internal/server/        HTTP 路由、中间件、门户静态文件
-internal/app/           组装依赖、启动、bootstrap
+internal/app/           组装依赖、启动、bootstrap；formats.go 是格式的唯一注册点
 internal/clock/         可注入的时钟
 api/openapi.yaml        管理接口规范，先改规范再改代码
 migrations/postgres/    goose 迁移脚本

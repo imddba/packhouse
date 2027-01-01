@@ -35,11 +35,14 @@ type memberRow struct {
 
 func (memberRow) TableName() string { return "repository_member" }
 
-func (r repositoryRow) toEngine() (model.Repository, error) {
+func (r repositoryRow) toEngine(legacy LegacySettings) (model.Repository, error) {
 	var cfg model.RepoConfig
 	if len(r.Config) > 0 {
 		if err := json.Unmarshal(r.Config, &cfg); err != nil {
 			return model.Repository{}, apperr.Wrap(apperr.Internal, "decode repository config", err)
+		}
+		if len(cfg.Settings) == 0 && legacy != nil {
+			cfg.Settings = legacy.LegacySettings(model.Format(r.Format), r.Config)
 		}
 	}
 	return model.Repository{
@@ -89,7 +92,7 @@ func (s *Store) getRepository(ctx context.Context, where string, arg any) (model
 	if err := s.db.WithContext(ctx).Where(where, arg).Take(&row).Error; err != nil {
 		return model.Repository{}, translate(err, "repository")
 	}
-	r, err := row.toEngine()
+	r, err := row.toEngine(s.legacy)
 	if err != nil {
 		return model.Repository{}, err
 	}
@@ -117,7 +120,7 @@ func (s *Store) ListRepositories(ctx context.Context) ([]model.Repository, error
 	}
 	out := make([]model.Repository, 0, len(rows))
 	for _, row := range rows {
-		r, err := row.toEngine()
+		r, err := row.toEngine(s.legacy)
 		if err != nil {
 			return nil, err
 		}

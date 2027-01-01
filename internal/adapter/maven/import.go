@@ -8,6 +8,7 @@ import (
 
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/model"
 )
 
 var _ engine.Importer = (*Adapter)(nil)
@@ -32,7 +33,7 @@ func (a *Adapter) ImportKind(p string) engine.ImportKind {
 }
 
 func (a *Adapter) Import(ctx context.Context, req engine.ImportRequest) (engine.ImportResult, error) {
-	if req.Repo.Type != engine.TypeHosted || req.Repo.Format != engine.FormatMaven {
+	if req.Repo.Type != engine.TypeHosted || req.Repo.Format != model.FormatMaven {
 		return engine.ImportResult{}, apperr.New(apperr.Invalid, "imports need a hosted Maven repository")
 	}
 	mp, err := Parse(req.Path)

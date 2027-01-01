@@ -12,7 +12,6 @@ import (
 	"example.com/packhouse/internal/app"
 	"example.com/packhouse/internal/buildinfo"
 	"example.com/packhouse/internal/config"
-	"example.com/packhouse/internal/gopublish"
 	"example.com/packhouse/internal/store/sqlstore"
 )
 
@@ -33,7 +32,8 @@ func root() *cobra.Command {
 	}
 	cmd.PersistentFlags().StringVar(&configPath, "config", os.Getenv("PKG_CONFIG"), "path to the YAML configuration file")
 	load := func() (config.Config, error) { return config.Load(configPath) }
-	cmd.AddCommand(serveCmd(load), migrateCmd(load), bootstrapCmd(load), configCmd(), goPublishCmd())
+	cmd.AddCommand(serveCmd(load), migrateCmd(load), bootstrapCmd(load), configCmd())
+	cmd.AddCommand(app.FormatCommands()...)
 	return cmd
 }
 
@@ -87,6 +87,7 @@ func migrateCmd(load func() (config.Config, error)) *cobra.Command {
 
 func bootstrapCmd(load func() (config.Config, error)) *cobra.Command {
 	var o app.BootstrapOptions
+	params := map[string]*string{}
 	cmd := &cobra.Command{
 		Use:   "bootstrap",
 		Short: "Create buckets, the first administrator and default repositories; safe to repeat",
@@ -97,6 +98,12 @@ func bootstrapCmd(load func() (config.Config, error)) *cobra.Command {
 			}
 			if o.AdminPassword == "" {
 				o.AdminPassword = os.Getenv("PKG_BOOTSTRAP_ADMIN_PASSWORD")
+			}
+			o.Params = map[string]string{}
+			for k, v := range params {
+				if *v != "" {
+					o.Params[k] = *v
+				}
 			}
 			a, err := app.New(app.Options{Config: cfg})
 			if err != nil {
@@ -112,10 +119,10 @@ func bootstrapCmd(load func() (config.Config, error)) *cobra.Command {
 	cmd.Flags().StringVar(&o.AdminUsername, "admin-username", "admin", "username of the first administrator")
 	cmd.Flags().StringVar(&o.AdminPassword, "admin-password", "", "password of the first administrator; defaults to PKG_BOOTSTRAP_ADMIN_PASSWORD")
 	cmd.Flags().BoolVar(&o.CreateBuckets, "create-buckets", false, "create missing buckets")
-	cmd.Flags().BoolVar(&o.SampleRepos, "default-repositories", false, "create the default Maven and Go repositories")
-	cmd.Flags().StringVar(&o.MavenUpstream, "maven-upstream", "", "upstream URL for maven-central")
-	cmd.Flags().StringVar(&o.GoUpstream, "go-upstream", "", "upstream GOPROXY URL for go-proxy (default https://proxy.golang.org)")
-	cmd.Flags().StringVar(&o.GoSumDBURL, "go-sumdb-url", "", "checksum database URL for go-proxy (default https://sum.golang.org)")
+	cmd.Flags().BoolVar(&o.SampleRepos, "default-repositories", false, "create the default repositories of every format")
+	for _, p := range app.BootstrapParams() {
+		params[p.Key()] = cmd.Flags().String(p.Flag, "", p.Usage)
+	}
 	return cmd
 }
 
@@ -136,27 +143,4 @@ func configCmd() *cobra.Command {
 			}
 		},
 	}
-}
-
-func goPublishCmd() *cobra.Command {
-	var o gopublish.Options
-	cmd := &cobra.Command{
-		Use:   "go-publish",
-		Short: "Package a Go module directory and publish it to a Go hosted repository",
-		Long: "Builds the module zip of --dir at --version (or the Git tag pointing at HEAD) and uploads the .mod and .zip " +
-			"files to --repository with the token from PKG_TOKEN.",
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			o.Token = os.Getenv("PKG_TOKEN")
-			res, err := gopublish.Run(cmd.Context(), o)
-			if err != nil {
-				return err
-			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "published %s@%s (%d bytes)\n%s\n", res.Module, res.Version, res.ZipSize, res.ZipURL)
-			return nil
-		},
-	}
-	cmd.Flags().StringVar(&o.Repository, "repository", os.Getenv("PKG_GO_REPOSITORY"), "URL of the Go hosted repository or a group with a write member; defaults to PKG_GO_REPOSITORY")
-	cmd.Flags().StringVar(&o.Dir, "dir", ".", "module root directory containing go.mod")
-	cmd.Flags().StringVar(&o.Version, "version", "", "version to publish; defaults to the semver Git tag pointing at HEAD")
-	return cmd
 }

@@ -11,6 +11,7 @@ import (
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/clock"
 	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/format"
 	"example.com/packhouse/internal/model"
 	"example.com/packhouse/internal/obs"
 )
@@ -63,7 +64,7 @@ type Options struct {
 	Store        Store
 	Engine       *engine.Engine
 	Repositories Repositories
-	Importers    []engine.Importer
+	Formats      *format.Registry
 	Clock        clock.Clock
 	Logger       *slog.Logger
 	Metrics      *obs.Metrics
@@ -77,6 +78,7 @@ type Service struct {
 	store     Store
 	eng       *engine.Engine
 	repos     Repositories
+	formats   *format.Registry
 	importers map[model.Format]engine.Importer
 	clock     clock.Clock
 	log       *slog.Logger
@@ -89,11 +91,15 @@ type Service struct {
 
 func New(o Options) *Service {
 	imps := map[model.Format]engine.Importer{}
-	for _, imp := range o.Importers {
-		imps[imp.Format()] = imp
+	if o.Formats != nil {
+		for _, m := range o.Formats.Modules() {
+			if imp, ok := m.(format.Importer); ok {
+				imps[m.Format()] = imp
+			}
+		}
 	}
 	return &Service{
-		store: o.Store, eng: o.Engine, repos: o.Repositories, importers: imps, clock: o.Clock, log: o.Logger,
+		store: o.Store, eng: o.Engine, repos: o.Repositories, formats: o.Formats, importers: imps, clock: o.Clock, log: o.Logger,
 		metrics: o.Metrics, audit: o.Audit, transport: o.Transport, node: o.NodeID, cfg: o.Config.withDefaults(),
 	}
 }
@@ -115,10 +121,9 @@ func (s *Service) Connect(ctx context.Context, conn Connection) ([]NexusReposito
 		if r, err := s.repos.Get(ctx, repos[i].Name); err == nil {
 			repos[i].PackhouseExists, repos[i].PackhouseType = true, r.Type
 		}
-		if repos[i].Supported {
-			if _, ok := s.importers[repos[i].PackhouseFormat]; !ok {
-				repos[i].Supported = false
-			}
+		if m, ok := s.formats.NexusModule(repos[i].Format); ok {
+			repos[i].PackhouseFormat = m.Format()
+			_, repos[i].Supported = s.importers[m.Format()]
 		}
 	}
 	slices.SortFunc(repos, func(a, b NexusRepository) int { return strings.Compare(a.Name, b.Name) })
@@ -275,7 +280,7 @@ func (s *Service) apply(ctx context.Context, mode model.MigrationMode, conn Conn
 			return r
 		}
 		if !exists {
-			repo := engine.Repository{Name: r.Target, Format: src.PackhouseFormat, Type: model.TypeHosted, Config: hostedConfig(src)}
+			repo := engine.Repository{Name: r.Target, Format: src.PackhouseFormat, Type: model.TypeHosted, Config: s.hostedConfig(src)}
 			repo.Config.Nexus = nexus
 			if _, err := s.repos.Create(ctx, repo, actor); err != nil {
 				return skipRepo(r, "create "+r.Target+": "+apperr.MessageOf(err))
@@ -360,13 +365,17 @@ func (s *Service) applyGroup(ctx context.Context, mode model.MigrationMode, r mo
 	return r
 }
 
-func hostedConfig(src NexusRepository) model.RepoConfig {
-	c := model.RepoConfig{Visibility: model.VisibilityPublic, WritePolicy: model.WriteDenyRedeploy, VersionPolicy: model.VersionMixed}
-	switch strings.ToUpper(src.VersionPolicy) {
-	case "RELEASE":
-		c.VersionPolicy = model.VersionRelease
-	case "SNAPSHOT":
-		c.VersionPolicy = model.VersionSnapshot
+func (s *Service) hostedConfig(src NexusRepository) model.RepoConfig {
+	c := model.RepoConfig{Visibility: model.VisibilityPublic, WritePolicy: model.WriteDenyRedeploy}
+	if n, ok := format.Capability[format.NexusFormats](s.formats, src.PackhouseFormat); ok {
+		c.Settings = n.NexusSettings(src.Attributes)
+	}
+	var defaultWrite model.WritePolicy
+	if st, ok := format.Capability[format.Settings](s.formats, src.PackhouseFormat); ok {
+		if normalized, err := st.NormalizeSettings(model.TypeHosted, nil, c.Settings); err == nil {
+			c.Settings = normalized
+		}
+		defaultWrite = st.DefaultWritePolicy(c.Settings)
 	}
 	switch strings.ToUpper(src.WritePolicy) {
 	case "ALLOW":
@@ -374,8 +383,8 @@ func hostedConfig(src NexusRepository) model.RepoConfig {
 	case "DENY":
 		c.WritePolicy = model.WriteReadOnly
 	case "":
-		if c.VersionPolicy == model.VersionSnapshot {
-			c.WritePolicy = model.WriteAllowRedeploy
+		if defaultWrite != "" {
+			c.WritePolicy = defaultWrite
 		}
 	}
 	return c

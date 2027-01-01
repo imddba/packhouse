@@ -28,7 +28,7 @@ function parseMultipart(body: string, contentType: string): Parts {
 function captureUpload(status = 201) {
   const seen: { repo?: string; form?: Parts; header?: string | null } = {};
   server.use(
-    http.post("*/api/v1/repositories/:name/maven/upload", async ({ request, params }) => {
+    http.post("*/api/v1/repositories/:name/upload", async ({ request, params }) => {
       seen.repo = String(params.name);
       seen.header = request.headers.get("X-Pkg-Client");
       seen.form = parseMultipart(await request.text(), request.headers.get("content-type") ?? "");
@@ -57,7 +57,7 @@ async function fillCoordinates(user: ReturnType<typeof userEvent.setup>) {
 function captureGoUpload(status = 201) {
   const seen: { repo?: string; form?: Parts; header?: string | null; order?: string[] } = {};
   server.use(
-    http.post("*/api/v1/repositories/:name/go/upload", async ({ request, params }) => {
+    http.post("*/api/v1/repositories/:name/upload", async ({ request, params }) => {
       seen.repo = String(params.name);
       seen.header = request.headers.get("X-Pkg-Client");
       const body = await request.text();

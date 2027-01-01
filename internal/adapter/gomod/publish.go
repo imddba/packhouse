@@ -18,6 +18,7 @@ import (
 
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/model"
 	"example.com/packhouse/internal/obs"
 )
 
@@ -294,7 +295,7 @@ func (a *Adapter) countPublish(repo engine.Repository, kind string, err error) {
 	if err != nil {
 		result = string(apperr.CodeOf(err))
 	}
-	a.metrics.Publishes.WithLabelValues(repo.Name, string(engine.FormatGo), kind, result).Inc()
+	a.metrics.Publishes.WithLabelValues(repo.Name, string(model.FormatGo), kind, result).Inc()
 }
 
 func (a *Adapter) checkModuleName(ctx context.Context, repo engine.Repository, mod, p string) error {

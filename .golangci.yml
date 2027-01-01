@@ -71,6 +71,18 @@ linters:
               desc: the engine must not depend on the management api
             - pkg: example.com/packhouse/internal/store
               desc: the engine depends on store interfaces only
+        adapters-only-in-app:
+          files:
+            - "**/internal/api/**"
+            - "**/internal/server/**"
+            - "**/internal/migration/**"
+            - "**/internal/auth/**"
+            - "**/internal/webhook/**"
+            - "**/internal/format/**"
+            - "**/internal/model/**"
+          deny:
+            - pkg: example.com/packhouse/internal/adapter
+              desc: only internal/app imports format adapters; use internal/format capabilities
         gorm-only-in-store:
           files:
             - "!**/internal/store/**"

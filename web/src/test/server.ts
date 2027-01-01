@@ -90,7 +90,7 @@ function initial(): Db {
         url: "http://localhost/repository/maven-releases/",
         visibility: "public",
         write_policy: "deny_redeploy",
-        version_policy: "release",
+        settings: { maven: { version_policy: "release" } },
         bucket: "pkg-maven-hosted",
         can_write: true,
         can_admin: true,
@@ -104,7 +104,7 @@ function initial(): Db {
         url: "http://localhost/repository/maven-snapshots/",
         visibility: "public",
         write_policy: "allow_redeploy",
-        version_policy: "snapshot",
+        settings: { maven: { version_policy: "snapshot" } },
         can_write: true,
         can_admin: true,
         migration_state: "local",
@@ -158,9 +158,8 @@ function initial(): Db {
           upstream_url: "https://proxy.golang.org",
           mode: "online",
           auth_type: "",
-          sumdb_name: "sum.golang.org",
-          sumdb_url: "https://sum.golang.org",
         },
+        settings: { go: { sumdb_name: "sum.golang.org", sumdb_url: "https://sum.golang.org" } },
         can_write: false,
         can_admin: true,
         migration_state: "local",
@@ -656,7 +655,7 @@ const handlers = [
     const path = new URL(request.url).searchParams.get("path") ?? "";
     return HttpResponse.json({ items: db.browse[path] ?? [] });
   }),
-  http.post("*/api/v1/repositories/:name/go/upload", ({ params }) =>
+  http.post("*/api/v1/repositories/:name/upload", ({ params }) =>
     HttpResponse.json(
       {
         repository: params.name === "go-group" ? "go-hosted" : String(params.name),

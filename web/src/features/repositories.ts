@@ -2,6 +2,10 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 
 import { api, unwrap, type Repository, type RepositoryInput, type RepositoryUpdate } from "@/api/client";
 
+export function versionPolicy(r: Repository) {
+  return r.settings?.maven?.version_policy;
+}
+
 export function useRepositories() {
   return useQuery({
     queryKey: ["repositories"],
@@ -63,7 +67,7 @@ function canUpload(r: Repository): boolean {
   if (r.type === "group") return !!r.write_member && (r.format === "maven" || r.format === "go");
   if (r.type !== "hosted" || r.write_policy === "read_only") return false;
   if (r.format === "go") return true;
-  return r.format === "maven" && r.version_policy !== "snapshot";
+  return r.format === "maven" && versionPolicy(r) !== "snapshot";
 }
 
 export function uploadTargets(repos: Repository[] | undefined): Repository[] {

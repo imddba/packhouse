@@ -19,6 +19,8 @@ import (
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/clock"
 	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/format"
+	"example.com/packhouse/internal/model"
 	"example.com/packhouse/internal/obs"
 	"example.com/packhouse/internal/testkit"
 )
@@ -107,7 +109,7 @@ type recordingAdapter struct {
 	panic  any
 }
 
-func (a *recordingAdapter) Format() engine.Format {
+func (a *recordingAdapter) Format() model.Format {
 	return a.format
 }
 
@@ -137,10 +139,10 @@ type harness struct {
 
 func defaultRepos() []engine.Repository {
 	return []engine.Repository{
-		{ID: 1, Name: "maven-releases", Format: engine.FormatMaven, Type: engine.TypeHosted, Bucket: "hosted"},
-		{ID: 2, Name: "maven-snapshots", Format: engine.FormatMaven, Type: engine.TypeHosted, Bucket: "hosted"},
-		{ID: 3, Name: "maven-central", Format: engine.FormatMaven, Type: engine.TypeProxy, Bucket: "cache"},
-		{ID: 4, Name: "maven-public", Format: engine.FormatMaven, Type: engine.TypeGroup},
+		{ID: 1, Name: "maven-releases", Format: model.FormatMaven, Type: engine.TypeHosted, Bucket: "hosted"},
+		{ID: 2, Name: "maven-snapshots", Format: model.FormatMaven, Type: engine.TypeHosted, Bucket: "hosted"},
+		{ID: 3, Name: "maven-central", Format: model.FormatMaven, Type: engine.TypeProxy, Bucket: "cache"},
+		{ID: 4, Name: "maven-public", Format: model.FormatMaven, Type: engine.TypeGroup},
 		{ID: 5, Name: "npm-hosted", Format: "npm", Type: engine.TypeHosted, Bucket: "npm"},
 	}
 }
@@ -150,19 +152,23 @@ func newHarness(t *testing.T, db Pinger, portal fstest.MapFS) *harness {
 	var logs bytes.Buffer
 	repos := &fakeRepoStore{repos: defaultRepos()}
 	blobs := &fakeBlobs{missing: map[string]bool{}}
-	adapter := &recordingAdapter{format: engine.FormatMaven}
+	adapter := &recordingAdapter{format: model.FormatMaven}
+	formats, err := format.NewRegistry(adapter)
+	if err != nil {
+		t.Fatal(err)
+	}
 	clk := clock.NewFake(testkit.Epoch)
 	metrics := obs.NewMetrics()
 	srv := New(Deps{
-		Logger:   slog.New(slog.NewJSONHandler(&logs, nil)),
-		Metrics:  metrics,
-		Clock:    clk,
-		Repos:    engine.NewRepoCache(repos, clk),
-		Blobs:    blobs,
-		DB:       db,
-		API:      api.New(api.Deps{}),
-		Adapters: []Adapter{adapter},
-		Portal:   portal,
+		Logger:  slog.New(slog.NewJSONHandler(&logs, nil)),
+		Metrics: metrics,
+		Clock:   clk,
+		Repos:   engine.NewRepoCache(repos, clk),
+		Blobs:   blobs,
+		DB:      db,
+		API:     api.New(api.Deps{}),
+		Formats: formats,
+		Portal:  portal,
 	})
 	return &harness{srv: srv, handler: srv.Handler(), logs: &logs, metrics: metrics, adapter: adapter, blobs: blobs, repos: repos}
 }

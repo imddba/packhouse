@@ -11,9 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"example.com/packhouse/internal/adapter/maven"
 	"example.com/packhouse/internal/apperr"
-	"example.com/packhouse/internal/engine"
 	"example.com/packhouse/internal/migration"
 	"example.com/packhouse/internal/model"
 	"example.com/packhouse/internal/testkit"
@@ -57,8 +55,8 @@ func (e *env) worker(node string, store migration.Store, transport http.RoundTri
 	}
 	return migration.New(migration.Options{
 		Store: store, Engine: a.Engine, Repositories: nil,
-		Importers: []engine.Importer{maven.New(a.Engine, a.Repos, a.Authz, testkit.Logger(e.t))},
-		Clock:     e.clock, Logger: testkit.Logger(e.t), Transport: transport, NodeID: node,
+		Formats: a.Formats,
+		Clock:   e.clock, Logger: testkit.Logger(e.t), Transport: transport, NodeID: node,
 		Config: migration.Config{Lease: lease},
 	})
 }

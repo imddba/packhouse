@@ -281,37 +281,28 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/BrowsePage" }
         default: { $ref: "#/components/responses/Error" }
-  /repositories/{name}/maven/upload:
+  /repositories/{name}/upload:
     parameters:
       - $ref: "#/components/parameters/RepositoryName"
     post:
       tags: [repositories]
-      operationId: uploadMavenComponent
-      summary: Upload a Maven component from the portal. Requires write access to the target hosted repository.
+      operationId: uploadToRepository
+      summary: Upload a package from the portal. Requires write access to the target hosted repository.
+      description: |
+        The form fields depend on the format of the repository; a group repository forwards the
+        upload to its write member.
+
+        - `maven`: `group_id`, `artifact_id`, `version`, optional `packaging` and `generate_pom`,
+          then one `files` part per file. `classifiers` and `extensions` give the classifier and
+          extension of each file in the same order; a missing extension is taken from the file name.
+          Snapshot versions are rejected. See `MavenUploadForm`.
+        - `go`: `module`, `version`, optional `mod` (the go.mod file, derived from the zip when
+          omitted), and `zip` as the last part. See `GoUploadForm`.
       requestBody:
         required: true
         content:
           multipart/form-data:
-            schema: { $ref: "#/components/schemas/MavenUploadForm" }
-      responses:
-        "201":
-          description: Uploaded files.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/UploadResult" }
-        default: { $ref: "#/components/responses/Error" }
-  /repositories/{name}/go/upload:
-    parameters:
-      - $ref: "#/components/parameters/RepositoryName"
-    post:
-      tags: [repositories]
-      operationId: uploadGoModule
-      summary: Publish a Go module version from the portal. Requires write access to the target hosted repository.
-      requestBody:
-        required: true
-        content:
-          multipart/form-data:
-            schema: { $ref: "#/components/schemas/GoUploadForm" }
+            schema: { $ref: "#/components/schemas/UploadForm" }
       responses:
         "201":
           description: Uploaded files.
@@ -975,9 +966,36 @@ components:
     WritePolicy:
       type: string
       enum: [deny_redeploy, allow_redeploy, read_only]
-    VersionPolicy:
+    MavenVersionPolicy:
       type: string
       enum: [release, snapshot, mixed]
+    MavenSettings:
+      type: object
+      additionalProperties: false
+      properties:
+        version_policy:
+          $ref: "#/components/schemas/MavenVersionPolicy"
+          description: Hosted repositories only. Defaults to mixed.
+    GoSettings:
+      type: object
+      additionalProperties: false
+      properties:
+        sumdb_name:
+          type: string
+          description: Proxy repositories only. Checksum database name served under /sumdb/; defaults to sum.golang.org.
+        sumdb_url:
+          type: string
+          description: Proxy repositories only. Checksum database URL requests are forwarded to; defaults to https://sum.golang.org.
+    FormatSettings:
+      type: object
+      additionalProperties: false
+      description: |
+        Settings owned by the format of the repository. Only the member named after the
+        repository format is accepted; omit it to keep the current values, omit a field
+        inside it to keep that field.
+      properties:
+        maven: { $ref: "#/components/schemas/MavenSettings" }
+        go: { $ref: "#/components/schemas/GoSettings" }
     Visibility:
       type: string
       enum: [public, hidden, private]
@@ -997,12 +1015,6 @@ components:
           description: Write-only. Password, bearer token or header value.
         auth_header: { type: string }
         http_proxy: { type: string }
-        sumdb_name:
-          type: string
-          description: Go proxies only. Checksum database name served under /sumdb/; defaults to sum.golang.org.
-        sumdb_url:
-          type: string
-          description: Go proxies only. Checksum database URL requests are forwarded to; defaults to https://sum.golang.org.
         deny_paths:
           type: array
           description: |
@@ -1014,7 +1026,7 @@ components:
       properties:
         visibility: { $ref: "#/components/schemas/Visibility" }
         write_policy: { $ref: "#/components/schemas/WritePolicy" }
-        version_policy: { $ref: "#/components/schemas/VersionPolicy" }
+        settings: { $ref: "#/components/schemas/FormatSettings" }
         allowed_names: { type: array, items: { type: string } }
         max_file_size: { type: integer, format: int64 }
         upstream_name_check:
@@ -1050,7 +1062,7 @@ components:
         url: { type: string }
         visibility: { $ref: "#/components/schemas/Visibility" }
         write_policy: { $ref: "#/components/schemas/WritePolicy" }
-        version_policy: { $ref: "#/components/schemas/VersionPolicy" }
+        settings: { $ref: "#/components/schemas/FormatSettings" }
         allowed_names: { type: array, items: { type: string } }
         max_file_size: { type: integer, format: int64 }
         upstream_name_check: { type: boolean }
@@ -1119,6 +1131,11 @@ components:
           type: array
           description: Extension for each file, in the same order.
           items: { type: string }
+    UploadForm:
+      description: Form fields of the portal upload; which variant applies follows the repository format.
+      oneOf:
+        - $ref: "#/components/schemas/MavenUploadForm"
+        - $ref: "#/components/schemas/GoUploadForm"
     GoUploadForm:
       type: object
       required: [module, version, zip]

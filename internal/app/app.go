@@ -14,14 +14,15 @@ import (
 	"time"
 
 	"example.com/packhouse/internal/adapter/gomod"
-	"example.com/packhouse/internal/adapter/maven"
 	"example.com/packhouse/internal/api"
 	"example.com/packhouse/internal/auth"
 	"example.com/packhouse/internal/buildinfo"
 	"example.com/packhouse/internal/clock"
 	"example.com/packhouse/internal/config"
 	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/format"
 	"example.com/packhouse/internal/migration"
+	"example.com/packhouse/internal/model"
 	"example.com/packhouse/internal/obs"
 	"example.com/packhouse/internal/server"
 	"example.com/packhouse/internal/store/s3store"
@@ -40,6 +41,7 @@ type App struct {
 	Blobs      *s3store.Store
 	Engine     *engine.Engine
 	Repos      *engine.RepoCache
+	Formats    *format.Registry
 	Auth       *auth.Service
 	Authz      *auth.Authorizer
 	Webhooks   *webhook.Service
@@ -67,7 +69,14 @@ func New(o Options) (*App, error) {
 	if o.Logger == nil {
 		o.Logger = obs.NewLogger(os.Stdout, cfg.Log.Level, cfg.Log.Format)
 	}
-	store, err := sqlstore.Open(sqlstore.Options{Driver: sqlstore.Driver(cfg.Database.Driver), DSN: cfg.Database.DSN, MaxOpenConns: cfg.Database.MaxOpenConns, QueryTimeout: cfg.Database.QueryTimeout, Clock: o.Clock})
+	formats, err := format.NewRegistry()
+	if err != nil {
+		return nil, err
+	}
+	store, err := sqlstore.Open(sqlstore.Options{
+		Driver: sqlstore.Driver(cfg.Database.Driver), DSN: cfg.Database.DSN, MaxOpenConns: cfg.Database.MaxOpenConns,
+		QueryTimeout: cfg.Database.QueryTimeout, Clock: o.Clock, LegacySettings: formats,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +84,7 @@ func New(o Options) (*App, error) {
 	metrics := obs.NewMetrics()
 	host, _ := os.Hostname()
 	nodeID := fmt.Sprintf("%s-%d", host, os.Getpid())
-	namespaces := engine.NewNamespaces(store, o.Clock)
+	namespaces := engine.NewNamespaces(store, formats, o.Clock)
 	hooks := webhook.New(webhook.Options{
 		Store: store, Clock: o.Clock, Logger: o.Logger, Metrics: metrics, Transport: o.WebhookTransport, NodeID: nodeID,
 		Config: webhook.Config{
@@ -95,17 +104,15 @@ func New(o Options) (*App, error) {
 		return nil, err
 	}
 	authz := auth.NewAuthorizer(authSvc, namespaces)
-	mavenAdapter := maven.New(eng, repos, authz, o.Logger)
-	sumdb := o.SumDBPolicy
-	if sumdb == nil {
-		sumdb = gomod.NamespaceSumDB(eng.Namespaces())
+	if err := registerFormats(formats, formatDeps{engine: eng, repos: repos, authz: authz, logger: o.Logger, metrics: metrics, sumdb: o.SumDBPolicy}); err != nil {
+		_ = store.Close()
+		return nil, err
 	}
-	goAdapter := gomod.New(gomod.Options{Engine: eng, Repos: repos, Authz: authz, Logger: o.Logger, Metrics: metrics, SumDBPolicy: sumdb})
 	writer := api.NewRepositoryWriter(api.RepositoryWriterDeps{
 		Store: store, Repos: repos, Blobs: blobs, Auth: authSvc, BucketPrefix: cfg.S3.BucketPrefix, AutoCreateBuckets: cfg.S3.AutoCreateBuckets,
 	})
 	migrations := migration.New(migration.Options{
-		Store: store, Engine: eng, Repositories: writer, Importers: []engine.Importer{mavenAdapter, goAdapter},
+		Store: store, Engine: eng, Repositories: writer, Formats: formats,
 		Clock: o.Clock, Logger: o.Logger, Metrics: metrics, Audit: authSvc, Transport: o.Transport, NodeID: nodeID,
 		Config: migration.Config{Interval: cfg.Migration.Interval, Lease: cfg.Migration.Lease, Timeout: cfg.Migration.Timeout},
 	})
@@ -115,7 +122,7 @@ func New(o Options) (*App, error) {
 			SecureCookies: cfg.Auth.SecureCookies, Version: buildinfo.Version, Commit: buildinfo.Commit,
 			OIDCDisplayName: cfg.Auth.OIDC.DisplayName, EmergencyAdmin: cfg.Auth.EmergencyAdmin,
 		},
-		Engine: eng, Repos: repos, Blobs: blobs, Auth: authSvc, OIDC: oidcClient, Authorizer: authz, Audit: store, Maven: mavenAdapter, Go: goAdapter,
+		Engine: eng, Repos: repos, Blobs: blobs, Auth: authSvc, OIDC: oidcClient, Authorizer: authz, Audit: store, Formats: formats,
 		Webhooks: hooks, Migrations: migrations, Clock: o.Clock, Logger: o.Logger,
 	})
 	portal := o.Portal
@@ -128,12 +135,19 @@ func New(o Options) (*App, error) {
 	}
 	srv := server.New(server.Deps{
 		Logger: o.Logger, Metrics: metrics, Clock: o.Clock, Repos: repos, Blobs: blobs, DB: store, Auth: authSvc,
-		API: apiServer, Adapters: []server.Adapter{mavenAdapter, goAdapter}, Nexus: eng, Portal: portal,
+		API: apiServer, Formats: formats, Nexus: eng, Portal: portal,
 	})
 	return &App{
-		Config: cfg, Logger: o.Logger, Clock: o.Clock, Store: store, Blobs: blobs, Engine: eng, Repos: repos,
+		Config: cfg, Logger: o.Logger, Clock: o.Clock, Store: store, Blobs: blobs, Engine: eng, Repos: repos, Formats: formats,
 		Auth: authSvc, Authz: authz, Webhooks: hooks, Migrations: migrations, Handler: srv.Handler(),
 	}, nil
+}
+
+func registerFormats(r *format.Registry, d formatDeps) error {
+	if err := r.Register(formatModules(d)...); err != nil {
+		return err
+	}
+	return r.Check(model.Formats())
 }
 
 func newAuth(cfg config.Config, o Options, store *sqlstore.Store, metrics *obs.Metrics) (*auth.Service, *auth.OIDC, error) {

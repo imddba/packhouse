@@ -14,6 +14,7 @@ import (
 
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/model"
 	"example.com/packhouse/internal/obs"
 )
 
@@ -29,8 +30,8 @@ func newTestAdapter(allow bool, policy SumDBPolicy) (*Adapter, *bytes.Buffer) {
 }
 
 var (
-	hostedRepo = engine.Repository{Name: "go-hosted", Format: engine.FormatGo, Type: engine.TypeHosted}
-	proxyRepo  = engine.Repository{Name: "go-proxy", Format: engine.FormatGo, Type: engine.TypeProxy, Config: engine.RepoConfig{Proxy: &engine.ProxyConfig{UpstreamURL: "http://127.0.0.1:1/"}}}
+	hostedRepo = engine.Repository{Name: "go-hosted", Format: model.FormatGo, Type: engine.TypeHosted}
+	proxyRepo  = engine.Repository{Name: "go-proxy", Format: model.FormatGo, Type: engine.TypeProxy, Config: engine.RepoConfig{Proxy: &engine.ProxyConfig{UpstreamURL: "http://127.0.0.1:1/"}}}
 	member     = engine.Principal{Username: "dev"}
 )
 
@@ -44,7 +45,7 @@ func serve(a *Adapter, method, p string, body io.Reader, repo engine.Repository,
 func TestAdapterFormatTokenAndDefaults(t *testing.T) {
 	t.Parallel()
 	a, _ := newTestAdapter(true, nil)
-	if a.Format() != engine.FormatGo || a.sumdb == nil || a.sumdb(context.Background(), "x") != nil {
+	if a.Format() != model.FormatGo || a.sumdb == nil || a.sumdb(context.Background(), "x") != nil {
 		t.Fatal("adapter must report the go format and allow sumdb lookups by default")
 	}
 	basic := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -106,7 +107,7 @@ func TestSumDBSupportedAndPolicyRefusal(t *testing.T) {
 		t.Fatalf("supported = %d %q", w.Code, w.Body)
 	}
 	custom := proxyRepo
-	custom.Config.Proxy = &engine.ProxyConfig{UpstreamURL: "http://127.0.0.1:1/", SumDBName: "sum.example.org", SumDBURL: "http://127.0.0.1:1/sumdb"}
+	custom.Config.Settings = Settings{SumDBName: "sum.example.org", SumDBURL: "http://127.0.0.1:1/sumdb"}.Raw()
 	if w := serve(a, http.MethodHead, "sumdb/sum.example.org/supported", nil, custom, member); w.Code != http.StatusOK {
 		t.Fatalf("custom sumdb supported = %d", w.Code)
 	}
@@ -245,13 +246,13 @@ func TestUploadRejectsNonGoAndUnwritableRepositories(t *testing.T) {
 	a, _ := newTestAdapter(true, nil)
 	ctx := context.Background()
 	pub := Publication{Module: testModule, Version: "v1.0.0"}
-	if _, _, err := a.Upload(ctx, engine.Repository{Format: engine.FormatMaven, Type: engine.TypeHosted}, member, pub); !apperr.Is(err, apperr.Invalid) {
+	if _, _, err := a.Upload(ctx, engine.Repository{Format: model.FormatMaven, Type: engine.TypeHosted}, member, pub); !apperr.Is(err, apperr.Invalid) {
 		t.Errorf("maven repository: %v", err)
 	}
 	if _, _, err := a.Upload(ctx, proxyRepo, member, pub); !apperr.Is(err, apperr.MethodNotAllowed) {
 		t.Errorf("proxy repository: %v", err)
 	}
-	group := engine.Repository{Format: engine.FormatGo, Type: engine.TypeGroup}
+	group := engine.Repository{Format: model.FormatGo, Type: engine.TypeGroup}
 	if _, _, err := a.Upload(ctx, group, member, pub); !apperr.Is(err, apperr.MethodNotAllowed) {
 		t.Errorf("group without write member: %v", err)
 	}

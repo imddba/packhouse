@@ -13,6 +13,7 @@ import (
 
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/model"
 )
 
 type fixedAuthz bool
@@ -28,11 +29,11 @@ func newTestAdapter(allow bool) (*Adapter, *bytes.Buffer) {
 
 var (
 	hostedRelease = engine.Repository{
-		Name: "rel", Format: engine.FormatMaven, Type: engine.TypeHosted,
-		Config: engine.RepoConfig{VersionPolicy: engine.VersionRelease},
+		Name: "rel", Format: model.FormatMaven, Type: engine.TypeHosted,
+		Config: engine.RepoConfig{Settings: Settings{VersionPolicy: VersionRelease}.Raw()},
 	}
-	proxyRepo = engine.Repository{Name: "px", Format: engine.FormatMaven, Type: engine.TypeProxy}
-	groupRepo = engine.Repository{Name: "grp", Format: engine.FormatMaven, Type: engine.TypeGroup, Config: engine.RepoConfig{Group: &engine.GroupConfig{}}}
+	proxyRepo = engine.Repository{Name: "px", Format: model.FormatMaven, Type: engine.TypeProxy}
+	groupRepo = engine.Repository{Name: "grp", Format: model.FormatMaven, Type: engine.TypeGroup, Config: engine.RepoConfig{Group: &engine.GroupConfig{}}}
 	member    = engine.Principal{Username: "dev"}
 )
 
@@ -46,7 +47,7 @@ func serve(a *Adapter, method, p string, body io.Reader, repo engine.Repository,
 func TestAdapterFormatAndTokenExtraction(t *testing.T) {
 	t.Parallel()
 	a, _ := newTestAdapter(true)
-	if a.Format() != engine.FormatMaven {
+	if a.Format() != model.FormatMaven {
 		t.Errorf("Format = %s", a.Format())
 	}
 	basic := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -264,16 +265,16 @@ func TestCheckVersionPolicy(t *testing.T) {
 	t.Parallel()
 	snap := Coord{Snapshot: true}
 	rel := Coord{}
-	repo := func(p engine.VersionPolicy) engine.Repository {
-		return engine.Repository{Config: engine.RepoConfig{VersionPolicy: p}}
+	repo := func(p VersionPolicy) engine.Repository {
+		return engine.Repository{Config: engine.RepoConfig{Settings: Settings{VersionPolicy: p}.Raw()}}
 	}
-	if checkVersionPolicy(repo(engine.VersionRelease), snap) == nil || checkVersionPolicy(repo(engine.VersionRelease), rel) != nil {
+	if checkVersionPolicy(repo(VersionRelease), snap) == nil || checkVersionPolicy(repo(VersionRelease), rel) != nil {
 		t.Error("release policy misapplied")
 	}
-	if checkVersionPolicy(repo(engine.VersionSnapshot), rel) == nil || checkVersionPolicy(repo(engine.VersionSnapshot), snap) != nil {
+	if checkVersionPolicy(repo(VersionSnapshot), rel) == nil || checkVersionPolicy(repo(VersionSnapshot), snap) != nil {
 		t.Error("snapshot policy misapplied")
 	}
-	if checkVersionPolicy(repo(engine.VersionMixed), rel) != nil || checkVersionPolicy(repo(engine.VersionMixed), snap) != nil {
+	if checkVersionPolicy(repo(VersionMixed), rel) != nil || checkVersionPolicy(repo(VersionMixed), snap) != nil {
 		t.Error("mixed policy rejected a version")
 	}
 }

@@ -12,13 +12,12 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"example.com/packhouse/internal/adapter/gomod"
-	"example.com/packhouse/internal/adapter/maven"
 	"example.com/packhouse/internal/api/gen"
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/auth"
 	"example.com/packhouse/internal/clock"
 	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/format"
 	"example.com/packhouse/internal/migration"
 	"example.com/packhouse/internal/model"
 	"example.com/packhouse/internal/obs"
@@ -55,8 +54,7 @@ type Server struct {
 	oidc       *auth.OIDC
 	authz      *auth.Authorizer
 	audit      AuditLister
-	maven      *maven.Adapter
-	gomod      *gomod.Adapter
+	formats    *format.Registry
 	webhooks   *webhook.Service
 	migrations *migration.Service
 	clock      clock.Clock
@@ -72,9 +70,8 @@ type Deps struct {
 	OIDC       *auth.OIDC
 	Authorizer *auth.Authorizer
 	Audit      AuditLister
-	Maven      *maven.Adapter
+	Formats    *format.Registry
 	Webhooks   *webhook.Service
-	Go         *gomod.Adapter
 	Migrations *migration.Service
 	Clock      clock.Clock
 	Logger     *slog.Logger
@@ -83,7 +80,7 @@ type Deps struct {
 func New(d Deps) *Server {
 	return &Server{
 		cfg: d.Config, eng: d.Engine, repos: d.Repos, blobs: d.Blobs, auth: d.Auth, oidc: d.OIDC, authz: d.Authorizer,
-		audit: d.Audit, maven: d.Maven, gomod: d.Go, webhooks: d.Webhooks, migrations: d.Migrations, clock: d.Clock, log: d.Logger,
+		audit: d.Audit, formats: d.Formats, webhooks: d.Webhooks, migrations: d.Migrations, clock: d.Clock, log: d.Logger,
 	}
 }
 
@@ -195,13 +192,24 @@ func (s *Server) GetSystemInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	info := gen.SystemInfo{
 		Version: s.cfg.Version, Commit: s.cfg.Commit, BaseUrl: s.cfg.BaseURL,
-		Formats: []string{string(engine.FormatMaven), string(engine.FormatGo)}, PasswordMinLength: s.auth.Config().PasswordMinLength,
+		Formats: s.formatNames(), PasswordMinLength: s.auth.Config().PasswordMinLength,
 		LoginMethods: gen.LoginMethods{Local: m.Local, Oidc: m.OIDC && s.oidc != nil},
 	}
 	if info.LoginMethods.Oidc {
 		info.OidcDisplayName = strPtr(s.cfg.OIDCDisplayName)
 	}
 	writeJSON(w, http.StatusOK, info)
+}
+
+func (s *Server) formatNames() []string {
+	out := []string{}
+	if s.formats == nil {
+		return out
+	}
+	for _, f := range s.formats.Formats() {
+		out = append(out, string(f))
+	}
+	return out
 }
 
 func (s *Server) sessionInfo(u auth.User, p engine.Principal) gen.SessionInfo {

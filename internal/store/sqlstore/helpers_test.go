@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -147,13 +149,40 @@ func TestTranslate(t *testing.T) {
 
 func TestRepositoryRowRejectsMalformedConfig(t *testing.T) {
 	t.Parallel()
-	_, err := repositoryRow{Config: []byte(`[1]`)}.toEngine()
+	_, err := repositoryRow{Config: []byte(`[1]`)}.toEngine(nil)
 	if !apperr.Is(err, apperr.Internal) {
 		t.Fatalf("want internal, got %v", err)
 	}
-	r, err := repositoryRow{Name: "x"}.toEngine()
+	r, err := repositoryRow{Name: "x"}.toEngine(nil)
 	if err != nil || r.Name != "x" {
 		t.Fatalf("empty config: %+v %v", r, err)
+	}
+}
+
+type legacyFunc func(model.Format, json.RawMessage) json.RawMessage
+
+func (f legacyFunc) LegacySettings(format model.Format, config json.RawMessage) json.RawMessage {
+	return f(format, config)
+}
+
+func TestRepositoryRowUpgradesLegacySettings(t *testing.T) {
+	t.Parallel()
+	var seen model.Format
+	legacy := legacyFunc(func(f model.Format, config json.RawMessage) json.RawMessage {
+		seen = f
+		if strings.Contains(string(config), "release") {
+			return json.RawMessage(`{"version_policy":"release"}`)
+		}
+		return nil
+	})
+	r, err := repositoryRow{Format: "maven", Config: []byte(`{"visibility":"public","version_policy":"release"}`)}.toEngine(legacy)
+	if err != nil || seen != model.FormatMaven || string(r.Config.Settings) != `{"version_policy":"release"}` {
+		t.Fatalf("legacy config: %+v %q %v", r.Config, seen, err)
+	}
+	seen = ""
+	r, err = repositoryRow{Format: "maven", Config: []byte(`{"settings":{"version_policy":"snapshot"}}`)}.toEngine(legacy)
+	if err != nil || seen != "" || string(r.Config.Settings) != `{"version_policy":"snapshot"}` {
+		t.Fatalf("current config: %+v %q %v", r.Config, seen, err)
 	}
 }
 

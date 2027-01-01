@@ -2,21 +2,19 @@ package api
 
 import (
 	"context"
-	"errors"
-	"io"
+	"encoding/json"
 	"mime"
 	"mime/multipart"
 	"net/http"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
-	"example.com/packhouse/internal/adapter/maven"
 	"example.com/packhouse/internal/api/gen"
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/auth"
 	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/format"
 )
 
 var repoNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
@@ -31,9 +29,10 @@ func (s *Server) toRepository(ctx context.Context, r engine.Repository, p engine
 		Name: r.Name, Format: string(r.Format), Type: gen.RepositoryType(r.Type), Url: s.repoURL(r.Name),
 		Visibility: gen.Visibility(c.Visibility), MigrationState: gen.MigrationState(r.MigrationState()), CreatedAt: r.CreatedAt.UTC(),
 	}
+	out.Settings = settingsOut(r.Format, c.Settings)
 	if r.Type == engine.TypeHosted {
-		wp, vp := gen.WritePolicy(c.WritePolicy), gen.VersionPolicy(c.VersionPolicy)
-		out.WritePolicy, out.VersionPolicy = &wp, &vp
+		wp := gen.WritePolicy(c.WritePolicy)
+		out.WritePolicy = &wp
 		if len(c.AllowedNames) > 0 {
 			names := c.AllowedNames
 			out.AllowedNames = &names
@@ -53,7 +52,6 @@ func (s *Server) toRepository(ctx context.Context, r engine.Repository, p engine
 			MetadataTtlSeconds: intPtr(c.Proxy.MetadataTTLSeconds), NegativeTtlSeconds: intPtr(c.Proxy.NegativeTTLSeconds),
 			StaleGraceSeconds: intPtr(c.Proxy.StaleGraceSeconds), AuthType: &authType,
 			AuthUsername: strPtr(c.Proxy.Auth.Username), AuthHeader: strPtr(c.Proxy.Auth.Header), HttpProxy: strPtr(c.Proxy.HTTPProxy),
-			SumdbName: strPtr(c.Proxy.SumDBName), SumdbUrl: strPtr(c.Proxy.SumDBURL),
 		}
 		if len(c.Proxy.DenyPaths) > 0 {
 			deny := slices.Clone(c.Proxy.DenyPaths)
@@ -143,14 +141,59 @@ func (s *Server) GetRepository(w http.ResponseWriter, r *http.Request, name gen.
 	writeJSON(w, http.StatusOK, s.toRepository(r.Context(), repo, p))
 }
 
-func bucketFor(prefix string, format engine.Format, typ engine.RepoType) string {
-	switch typ {
-	case engine.TypeHosted:
-		return prefix + string(format) + "-hosted"
-	case engine.TypeProxy:
-		return prefix + "cache"
+func settingsOut(f engine.Format, raw json.RawMessage) *gen.FormatSettings {
+	if len(raw) == 0 {
+		return nil
 	}
-	return ""
+	b, err := json.Marshal(map[string]json.RawMessage{string(f): raw})
+	if err != nil {
+		return nil
+	}
+	var out gen.FormatSettings
+	if err := json.Unmarshal(b, &out); err != nil || out == (gen.FormatSettings{}) {
+		return nil
+	}
+	return &out
+}
+
+func settingsIn(f engine.Format, in *gen.FormatSettings) (json.RawMessage, error) {
+	if in == nil {
+		return nil, nil
+	}
+	b, err := json.Marshal(in)
+	if err != nil {
+		return nil, apperr.Wrap(apperr.Invalid, "invalid settings", err)
+	}
+	var byFormat map[string]json.RawMessage
+	if err := json.Unmarshal(b, &byFormat); err != nil {
+		return nil, apperr.Wrap(apperr.Invalid, "invalid settings", err)
+	}
+	for name := range byFormat {
+		if name != string(f) {
+			return nil, apperr.New(apperr.Invalid, "settings."+name+" does not apply to "+string(f)+" repositories")
+		}
+	}
+	return byFormat[string(f)], nil
+}
+
+func (s *Server) applyFormatSettings(repo *engine.Repository, in *gen.FormatSettings) (engine.WritePolicy, error) {
+	raw, err := settingsIn(repo.Format, in)
+	if err != nil {
+		return "", err
+	}
+	mod, ok := format.Capability[format.Settings](s.formats, repo.Format)
+	if !ok {
+		if raw != nil {
+			return "", apperr.New(apperr.Invalid, "the "+string(repo.Format)+" format has no settings")
+		}
+		return "", nil
+	}
+	settings, err := mod.NormalizeSettings(repo.Type, repo.Config.Settings, raw)
+	if err != nil {
+		return "", err
+	}
+	repo.Config.Settings = settings
+	return mod.DefaultWritePolicy(settings), nil
 }
 
 func (s *Server) applySettings(ctx context.Context, repo *engine.Repository, in gen.RepositorySettings) error {
@@ -167,8 +210,17 @@ func (s *Server) applySettings(ctx context.Context, repo *engine.Repository, in 
 		return apperr.New(apperr.Invalid, "visibility must be public, hidden or private")
 	}
 	switch repo.Type {
+	case engine.TypeHosted, engine.TypeProxy, engine.TypeGroup:
+	default:
+		return apperr.New(apperr.Invalid, "type must be hosted, proxy or group")
+	}
+	defaultWrite, err := s.applyFormatSettings(repo, in.Settings)
+	if err != nil {
+		return err
+	}
+	switch repo.Type {
 	case engine.TypeHosted:
-		return applyHosted(c, in)
+		return applyHosted(c, in, defaultWrite)
 	case engine.TypeProxy:
 		return applyProxy(c, in.Proxy)
 	case engine.TypeGroup:
@@ -177,31 +229,20 @@ func (s *Server) applySettings(ctx context.Context, repo *engine.Repository, in 
 	return apperr.New(apperr.Invalid, "type must be hosted, proxy or group")
 }
 
-func applyHosted(c *engine.RepoConfig, in gen.RepositorySettings) error {
+func applyHosted(c *engine.RepoConfig, in gen.RepositorySettings, defaultWrite engine.WritePolicy) error {
 	if in.WritePolicy != nil {
 		c.WritePolicy = engine.WritePolicy(*in.WritePolicy)
 	}
-	if in.VersionPolicy != nil {
-		c.VersionPolicy = engine.VersionPolicy(*in.VersionPolicy)
-	}
-	if c.VersionPolicy == "" {
-		c.VersionPolicy = engine.VersionMixed
-	}
 	if c.WritePolicy == "" {
 		c.WritePolicy = engine.WriteDenyRedeploy
-		if c.VersionPolicy == engine.VersionSnapshot {
-			c.WritePolicy = engine.WriteAllowRedeploy
+		if defaultWrite != "" {
+			c.WritePolicy = defaultWrite
 		}
 	}
 	switch c.WritePolicy {
 	case engine.WriteDenyRedeploy, engine.WriteAllowRedeploy, engine.WriteReadOnly:
 	default:
 		return apperr.New(apperr.Invalid, "write_policy is invalid")
-	}
-	switch c.VersionPolicy {
-	case engine.VersionRelease, engine.VersionSnapshot, engine.VersionMixed:
-	default:
-		return apperr.New(apperr.Invalid, "version_policy is invalid")
 	}
 	if in.AllowedNames != nil {
 		c.AllowedNames = *in.AllowedNames
@@ -242,14 +283,6 @@ func applyProxy(c *engine.RepoConfig, in *gen.ProxySettings) error {
 	pc.NegativeTTLSeconds = deref(in.NegativeTtlSeconds)
 	pc.StaleGraceSeconds = deref(in.StaleGraceSeconds)
 	pc.HTTPProxy = deref(in.HttpProxy)
-	pc.SumDBName = strings.TrimSpace(deref(in.SumdbName))
-	pc.SumDBURL = strings.TrimSpace(deref(in.SumdbUrl))
-	if pc.SumDBURL != "" && !strings.HasPrefix(pc.SumDBURL, "http://") && !strings.HasPrefix(pc.SumDBURL, "https://") {
-		return apperr.New(apperr.Invalid, "sumdb_url must be an http or https URL")
-	}
-	if strings.ContainsAny(pc.SumDBName, "/ ") {
-		return apperr.New(apperr.Invalid, "sumdb_name must be a host name such as sum.golang.org")
-	}
 	pc.Auth.Type = string(deref(in.AuthType))
 	pc.Auth.Username = deref(in.AuthUsername)
 	pc.Auth.Header = deref(in.AuthHeader)
@@ -277,7 +310,7 @@ func applyProxy(c *engine.RepoConfig, in *gen.ProxySettings) error {
 	}
 	c.Proxy = pc
 	c.Group = nil
-	c.WritePolicy, c.VersionPolicy, c.NameCheck = "", "", nil
+	c.WritePolicy, c.NameCheck = "", nil
 	return nil
 }
 
@@ -337,7 +370,7 @@ func (s *Server) applyGroup(ctx context.Context, repo *engine.Repository, in gen
 		c.Group = &engine.GroupConfig{WriteMember: wm}
 	}
 	c.Proxy = nil
-	c.WritePolicy, c.VersionPolicy, c.NameCheck = "", "", nil
+	c.WritePolicy, c.NameCheck = "", nil
 	return nil
 }
 
@@ -370,15 +403,15 @@ func (s *Server) CreateRepository(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, apperr.New(apperr.Invalid, "repository name may contain letters, digits, dot, underscore and hyphen"))
 		return
 	}
-	if in.Format != string(engine.FormatMaven) && in.Format != string(engine.FormatGo) {
+	if _, ok := s.formats.Module(engine.Format(in.Format)); !ok {
 		s.fail(w, r, apperr.New(apperr.Invalid, "unsupported format: "+in.Format))
 		return
 	}
 	repo := engine.Repository{Name: in.Name, Format: engine.Format(in.Format), Type: engine.RepoType(in.Type)}
-	repo.Bucket = bucketFor(s.cfg.BucketPrefix, repo.Format, repo.Type)
+	repo.Bucket = engine.BucketName(s.cfg.BucketPrefix, repo.Format, repo.Type)
 	settings := gen.RepositorySettings{
 		AllowedNames: in.AllowedNames, MaxFileSize: in.MaxFileSize, Members: in.Members, Proxy: in.Proxy, UpstreamNameCheck: in.UpstreamNameCheck,
-		VersionPolicy: in.VersionPolicy, Visibility: in.Visibility, WriteMember: in.WriteMember, WritePolicy: in.WritePolicy,
+		Settings: in.Settings, Visibility: in.Visibility, WriteMember: in.WriteMember, WritePolicy: in.WritePolicy,
 	}
 	if err := s.applySettings(r.Context(), &repo, settings); err != nil {
 		s.fail(w, r, err)
@@ -530,7 +563,7 @@ func (s *Server) BrowseRepository(w http.ResponseWriter, r *http.Request, name g
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (s *Server) UploadMavenComponent(w http.ResponseWriter, r *http.Request, name gen.RepositoryName) {
+func (s *Server) UploadToRepository(w http.ResponseWriter, r *http.Request, name gen.RepositoryName) {
 	ctx := r.Context()
 	p := s.identity(r).Principal
 	repo, err := s.repos.Get(ctx, name)
@@ -538,8 +571,9 @@ func (s *Server) UploadMavenComponent(w http.ResponseWriter, r *http.Request, na
 		s.fail(w, r, err)
 		return
 	}
-	if repo.Format != engine.FormatMaven {
-		s.fail(w, r, apperr.New(apperr.Invalid, "repository is not a Maven repository"))
+	up, ok := format.Capability[format.PortalUpload](s.formats, repo.Format)
+	if !ok {
+		s.fail(w, r, apperr.New(apperr.Invalid, "portal upload is not supported for "+string(repo.Format)+" repositories"))
 		return
 	}
 	mt, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -547,102 +581,18 @@ func (s *Server) UploadMavenComponent(w http.ResponseWriter, r *http.Request, na
 		s.fail(w, r, apperr.New(apperr.Invalid, "expected multipart/form-data"))
 		return
 	}
-	mr := multipart.NewReader(r.Body, params["boundary"])
-	assets, target, err := s.streamMavenUpload(ctx, mr, repo, p)
+	res, err := up.PortalUpload(ctx, repo, p, multipart.NewReader(r.Body, params["boundary"]))
 	if err != nil {
 		s.auth.Audit(ctx, auth.AuditEntry{Actor: p.Name(), RemoteAddr: remoteAddr(r), Action: "upload", Repository: repo.Name, Result: "failure", Details: map[string]any{"error": apperr.MessageOf(err)}})
 		s.fail(w, r, err)
 		return
 	}
-	out := gen.UploadResult{Repository: target.Name, Assets: make([]gen.Asset, 0, len(assets))}
-	for _, a := range assets {
-		out.Assets = append(out.Assets, s.toAsset(target.Name, a))
-		s.auth.Audit(ctx, auth.AuditEntry{Actor: p.Name(), RemoteAddr: remoteAddr(r), Action: "upload", Repository: target.Name, Path: a.Path, Result: "success"})
+	out := gen.UploadResult{Repository: res.Target.Name, Assets: make([]gen.Asset, 0, len(res.Assets))}
+	for _, a := range res.Assets {
+		out.Assets = append(out.Assets, s.toAsset(res.Target.Name, a))
+		s.auth.Audit(ctx, auth.AuditEntry{Actor: p.Name(), RemoteAddr: remoteAddr(r), Action: "upload", Repository: res.Target.Name, Path: a.Path, Result: "success"})
 	}
 	writeJSON(w, http.StatusCreated, out)
-}
-
-const maxFormField = 4096
-
-func (s *Server) streamMavenUpload(ctx context.Context, mr *multipart.Reader, repo engine.Repository, p engine.Principal) ([]engine.Asset, engine.Repository, error) {
-	fields := map[string]string{}
-	var classifiers, extensions []string
-	var session *maven.UploadSession
-	fileIndex := 0
-	for {
-		part, err := mr.NextPart()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return nil, engine.Repository{}, apperr.Wrap(apperr.Invalid, "malformed multipart body", err)
-		}
-		name := part.FormName()
-		if part.FileName() == "" {
-			b, err := io.ReadAll(io.LimitReader(part, maxFormField+1))
-			_ = part.Close()
-			if err != nil || len(b) > maxFormField {
-				return nil, engine.Repository{}, apperr.New(apperr.Invalid, "form field "+name+" is too large")
-			}
-			switch name {
-			case "classifiers":
-				classifiers = append(classifiers, string(b))
-			case "extensions":
-				extensions = append(extensions, string(b))
-			default:
-				fields[name] = string(b)
-			}
-			continue
-		}
-		if name != "files" {
-			_ = part.Close()
-			return nil, engine.Repository{}, apperr.New(apperr.Invalid, "unexpected file field "+name)
-		}
-		if session == nil {
-			gen, _ := strconv.ParseBool(fields["generate_pom"])
-			session, err = s.maven.BeginUpload(ctx, repo, p, maven.UploadCoordinates{
-				GroupID: strings.TrimSpace(fields["group_id"]), ArtifactID: strings.TrimSpace(fields["artifact_id"]),
-				Version: strings.TrimSpace(fields["version"]), Packaging: strings.TrimSpace(fields["packaging"]), GeneratePOM: gen,
-			})
-			if err != nil {
-				_ = part.Close()
-				return nil, engine.Repository{}, err
-			}
-		}
-		classifier, ext := "", ""
-		if fileIndex < len(classifiers) {
-			classifier = classifiers[fileIndex]
-		}
-		if fileIndex < len(extensions) {
-			ext = extensions[fileIndex]
-		}
-		if ext == "" {
-			ext = guessExtension(part.FileName())
-		}
-		_, err = session.Add(ctx, classifier, ext, part)
-		_ = part.Close()
-		if err != nil {
-			return nil, engine.Repository{}, err
-		}
-		fileIndex++
-	}
-	if session == nil {
-		return nil, engine.Repository{}, apperr.New(apperr.Invalid, "at least one file is required")
-	}
-	assets, err := session.Finish(ctx)
-	return assets, session.Target(), err
-}
-
-func guessExtension(filename string) string {
-	for _, compound := range []string{".tar.gz", ".tar.bz2", ".tar.xz"} {
-		if strings.HasSuffix(filename, compound) {
-			return compound[1:]
-		}
-	}
-	if i := strings.LastIndex(filename, "."); i >= 0 && i < len(filename)-1 {
-		return filename[i+1:]
-	}
-	return ""
 }
 
 func (s *Server) assetAction(w http.ResponseWriter, r *http.Request, name string, id int64, restore bool) {

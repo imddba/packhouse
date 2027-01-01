@@ -90,9 +90,10 @@ describe("admin", () => {
       name: "go-proxy-2",
       format: "go",
       type: "proxy",
-      proxy: { upstream_url: "https://goproxy.example", sumdb_url: "https://sum.example" },
+      proxy: { upstream_url: "https://goproxy.example" },
+      settings: { go: { sumdb_name: "", sumdb_url: "https://sum.example" } },
     });
-    expect(req?.body).not.toHaveProperty("proxy.sumdb_name");
+    expect(req?.body).not.toHaveProperty("proxy.sumdb_url");
   });
 
   it("hides the version policy for Go hosted repositories", async () => {
@@ -139,15 +140,14 @@ describe("admin", () => {
     expect(toValues().type).toBe("hosted");
     expect(toInput(toValues(db.repositories[0]), []).max_file_size).toBeUndefined();
     const goHosted = toInput(toValues(db.repositories.find((r) => r.name === "go-hosted")), []);
-    expect(goHosted.version_policy).toBeUndefined();
+    expect(goHosted.settings).toBeUndefined();
     expect(goHosted.allowed_names).toEqual(["git.example.com/team/*", "git.example.com/infra/..."]);
     const goProxy = toValues(db.repositories.find((r) => r.name === "go-proxy"));
     expect(goProxy.sumdbName).toBe("sum.golang.org");
-    expect(toInput(goProxy, []).proxy).toMatchObject({
-      sumdb_name: "sum.golang.org",
-      sumdb_url: "https://sum.golang.org",
+    expect(toInput(goProxy, []).settings).toEqual({
+      go: { sumdb_name: "sum.golang.org", sumdb_url: "https://sum.golang.org" },
     });
-    expect(toInput(values, []).proxy).not.toHaveProperty("sumdb_url");
+    expect(toInput(values, [])).not.toHaveProperty("settings.go");
     expect(toValues().upstreamNameCheck).toBe(true);
     expect(toValues({ ...db.repositories[0]!, upstream_name_check: false }).upstreamNameCheck).toBe(false);
     expect(toInput(values, [])).not.toHaveProperty("upstream_name_check");

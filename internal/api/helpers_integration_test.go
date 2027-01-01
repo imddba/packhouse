@@ -20,21 +20,38 @@ import (
 const userPass = "user-password-1"
 
 type repoView struct {
-	Name          string    `json:"name"`
-	Format        string    `json:"format"`
-	Type          string    `json:"type"`
-	URL           string    `json:"url"`
-	Visibility    string    `json:"visibility"`
-	WritePolicy   *string   `json:"write_policy"`
-	VersionPolicy *string   `json:"version_policy"`
-	AllowedNames  []string  `json:"allowed_names"`
-	MaxFileSize   *int64    `json:"max_file_size"`
-	Members       []string  `json:"members"`
-	WriteMember   *string   `json:"write_member"`
-	Bucket        *string   `json:"bucket"`
-	CanWrite      *bool     `json:"can_write"`
-	CanAdmin      *bool     `json:"can_admin"`
-	Proxy         *proxyOut `json:"proxy"`
+	Name         string    `json:"name"`
+	Format       string    `json:"format"`
+	Type         string    `json:"type"`
+	URL          string    `json:"url"`
+	Visibility   string    `json:"visibility"`
+	WritePolicy  *string   `json:"write_policy"`
+	Settings     *settings `json:"settings"`
+	AllowedNames []string  `json:"allowed_names"`
+	MaxFileSize  *int64    `json:"max_file_size"`
+	Members      []string  `json:"members"`
+	WriteMember  *string   `json:"write_member"`
+	Bucket       *string   `json:"bucket"`
+	CanWrite     *bool     `json:"can_write"`
+	CanAdmin     *bool     `json:"can_admin"`
+	Proxy        *proxyOut `json:"proxy"`
+}
+
+type settings struct {
+	Maven *struct {
+		VersionPolicy string `json:"version_policy"`
+	} `json:"maven"`
+	Go *struct {
+		SumDBName string `json:"sumdb_name"`
+		SumDBURL  string `json:"sumdb_url"`
+	} `json:"go"`
+}
+
+func (r repoView) versionPolicy() string {
+	if r.Settings == nil || r.Settings.Maven == nil {
+		return ""
+	}
+	return r.Settings.Maven.VersionPolicy
 }
 
 type proxyOut struct {
@@ -165,7 +182,7 @@ func multipartBody(t *testing.T, parts []part) ([]byte, string) {
 func upload(t *testing.T, c *apptest.Client, repo string, parts ...part) (int, uploadResult, apptest.ErrorBody) {
 	t.Helper()
 	body, ct := multipartBody(t, parts)
-	status, data, _ := c.Do(http.MethodPost, "/api/v1/repositories/"+repo+"/maven/upload", body, http.Header{"Content-Type": {ct}})
+	status, data, _ := c.Do(http.MethodPost, "/api/v1/repositories/"+repo+"/upload", body, http.Header{"Content-Type": {ct}})
 	var res uploadResult
 	var eb apptest.ErrorBody
 	if status < 300 {

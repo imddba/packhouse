@@ -53,7 +53,7 @@ export function toValues(r?: Repository): Values {
     type: r?.type ?? "hosted",
     visibility: r?.visibility ?? "public",
     writePolicy: r?.write_policy ?? "deny_redeploy",
-    versionPolicy: r?.version_policy ?? "release",
+    versionPolicy: r?.settings?.maven?.version_policy ?? "release",
     allowedNames: (r?.allowed_names ?? []).join("\n"),
     maxFileSizeMiB: r?.max_file_size ? String(Math.round(r.max_file_size / MIB)) : "",
     upstreamNameCheck: r?.upstream_name_check ?? true,
@@ -66,8 +66,8 @@ export function toValues(r?: Repository): Values {
     authUsername: r?.proxy?.auth_username ?? "",
     authSecret: "",
     authHeader: r?.proxy?.auth_header ?? "",
-    sumdbName: r?.proxy?.sumdb_name ?? "",
-    sumdbUrl: r?.proxy?.sumdb_url ?? "",
+    sumdbName: r?.settings?.go?.sumdb_name ?? "",
+    sumdbUrl: r?.settings?.go?.sumdb_url ?? "",
     writeMember: r?.write_member ?? "",
   };
 }
@@ -83,7 +83,7 @@ export function toInput(v: Values, members: string[]): RepositoryInput {
     return {
       ...base,
       write_policy: v.writePolicy,
-      version_policy: v.format === "maven" ? v.versionPolicy : undefined,
+      settings: v.format === "maven" ? { maven: { version_policy: v.versionPolicy } } : undefined,
       allowed_names: splitList(v.allowedNames),
       max_file_size: v.maxFileSizeMiB ? Number(v.maxFileSizeMiB) * MIB : undefined,
       upstream_name_check: v.upstreamNameCheck,
@@ -102,10 +102,11 @@ export function toInput(v: Values, members: string[]): RepositoryInput {
         auth_username: v.authUsername || undefined,
         auth_secret: v.authSecret || undefined,
         auth_header: v.authHeader || undefined,
-        ...(v.format === "go"
-          ? { sumdb_name: v.sumdbName.trim() || undefined, sumdb_url: v.sumdbUrl.trim() || undefined }
-          : {}),
       },
+      settings:
+        v.format === "go"
+          ? { go: { sumdb_name: v.sumdbName.trim(), sumdb_url: v.sumdbUrl.trim() } }
+          : undefined,
     };
   }
   return { ...base, members, write_member: v.writeMember || undefined };

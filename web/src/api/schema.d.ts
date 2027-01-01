@@ -192,7 +192,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/repositories/{name}/maven/upload": {
+    "/repositories/{name}/upload": {
         parameters: {
             query?: never;
             header?: never;
@@ -203,27 +203,19 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Upload a Maven component from the portal. Requires write access to the target hosted repository. */
-        post: operations["uploadMavenComponent"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/repositories/{name}/go/upload": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: components["parameters"]["RepositoryName"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Publish a Go module version from the portal. Requires write access to the target hosted repository. */
-        post: operations["uploadGoModule"];
+        /**
+         * Upload a package from the portal. Requires write access to the target hosted repository.
+         * @description The form fields depend on the format of the repository; a group repository forwards the
+         *     upload to its write member.
+         *
+         *     - `maven`: `group_id`, `artifact_id`, `version`, optional `packaging` and `generate_pom`,
+         *       then one `files` part per file. `classifiers` and `extensions` give the classifier and
+         *       extension of each file in the same order; a missing extension is taken from the file name.
+         *       Snapshot versions are rejected. See `MavenUploadForm`.
+         *     - `go`: `module`, `version`, optional `mod` (the go.mod file, derived from the zip when
+         *       omitted), and `zip` as the last part. See `GoUploadForm`.
+         */
+        post: operations["uploadToRepository"];
         delete?: never;
         options?: never;
         head?: never;
@@ -828,7 +820,26 @@ export interface components {
         /** @enum {string} */
         WritePolicy: "deny_redeploy" | "allow_redeploy" | "read_only";
         /** @enum {string} */
-        VersionPolicy: "release" | "snapshot" | "mixed";
+        MavenVersionPolicy: "release" | "snapshot" | "mixed";
+        MavenSettings: {
+            /** @description Hosted repositories only. Defaults to mixed. */
+            version_policy?: components["schemas"]["MavenVersionPolicy"];
+        };
+        GoSettings: {
+            /** @description Proxy repositories only. Checksum database name served under /sumdb/; defaults to sum.golang.org. */
+            sumdb_name?: string;
+            /** @description Proxy repositories only. Checksum database URL requests are forwarded to; defaults to https://sum.golang.org. */
+            sumdb_url?: string;
+        };
+        /**
+         * @description Settings owned by the format of the repository. Only the member named after the
+         *     repository format is accepted; omit it to keep the current values, omit a field
+         *     inside it to keep that field.
+         */
+        FormatSettings: {
+            maven?: components["schemas"]["MavenSettings"];
+            go?: components["schemas"]["GoSettings"];
+        };
         /** @enum {string} */
         Visibility: "public" | "hidden" | "private";
         ProxySettings: {
@@ -845,10 +856,6 @@ export interface components {
             auth_secret?: string;
             auth_header?: string;
             http_proxy?: string;
-            /** @description Go proxies only. Checksum database name served under /sumdb/; defaults to sum.golang.org. */
-            sumdb_name?: string;
-            /** @description Go proxies only. Checksum database URL requests are forwarded to; defaults to https://sum.golang.org. */
-            sumdb_url?: string;
             /**
              * @description Paths that are answered with 404 without contacting the upstream or reading the cache.
              *     An entry ending in `/` denies every path below it. Omit to keep the current list.
@@ -858,7 +865,7 @@ export interface components {
         RepositorySettings: {
             visibility?: components["schemas"]["Visibility"];
             write_policy?: components["schemas"]["WritePolicy"];
-            version_policy?: components["schemas"]["VersionPolicy"];
+            settings?: components["schemas"]["FormatSettings"];
             allowed_names?: string[];
             /** Format: int64 */
             max_file_size?: number;
@@ -886,7 +893,7 @@ export interface components {
             url: string;
             visibility: components["schemas"]["Visibility"];
             write_policy?: components["schemas"]["WritePolicy"];
-            version_policy?: components["schemas"]["VersionPolicy"];
+            settings?: components["schemas"]["FormatSettings"];
             allowed_names?: string[];
             /** Format: int64 */
             max_file_size?: number;
@@ -947,6 +954,8 @@ export interface components {
             /** @description Extension for each file, in the same order. */
             extensions?: string[];
         };
+        /** @description Form fields of the portal upload; which variant applies follows the repository format. */
+        UploadForm: components["schemas"]["MavenUploadForm"] | components["schemas"]["GoUploadForm"];
         GoUploadForm: {
             module: string;
             version: string;
@@ -1779,7 +1788,7 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
-    uploadMavenComponent: {
+    uploadToRepository: {
         parameters: {
             query?: never;
             header?: never;
@@ -1790,34 +1799,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "multipart/form-data": components["schemas"]["MavenUploadForm"];
-            };
-        };
-        responses: {
-            /** @description Uploaded files. */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UploadResult"];
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    uploadGoModule: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: components["parameters"]["RepositoryName"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["GoUploadForm"];
+                "multipart/form-data": components["schemas"]["UploadForm"];
             };
         };
         responses: {

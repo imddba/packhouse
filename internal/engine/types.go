@@ -6,7 +6,6 @@ type (
 	Format          = model.Format
 	RepoType        = model.RepoType
 	WritePolicy     = model.WritePolicy
-	VersionPolicy   = model.VersionPolicy
 	Visibility      = model.Visibility
 	ProxyMode       = model.ProxyMode
 	UpstreamAuth    = model.UpstreamAuth
@@ -42,8 +41,6 @@ type (
 )
 
 const (
-	FormatMaven         = model.FormatMaven
-	FormatGo            = model.FormatGo
 	NamespacePending    = model.NamespacePending
 	NamespaceApproved   = model.NamespaceApproved
 	TypeHosted          = model.TypeHosted
@@ -52,9 +49,6 @@ const (
 	WriteDenyRedeploy   = model.WriteDenyRedeploy
 	WriteAllowRedeploy  = model.WriteAllowRedeploy
 	WriteReadOnly       = model.WriteReadOnly
-	VersionRelease      = model.VersionRelease
-	VersionSnapshot     = model.VersionSnapshot
-	VersionMixed        = model.VersionMixed
 	VisibilityPublic    = model.VisibilityPublic
 	VisibilityHidden    = model.VisibilityHidden
 	VisibilityPrivate   = model.VisibilityPrivate

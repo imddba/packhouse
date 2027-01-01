@@ -181,7 +181,7 @@ func TestChecksumDatabaseForwarding(t *testing.T) {
 	up.FailWith(http.StatusInternalServerError)
 	expectStatus(t, "upstream down", f.anon.get("go-proxy/sumdb/sum.golang.org/latest"), http.StatusServiceUnavailable)
 	up.FailWith(0)
-	if status := f.admin.JSON(http.MethodPut, "/api/v1/repositories/go-proxy", map[string]any{"proxy": map[string]any{"upstream_url": up.URL, "mode": "cache_only", "sumdb_name": "sum.example.org", "sumdb_url": up.URL + "sumdb/"}}, nil); status != http.StatusOK {
+	if status := f.admin.JSON(http.MethodPut, "/api/v1/repositories/go-proxy", map[string]any{"proxy": map[string]any{"upstream_url": up.URL, "mode": "cache_only"}, "settings": map[string]any{"go": map[string]any{"sumdb_name": "sum.example.org", "sumdb_url": up.URL + "sumdb/"}}}, nil); status != http.StatusOK {
 		t.Fatalf("switch proxy to cache-only: %d", status)
 	}
 	expectStatus(t, "renamed database", f.anon.get("go-group/sumdb/sum.example.org/supported"), http.StatusOK)

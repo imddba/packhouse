@@ -13,6 +13,10 @@ const (
 	FormatGo    Format = "go"
 )
 
+func Formats() []Format {
+	return []Format{FormatMaven, FormatGo}
+}
+
 type RepoType string
 
 const (
@@ -27,14 +31,6 @@ const (
 	WriteDenyRedeploy  WritePolicy = "deny_redeploy"
 	WriteAllowRedeploy WritePolicy = "allow_redeploy"
 	WriteReadOnly      WritePolicy = "read_only"
-)
-
-type VersionPolicy string
-
-const (
-	VersionRelease  VersionPolicy = "release"
-	VersionSnapshot VersionPolicy = "snapshot"
-	VersionMixed    VersionPolicy = "mixed"
 )
 
 type Visibility string
@@ -72,8 +68,6 @@ type ProxyConfig struct {
 	ReadTimeoutSeconds    int          `json:"read_timeout_seconds"`
 	MaxConcurrency        int          `json:"max_concurrency"`
 	HTTPProxy             string       `json:"http_proxy,omitempty"`
-	SumDBName             string       `json:"sumdb_name,omitempty"`
-	SumDBURL              string       `json:"sumdb_url,omitempty"`
 	DenyPaths             []string     `json:"deny_paths,omitempty"`
 }
 
@@ -94,15 +88,15 @@ type GroupConfig struct {
 }
 
 type RepoConfig struct {
-	WritePolicy   WritePolicy   `json:"write_policy,omitempty"`
-	VersionPolicy VersionPolicy `json:"version_policy,omitempty"`
-	Visibility    Visibility    `json:"visibility"`
-	AllowedNames  []string      `json:"allowed_names,omitempty"`
-	MaxFileSize   int64         `json:"max_file_size,omitempty"`
-	NameCheck     *bool         `json:"upstream_name_check,omitempty"`
-	Proxy         *ProxyConfig  `json:"proxy,omitempty"`
-	Group         *GroupConfig  `json:"group,omitempty"`
-	Nexus         *NexusSource  `json:"nexus,omitempty"`
+	WritePolicy  WritePolicy     `json:"write_policy,omitempty"`
+	Visibility   Visibility      `json:"visibility"`
+	AllowedNames []string        `json:"allowed_names,omitempty"`
+	MaxFileSize  int64           `json:"max_file_size,omitempty"`
+	NameCheck    *bool           `json:"upstream_name_check,omitempty"`
+	Proxy        *ProxyConfig    `json:"proxy,omitempty"`
+	Group        *GroupConfig    `json:"group,omitempty"`
+	Nexus        *NexusSource    `json:"nexus,omitempty"`
+	Settings     json.RawMessage `json:"settings,omitempty"`
 }
 
 func (c RepoConfig) UpstreamNameCheck() bool {

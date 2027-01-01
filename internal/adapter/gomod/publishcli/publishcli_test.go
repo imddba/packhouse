@@ -1,4 +1,4 @@
-package gopublish
+package publishcli
 
 import (
 	"archive/zip"

@@ -10,6 +10,8 @@ import (
 
 	"example.com/packhouse/internal/clock"
 	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/model"
+	"example.com/packhouse/internal/testkit"
 )
 
 type grantOnlyStore struct {
@@ -34,23 +36,23 @@ func (s *fixedNamespaces) ListNamespaces(context.Context, engine.NamespaceFilter
 func namespaceAuthorizer(ns engine.NamespaceStore, grants ...Grant) *Authorizer {
 	clk := clock.NewFake(time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC))
 	svc := NewService(&grantOnlyStore{grants: grants}, clk, Config{AdminGroup: "admins"}, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	return NewAuthorizer(svc, engine.NewNamespaces(ns, clk))
+	return NewAuthorizer(svc, engine.NewNamespaces(ns, testkit.NamespaceRules{}, clk))
 }
 
 func TestNamespaceOwnershipOverridesWriteGrants(t *testing.T) {
 	t.Parallel()
 	ns := &fixedNamespaces{items: []engine.Namespace{
-		{Format: engine.FormatMaven, Prefix: "com.company", OwnerGroup: "platform", Status: engine.NamespaceApproved},
-		{Format: engine.FormatMaven, Prefix: "com.company.team", OwnerGroup: "team", Status: engine.NamespaceApproved},
+		{Format: model.FormatMaven, Prefix: "com.company", OwnerGroup: "platform", Status: engine.NamespaceApproved},
+		{Format: model.FormatMaven, Prefix: "com.company.team", OwnerGroup: "team", Status: engine.NamespaceApproved},
 	}}
 	a := namespaceAuthorizer(ns,
 		Grant{SubjectType: SubjectGroup, Subject: "devs", Repository: "releases", Action: engine.ActionWrite},
 		Grant{SubjectType: SubjectGroup, Subject: "platform", Repository: "releases", Action: engine.ActionDelete},
 	)
 	ctx := context.Background()
-	releases := engine.Repository{Name: "releases", Format: engine.FormatMaven, Type: engine.TypeHosted, Config: engine.RepoConfig{Visibility: engine.VisibilityPublic}}
-	group := engine.Repository{Name: "public", Format: engine.FormatMaven, Type: engine.TypeGroup, Config: engine.RepoConfig{Visibility: engine.VisibilityPublic}}
-	goHosted := engine.Repository{Name: "go-hosted", Format: engine.FormatGo, Type: engine.TypeHosted, Config: engine.RepoConfig{Visibility: engine.VisibilityPublic}}
+	releases := engine.Repository{Name: "releases", Format: model.FormatMaven, Type: engine.TypeHosted, Config: engine.RepoConfig{Visibility: engine.VisibilityPublic}}
+	group := engine.Repository{Name: "public", Format: model.FormatMaven, Type: engine.TypeGroup, Config: engine.RepoConfig{Visibility: engine.VisibilityPublic}}
+	goHosted := engine.Repository{Name: "go-hosted", Format: model.FormatGo, Type: engine.TypeHosted, Config: engine.RepoConfig{Visibility: engine.VisibilityPublic}}
 	dev := engine.Principal{Username: "dev", Groups: []string{"devs"}}
 	owner := engine.Principal{Username: "owner", Groups: []string{"platform"}}
 	teamToken := engine.Principal{Username: "group:team", Groups: []string{"team"}, ViaToken: true, TokenScopes: []engine.Action{engine.ActionWrite}}
@@ -94,7 +96,7 @@ func TestNamespaceLoadFailureDeniesNamespaceChecks(t *testing.T) {
 	t.Parallel()
 	a := namespaceAuthorizer(&fixedNamespaces{err: errors.New("db down")},
 		Grant{SubjectType: SubjectGroup, Subject: "devs", Repository: "releases", Action: engine.ActionWrite})
-	releases := engine.Repository{Name: "releases", Format: engine.FormatMaven, Type: engine.TypeHosted}
+	releases := engine.Repository{Name: "releases", Format: model.FormatMaven, Type: engine.TypeHosted}
 	dev := engine.Principal{Username: "dev", Groups: []string{"devs"}}
 	other := engine.Principal{Username: "other", Groups: []string{"others"}}
 	if a.Can(context.Background(), dev, releases, "org/x/1/x-1.jar", engine.ActionWrite) {
