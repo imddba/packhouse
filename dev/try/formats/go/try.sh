@@ -15,7 +15,7 @@ trap 'chmod -R u+w "$work" 2>/dev/null; rm -rf "$work"' EXIT
 host="$(sed -E 's#^https?://([^/:]+).*#\1#' <<<"$PKG_URL")"
 printf 'machine %s login token password %s\n' "$host" "$PKG_TOKEN" >"$work/netrc"
 chmod 600 "$work/netrc"
-export NETRC="$work/netrc" GOENV=off GOTOOLCHAIN=local GOFLAGS=-mod=mod GOTELEMETRY=off
+export NETRC="$work/netrc" GOENV=off GOTOOLCHAIN=local GOFLAGS=-mod=mod GOTELEMETRY=off CGO_ENABLED=0
 export GOCACHE="$TRY_CACHE/gocache" GOPATH="$work/gopath"
 export GOPROXY="$PKG_URL/repository/$group/" GONOSUMDB="$prefix" GOPRIVATE= GONOPROXY= GOINSECURE= GOSUMDB=sum.golang.org
 
