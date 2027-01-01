@@ -306,6 +306,9 @@ type ProxyEntry struct {
 	ExpiresAt    time.Time
 	LeaseOwner   string
 	LeaseUntil   *time.Time
+	CreatedAt    time.Time
+	LastDownload *time.Time
+	Downloads    int64
 }
 
 func (c Checksums) Mismatch(expected Checksums) string {

@@ -46,3 +46,14 @@ type ByteRange struct {
 	Start int64
 	End   int64
 }
+
+type ListedObject struct {
+	Key          string
+	Size         int64
+	LastModified time.Time
+}
+
+type ObjectPage struct {
+	Objects   []ListedObject
+	Truncated bool
+}
