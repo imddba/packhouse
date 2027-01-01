@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -176,6 +177,14 @@ func TestDetectVersionFromTags(t *testing.T) {
 	}
 	if _, err := DetectVersion(ctx, tagFailure, top); err == nil {
 		t.Error("tag listing failure must be reported")
+	}
+}
+
+func TestGitEnvIgnoresTheCallersRepository(t *testing.T) {
+	t.Parallel()
+	got := gitEnv([]string{"PATH=/bin", "GIT_DIR=/repo/.git", "GIT_INDEX_FILE=/repo/.git/index", "GIT_WORK_TREE=/repo", "GIT_AUTHOR_NAME=ci", "GIT_COMMON_DIR=/repo/.git"})
+	if !slices.Equal(got, []string{"PATH=/bin", "GIT_AUTHOR_NAME=ci"}) {
+		t.Fatalf("env = %v", got)
 	}
 }
 
