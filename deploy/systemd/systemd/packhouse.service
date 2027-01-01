@@ -1,0 +1,44 @@
+[Unit]
+Description=Packhouse package platform
+Documentation=file:///opt/packhouse/current/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=packhouse
+Group=packhouse
+EnvironmentFile=/etc/packhouse/packhouse.env
+ExecStart=/opt/packhouse/current/bin/packhouse --config /etc/packhouse/packhouse.yaml serve
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGTERM
+KillMode=mixed
+TimeoutStartSec=60
+TimeoutStopSec=90
+LimitNOFILE=65536
+StateDirectory=packhouse
+WorkingDirectory=/var/lib/packhouse
+UMask=0027
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

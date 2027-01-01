@@ -2,15 +2,16 @@
 
 ## 虚拟机（systemd）
 
-1. 把 `packhouse` 二进制放到 `/usr/local/bin/`，创建系统用户 `packhouse`。
-2. 复制 `systemd/packhouse.yaml` 到 `/etc/packhouse/packhouse.yaml` 并按环境修改；密钥放在 `/etc/packhouse/packhouse.env`（参考 `packhouse.env.example`，权限 0600）。
-3. 首次部署执行一次初始化，创建桶、管理员和示例仓库：
+正式交付物是部署包 `packhouse-<版本>-linux-<架构>.tar.gz`（附 SHA-256 校验和文件），由 `make release` 构建到 `dist/`，`make release-snapshot` 可以在不打标签的情况下构建一份试用。部署包的内容来自 `deploy/systemd/`：
 
-   ```sh
-   PKG_BOOTSTRAP_ADMIN_PASSWORD='...' packhouse --config /etc/packhouse/packhouse.yaml bootstrap --create-buckets --default-repositories
-   ```
+| 仓库里的路径 | 部署包里的路径 |
+| --- | --- |
+| `deploy/systemd/README.md` | `README.md`，部署手册：前置条件、安装、配置、升级、回滚、检查 |
+| `deploy/systemd/systemd/packhouse.service` | `systemd/packhouse.service` |
+| `deploy/systemd/config/` | `config/`，生产配置样例（MySQL）和密钥样例 |
+| `deploy/systemd/scripts/` | `scripts/`，`install.sh`、`upgrade.sh`、`rollback.sh`、`check.sh` |
 
-4. 安装 `systemd/packhouse.service` 到 `/etc/systemd/system/`，`systemctl enable --now packhouse`。服务启动前会自动执行数据库迁移。
+步骤见 [部署手册](systemd/README.md)。服务单元不在启动前执行迁移，迁移由 `install.sh`、`upgrade.sh` 在一台机器上执行一次，`migrate` 用数据库锁防止并发执行（ADR 0021）。`make test-deploy` 在容器里用 systemd 跑一遍安装、升级、回滚和平滑退出。
 
 全部配置项和环境变量见 `packhouse config-reference`。
 
