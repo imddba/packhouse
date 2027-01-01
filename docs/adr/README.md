@@ -40,3 +40,4 @@
 | [0037](0037-minimum-client-versions.md) | 客户端的最低支持版本 | 已接受 |
 | [0040](0040-rate-limits-and-client-address.md) | 按来源地址限流与可信代理 | 已接受 |
 | [0041](0041-security-headers.md) | 安全响应头与内容安全策略 | 已接受 |
+| [0042](0042-metrics-and-monitoring.md) | 补齐指标与监控交付物 | 已接受 |

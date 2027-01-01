@@ -1,0 +1,72 @@
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'pkg_readiness{instance="pkg-01:8080",job="packhouse",target="database"}'
+        values: "1 1 0 0 0 0"
+      - series: 'pkg_readiness{instance="pkg-02:8080",job="packhouse",target="database"}'
+        values: "1 1 1 1 1 1"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: PackhouseNotReady
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              instance: pkg-01:8080
+              target: database
+            exp_annotations:
+              summary: "pkg-01:8080 fails its readiness check on database"
+              runbook: "docs/ops/runbook.md#packhousenotready"
+
+  - interval: 1m
+    input_series:
+      - series: 'pkg_http_requests_total{instance="pkg-01:8080",job="packhouse",kind="repository",repo="maven-public",format="maven",status_class="2xx"}'
+        values: "0+90x30"
+      - series: 'pkg_http_requests_total{instance="pkg-01:8080",job="packhouse",kind="repository",repo="maven-public",format="maven",status_class="5xx"}'
+        values: "0+10x30"
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: PackhouseVeryHigh5xxRatio
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: "More than 5% of requests fail with 5xx (10%)"
+              runbook: "docs/ops/runbook.md#packhouseveryhigh5xxratio"
+
+  - interval: 1m
+    input_series:
+      - series: 'pkg_upstream_circuit_open{instance="pkg-01:8080",job="packhouse",repo="maven-central",upstream="repo1.maven.org"}'
+        values: "0 1 1 1 1 1 1 1"
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: PackhouseUpstreamCircuitOpen
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              repo: maven-central
+              upstream: repo1.maven.org
+            exp_annotations:
+              summary: "Circuit breaker of maven-central towards repo1.maven.org is open"
+              runbook: "docs/ops/runbook.md#packhouseupstreamcircuitopen"
+
+  - interval: 1h
+    input_series:
+      - series: 'pkg_job_last_success_timestamp_seconds{instance="pkg-01:8080",job_name="metadata_export"}'
+        values: "0x30"
+      - series: 'pkg_job_last_success_timestamp_seconds{instance="pkg-01:8080",job_name="recycle"}'
+        values: "0 3600 7200 10800 14400 18000 21600 25200 28800 32400 36000 39600 43200 46800 50400 54000 57600 61200 64800 68400 72000 75600 79200 82800 86400 90000 93600 97200"
+    alert_rule_test:
+      - eval_time: 27h
+        alertname: PackhouseJobStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job_name: metadata_export
+            exp_annotations:
+              summary: "Background job metadata_export has not succeeded for 1d 3h 0m 0s"
+              runbook: "docs/ops/runbook.md#packhousejobstale"
