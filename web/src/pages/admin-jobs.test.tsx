@@ -80,6 +80,7 @@ describe("background jobs", () => {
   it("is reachable from the admin tabs", async () => {
     renderAt("/admin/repositories");
     const user = userEvent.setup();
+    expect(await screen.findByText("3 packages, 12 files, 2.0 KiB")).toBeInTheDocument();
     await user.click(await screen.findByRole("link", { name: "Background jobs" }));
     expect(await screen.findByText("Empty expired recycle bin")).toBeInTheDocument();
   });

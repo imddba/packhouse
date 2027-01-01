@@ -16,6 +16,7 @@ import (
 	"example.com/packhouse/internal/auth"
 	"example.com/packhouse/internal/engine"
 	"example.com/packhouse/internal/format"
+	"example.com/packhouse/internal/obs"
 )
 
 var repoNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
@@ -118,10 +119,13 @@ func (s *Server) ListRepositories(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	slices.SortFunc(repos, func(a, b engine.Repository) int { return strings.Compare(a.Name, b.Name) })
+	stats := s.repositoryStats(r.Context())
 	items := make([]gen.Repository, 0, len(repos))
 	for _, repo := range repos {
 		if s.visibleTo(r.Context(), p, repo) {
-			items = append(items, s.toRepository(r.Context(), repo, p))
+			out := s.toRepository(r.Context(), repo, p)
+			out.Stats = statsOut(stats[repo.ID])
+			items = append(items, out)
 		}
 	}
 	writeJSON(w, http.StatusOK, gen.RepositoryList{Items: items})
@@ -145,7 +149,25 @@ func (s *Server) GetRepository(w http.ResponseWriter, r *http.Request, name gen.
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.toRepository(r.Context(), repo, p))
+	out := s.toRepository(r.Context(), repo, p)
+	out.Stats = statsOut(s.repositoryStats(r.Context())[repo.ID])
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) repositoryStats(ctx context.Context) map[int64]engine.RepositoryStats {
+	stats, err := s.eng.Store().ListRepositoryStats(ctx)
+	if err != nil {
+		s.log.WarnContext(ctx, "read repository statistics failed", obs.FieldError, err)
+		return nil
+	}
+	return stats
+}
+
+func statsOut(st engine.RepositoryStats) *gen.RepositoryStats {
+	if st.ComputedAt.IsZero() {
+		return nil
+	}
+	return &gen.RepositoryStats{Packages: st.Packages, Files: st.Files, Bytes: st.Bytes, ComputedAt: st.ComputedAt.UTC()}
 }
 
 func settingsOut(f engine.Format, raw json.RawMessage) *gen.FormatSettings {

@@ -105,6 +105,7 @@ function initial(): Db {
       {
         name: "maven-releases",
         format: "maven",
+        stats: { packages: 3, files: 12, bytes: 2048, computed_at: now },
         type: "hosted",
         url: "http://localhost/repository/maven-releases/",
         visibility: "public",

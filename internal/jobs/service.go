@@ -22,6 +22,7 @@ const (
 	JobReindex        = "reindex"
 	JobOrphanScan     = "orphan_scan"
 	JobScrub          = "data_scrub"
+	JobRepoStats      = "repository_stats"
 	systemActor       = "system"
 )
 
@@ -181,6 +182,7 @@ type Schedules struct {
 	Scrub       bool
 	AuditLog    bool
 	CleanupJobs bool
+	Stats       Schedule
 }
 
 func (s *Service) Jobs(sc Schedules) []Job {
@@ -188,6 +190,7 @@ func (s *Service) Jobs(sc Schedules) []Job {
 		{Name: JobRecycle, Schedule: sc.Recycle, Run: s.Recycle},
 		{Name: JobPendingUploads, Schedule: sc.Recycle, Run: s.PendingUploads},
 		{Name: JobReindex, Run: s.Reindex},
+		{Name: JobRepoStats, Schedule: sc.Stats, Run: s.RepositoryStats},
 	}
 	if sc.CleanupJobs {
 		out = append(out, Job{Name: JobCleanup, Schedule: sc.Daily, Run: s.CleanupPolicies})
@@ -240,4 +243,8 @@ func (s *Service) auditSystem(ctx context.Context, action, repo string, details 
 		return
 	}
 	s.audit.Audit(ctx, model.AuditEntry{Actor: systemActor, Action: action, Repository: repo, Result: "success", Details: details})
+}
+
+func (s *Service) RepositoryStats(ctx context.Context, _ *Run) error {
+	return s.eng.SummarizeRepositories(ctx)
 }

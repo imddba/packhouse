@@ -244,7 +244,7 @@ func TestFieldEnvNamesAndCatalog(t *testing.T) {
 }
 
 func withJobDefaults(c *Config) {
-	c.Jobs = Jobs{Enabled: true, Interval: 30 * time.Second, Lease: 2 * time.Minute, BatchSize: 1000, DailyAt: "03:00", TimeZone: "Local", WeeklyDay: "sunday"}
+	c.Jobs = Jobs{Enabled: true, Interval: 30 * time.Second, Lease: 2 * time.Minute, BatchSize: 1000, DailyAt: "03:00", TimeZone: "Local", WeeklyDay: "sunday", StatsEvery: 15 * time.Minute}
 	c.Recycle = Recycle{Interval: time.Hour, Retention: 7 * 24 * time.Hour, PendingMaxAge: 24 * time.Hour}
 	c.Cleanup = Cleanup{Enabled: true, ProxyDefaultNotDownloaded: 180}
 	c.Audit = Audit{Retention: 365 * 24 * time.Hour, PartitionsAhead: 2}

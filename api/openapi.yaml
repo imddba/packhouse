@@ -1366,6 +1366,18 @@ components:
         can_write: { type: boolean }
         can_admin: { type: boolean }
         created_at: { type: string, format: date-time }
+        stats: { $ref: "#/components/schemas/RepositoryStats" }
+    RepositoryStats:
+      type: object
+      description: |
+        Contents of a hosted repository, recomputed by the `repository_stats` background job every
+        `jobs.stats_interval`. Absent until the job has run once.
+      required: [packages, files, bytes, computed_at]
+      properties:
+        packages: { type: integer, format: int64 }
+        files: { type: integer, format: int64 }
+        bytes: { type: integer, format: int64 }
+        computed_at: { type: string, format: date-time }
     RepositoryList:
       type: object
       required: [items]

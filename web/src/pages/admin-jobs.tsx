@@ -31,6 +31,7 @@ const KNOWN_JOBS = new Set([
   "reindex",
   "orphan_scan",
   "data_scrub",
+  "repository_stats",
 ]);
 
 const ORPHAN_ROWS = 100;

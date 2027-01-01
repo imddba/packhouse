@@ -504,6 +504,9 @@
     }
   },
   "jobs": {
+    "contents": "内容",
+    "contentsValue_one": "{{packages}} 个包，{{count}} 个文件，{{size}}",
+    "contentsValue_other": "{{packages}} 个包，{{count}} 个文件，{{size}}",
     "tab": "后台任务",
     "title": "后台任务",
     "description": "回收站过期、清理策略、审计日志分区、元数据导出和存储检查。每个任务同一时间只在一个副本上运行。",
@@ -532,7 +535,8 @@
       "metadata_export": "元数据导出",
       "reindex": "重建索引",
       "orphan_scan": "孤儿对象扫描",
-      "data_scrub": "校验和巡检"
+      "data_scrub": "校验和巡检",
+      "repository_stats": "仓库内容统计"
     },
     "reindex": {
       "title": "重建索引",
