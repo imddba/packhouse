@@ -42,8 +42,8 @@ PACKHOUSE_ENV := $(if $(filter mysql,$(DEV_DB)),PKG_DATABASE_DRIVER=mysql PKG_DA
 PACKHOUSE := $(PACKHOUSE_ENV) go run ./cmd/packhouse --config $(DEV_CONFIG)
 
 .PHONY: help setup dev deps-up down reset gen fmt lint lint-go lint-web test test-go test-web \
-	test-integration test-e2e try cover cover-unit cover-integration cover-report verify check build build-web build-go migrate-new list-formats \
-	migrate bootstrap gen-check tidy-check release release-snapshot
+	test-integration test-e2e test-e2e-ci test-upgrade test-deploy try cover cover-unit cover-integration cover-report verify check build build-web build-go migrate-new list-formats \
+	migrate bootstrap gen-check tidy-check api-compat lint-shell lint-workflows vulncheck release release-snapshot
 
 help: ## List targets
 	@grep -hE '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -105,8 +105,14 @@ fmt: ## Format Go and frontend code
 	golangci-lint fmt ./...
 	pnpm --dir web fmt
 
-lint: lint-go lint-web ## Run all static checks
+lint: lint-go lint-web lint-shell lint-workflows ## Run all static checks
 	go run ./tools/commentlint .
+
+lint-shell: ## shellcheck the deployment, test and development scripts
+	shellcheck -x $$(git ls-files '*.sh')
+
+lint-workflows: ## actionlint the GitHub Actions workflows
+	actionlint
 
 lint-go:
 	golangci-lint run --build-tags integration ./...
@@ -127,6 +133,22 @@ test-integration: ## Integration tests against S3 and both databases (DB=postgre
 
 test-e2e: ## Protocol end-to-end tests against a running server (FORMAT=...)
 	@for f in $(FORMATS); do echo "== $$f"; test/e2e/formats/$$f/run.sh || exit 1; done
+
+test-e2e-ci: ## Start bin/packhouse on a fresh database (DB=postgres|mysql) and run the end-to-end scenarios (FORMAT=...)
+	DB=$(DEV_DB) FORMAT="$(FORMAT)" test/e2e/ci.sh
+
+test-upgrade: ## Serve an older release, publish, migrate with bin/packhouse, switch binaries and verify (DB= FORMAT= UPGRADE_FROM=)
+	DB=$(DEV_DB) FORMAT="$(FORMAT)" UPGRADE_FROM="$(UPGRADE_FROM)" test/upgrade/run.sh
+
+test-deploy: ## Install, upgrade and roll back the dist/ package with systemd in a container (needs Docker and make release-snapshot)
+	DOCKER="$(DOCKER)" test/deploy/run.sh
+
+api-compat: ## Fail on incompatible /api/v1 changes since BASE (default: merge base with origin/main) unless a commit is marked breaking
+	BASE="$(BASE)" dev/api-compat.sh
+
+vulncheck: ## Scan Go and portal dependencies for known vulnerabilities
+	go tool govulncheck ./...
+	osv-scanner scan source --lockfile go.mod --lockfile pnpm-lock.yaml
 
 try: ## Upload sample packages and resolve them like an application (FORMAT= COUNT= PUBLIC= RUNNER= PKG_URL=)
 	@DOCKER="$(DOCKER)" FORMAT="$(FORMAT)" COUNT="$(COUNT)" PUBLIC="$(PUBLIC)" RUNNER="$(RUNNER)" dev/try/run.sh

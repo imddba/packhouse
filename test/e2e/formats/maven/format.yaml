@@ -2,6 +2,7 @@ format: maven
 clients:
   - name: mvn
     versions: ["3.9"]
+    minimum: "3.6.3"
 scenarios:
   - register-internal-namespace
   - deploy-release-through-group

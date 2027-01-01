@@ -2,6 +2,7 @@ format: go
 clients:
   - name: go
     versions: ["1.27"]
+    minimum: "1.21.13"
 scenarios:
   - register-internal-namespace
   - checksum-database-refuses-internal-modules

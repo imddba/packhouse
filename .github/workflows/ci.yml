@@ -57,6 +57,30 @@ jobs:
       - if: failure()
         run: docker compose logs --tail=200
 
+  e2e-smoke:
+    name: e2e smoke
+    uses: ./.github/workflows/e2e.yml
+    with:
+      db: postgres
+      clients: pinned
+
+  api-compat:
+    name: api compatibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: jdx/mise-action@v2
+        with:
+          install_args: github:oasdiff/oasdiff
+          cache: true
+      - env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: dev/api-compat.sh
+
   coverage:
     needs: [unit, integration]
     runs-on: ubuntu-latest

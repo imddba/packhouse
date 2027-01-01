@@ -33,7 +33,11 @@ api/openapi.yaml        管理接口规范，先改规范再改代码
 migrations/postgres/    goose 迁移脚本
 web/                    门户：React + Vite + Tailwind + shadcn/ui
 internal/testkit/formattest 每种格式都要通过的格式契约测试（集成测试）
-test/e2e/formats/<格式>/ 协议端到端测试和夹具
+test/e2e/formats/<格式>/ 协议端到端测试和夹具；test/e2e/ci.sh 在新库上启动服务再跑它们
+test/upgrade/           从旧版本升级的测试
+test/deploy/            在 systemd 容器里跑安装、升级、回滚脚本的部署测试
+deploy/systemd/         部署包的内容：单元文件、配置样例、安装升级回滚检查脚本、部署手册
+.github/workflows/      ci.yml（T1）、daily.yml（T2）、release.yml（T3）、e2e.yml（被前三者复用）
 tools/                  commentlint、covercheck
 docs/                   设计文档与 ADR；新增格式的清单见 docs/adding-a-format.md
 ```
@@ -47,15 +51,22 @@ Makefile 是唯一入口，`make help` 列出全部目标。
 | `make setup` | 安装 mise 固定的工具、Go 和前端依赖、Git 钩子 |
 | `make dev` | 启动依赖、迁移、bootstrap，然后启动后端和 Vite |
 | `make gen` | 由 `api/openapi.yaml` 生成后端和前端代码 |
-| `make fmt` / `make lint` | 格式化 / 全部静态检查，含 commentlint |
+| `make fmt` / `make lint` | 格式化 / 全部静态检查，含 commentlint、shellcheck、actionlint |
 | `make test` | 单元测试（不需要数据库） |
 | `make test-integration` | 集成测试，需要 PostgreSQL、MySQL 与 S3；默认两种数据库各跑一遍，`DB=postgres` 或 `DB=mysql` 只跑一种 |
 | `make test-e2e FORMAT=maven` | 用真实客户端对运行中的服务做协议端到端测试 |
+| `make test-e2e-ci` | 先 `make build`；在新建的数据库上启动 `bin/packhouse` 再跑端到端，`DB`、`FORMAT` 选择范围，CI 的冒烟和每日构建用它 |
+| `make test-upgrade` | 先 `make build`；启动旧版本、发布、用当前版本迁移、换二进制后核对数据，`UPGRADE_FROM=<提交或标签>` 指定旧版本 |
+| `make test-deploy` | 先 `make release-snapshot`，需要 Docker；在 systemd 容器里跑安装、升级、回滚和平滑退出 |
+| `make api-compat` | 用 oasdiff 检查 `api/openapi.yaml` 相对 `BASE`（默认与 origin/main 的合并基准）的不兼容变更，没有标记破坏性变更时失败 |
+| `make vulncheck` | govulncheck 和 osv-scanner 扫描 Go 与前端依赖的已知漏洞（每日构建运行） |
 | `make try` | 在 Docker 容器里用真实客户端发布测试包、安装、发布新版本、升级，可反复执行；`FORMAT`、`COUNT`、`PUBLIC=0`、`RUNNER=host` 见 README |
 | `make cover` | 合并覆盖率并按 `coverage.thresholds` 判断 |
 | `make verify` | 只检查相对 `origin/main` 改动过的部分：改动文件的注释检查，受影响的包（含依赖它们的包）的 lint、单元测试和集成测试，改了规范就查生成代码，改了门户就跑门户检查；`DB` 默认 mysql，`DEPENDENTS=0` 只测改动的包本身，`BASE=<提交>` 换比较基准 |
 | `make check` | 全部检查，等于 CI 在每次推送时执行的内容；CI 把它拆成 lint、单元测试、两种数据库的集成测试几个并行任务，最后合并覆盖率 |
 | `make build` | 构建前端并嵌入，产出 `bin/packhouse` |
+| `make release-snapshot` | 用 GoReleaser 构建部署包和校验和到 `dist/`，不打标签 |
+| `make release` | 发布：检查在 main 上、与 origin 一致、T1 和 T3 已通过，git-cliff 定版本号并更新 `CHANGELOG.md`，打标签，构建 `dist/`；不推送，见 ADR 0034 |
 
 工具版本由 `mise.toml` 固定，需要先安装 mise（`curl -fsSL https://mise.run | sh`，装到 `~/.local/bin/mise`）。make 和 Git 钩子会自动找到 mise 并使用它安装的工具；绕过 make 直接调用 go、golangci-lint 等命令时，先在 shell 里执行 `eval "$(mise env -s bash)"`。
 
@@ -85,6 +96,7 @@ Makefile 是唯一入口，`make help` 列出全部目标。
 - 约定式提交：`<类型>(<范围>): <说明>`。类型：feat、fix、perf、refactor、test、docs、build、ci、chore。范围：模块名（engine、store、auth、api、web、deploy、ci、docs、config、app、tools、test）或格式名（`make list-formats`）。
 - 每个提交保持 `make check` 可通过；破坏性变更加 `!`。
 - 验证分三层：开发中跑相关的包或 `make verify DEPENDENTS=0`；提交前 `make verify`；`make check` 由 CI（`.github/workflows/ci.yml`）在每次推送时执行，也可以在本机运行。只改文档或 `dev/` 下脚本时不需要跑 `make verify`。CI 失败时优先修复。
+- CI 分级（ADR 0036）：T1 `ci.yml` 每次推送运行，除 `make check` 的内容外还有 PostgreSQL 上的端到端冒烟和 oasdiff；T2 `daily.yml` 每天运行，跑两种数据库和最新客户端的全部端到端、漏洞扫描、升级测试和部署测试；T3 `release.yml` 在推送版本标签或手动触发时运行，是 T2 加最低版本客户端，通过后发布。
 - 不提交密钥、`.env`、本机配置；gitleaks 会检查。
 
 ## 完成标准

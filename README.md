@@ -93,10 +93,21 @@ make try PKG_URL=http://10.0.0.5:8080     # 对其他服务执行
 - 镜像用 Alpine 版的官方镜像（`golang:1.27-alpine` 约 72 MB，`maven:3.9-amazoncorretto-21-alpine` 约 176 MB；npm 用 `node:26-alpine`），构建时再装 bash 和 curl。
 - 每种格式的镜像和脚本在 `dev/try/formats/<格式>/`，新增格式时加一个目录即可。
 
+## 测试分级与发布
+
+| 级别 | 何时运行 | 内容 | 本机对应的命令 |
+| --- | --- | --- | --- |
+| T0 | 提交和推送前的 Git 钩子 | 格式、静态检查、单元测试 | `make verify` |
+| T1 | 每次推送（`ci.yml`） | `make check`、PostgreSQL 上三种格式的端到端冒烟、oasdiff | `make check`、`make build test-e2e-ci`、`make api-compat` |
+| T2 | 每天（`daily.yml`） | 两种数据库和最新客户端的全部端到端、漏洞扫描、从上一版本升级、systemd 部署测试 | `make test-e2e-ci DB=mysql`、`make vulncheck`、`make test-upgrade`、`make release-snapshot test-deploy` |
+| T3 | 推送版本标签或手动触发（`release.yml`） | T2 加最低版本客户端，通过后把部署包发布到 GitHub Release | — |
+
+发布在 main 上执行 `make release`：确认 T1 和 T3 已在当前提交上通过，用 git-cliff 算出版本号并更新 `CHANGELOG.md`，打标签，用 GoReleaser 把 `packhouse-<版本>-linux-amd64.tar.gz`（和 arm64）及校验和构建到 `dist/`，最后提示推送标签。`make release-snapshot` 只构建部署包，不打标签。部署包的内容和用法见[部署手册](deploy/systemd/README.md)，细节见 ADR 0034 到 0037。
+
 ## 文档
 
 - [AGENTS.md](AGENTS.md)：仓库结构、命令和工程规则（编码代理与新成员共用）
 - [功能设计](docs/pkg-platform-functional-design.md)、[技术选型](docs/pkg-platform-tech-selection.md)、[决策记录](docs/adr/README.md)
 - [Go 模块：客户端配置与发布](docs/go-modules.md)
 - [npm：客户端配置与发布](docs/npm.md)
-- [部署](deploy/README.md)
+- [部署](deploy/README.md)、[部署手册（systemd）](deploy/systemd/README.md)

@@ -2,10 +2,13 @@ format: npm
 clients:
   - name: npm
     versions: ["11"]
+    minimum: "9.9.4"
   - name: pnpm
     versions: ["12"]
+    minimum: "8.15.9"
   - name: yarn
     versions: ["1.22"]
+    minimum: "1.22.22"
 scenarios:
   - register-internal-namespace
   - publish-through-group
