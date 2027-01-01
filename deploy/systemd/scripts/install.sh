@@ -35,7 +35,7 @@ while [ $# -gt 0 ]; do
 done
 
 require_root
-require_commands systemctl runuser useradd groupadd install curl readlink sed awk
+require_commands systemctl runuser useradd groupadd getent install curl readlink sed awk
 require_systemd
 
 package="$(cd "$here/.." && pwd)"
