@@ -806,6 +806,229 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Background jobs with their schedule, lease and the result of the last run. Every job runs
+         *     on one replica at a time. Requires the platform administrator role.
+         */
+        get: operations["listJobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/jobs/{job}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for a run of a job as soon as a replica picks it up, regardless of its schedule.
+         *     Fails with conflict while the job is running. Requires the platform administrator role.
+         */
+        post: operations["runJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reindex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rebuild the package, version and file index of hosted repositories from the objects in
+         *     their buckets, then restore dist-tags, version states and publish times from the latest
+         *     metadata export. Files already in the index are kept. Runs in the background as the
+         *     `reindex` job. Requires the platform administrator role.
+         */
+        post: operations["reindexRepositories"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orphans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The latest orphan scan report: objects in repository buckets that no index row refers
+         *     to. Requires the platform administrator role.
+         */
+        get: operations["getOrphanReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orphans/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete the objects listed in the latest orphan scan report. Each object is checked again
+         *     first and kept when an index row refers to it by now. Requires the platform administrator
+         *     role.
+         */
+        post: operations["deleteOrphans"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repositories/{name}/cleanup-policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["parameters"]["RepositoryName"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Cleanup policies of a hosted or proxy repository. When a proxy repository has none, the
+         *     platform default applies and is returned as `default_rules`. Requires the repository
+         *     administrator or platform administrator role.
+         */
+        get: operations["listCleanupPolicies"];
+        put?: never;
+        /**
+         * Create a cleanup policy. New policies are disabled; preview the files they delete, then
+         *     enable them. Requires the repository administrator or platform administrator role.
+         */
+        post: operations["createCleanupPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cleanup-policies/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        /** A cleanup policy. Requires the repository administrator or platform administrator role. */
+        get: operations["getCleanupPolicy"];
+        /**
+         * Replace the name and rules of a cleanup policy. The policy is disabled and has to be
+         *     previewed again before it can be enabled. Requires the repository administrator or
+         *     platform administrator role.
+         */
+        put: operations["updateCleanupPolicy"];
+        post?: never;
+        /** Delete a cleanup policy. Requires the repository administrator or platform administrator role. */
+        delete: operations["deleteCleanupPolicy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cleanup-policies/{id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List what the policy would delete if it ran now, without deleting anything. Hosted
+         *     repositories list versions, whose files go to the recycle bin; proxy repositories list
+         *     cached files, which are deleted and fetched again on the next request. Requires the
+         *     repository administrator or platform administrator role.
+         */
+        post: operations["previewCleanupPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cleanup-policies/{id}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enable a policy; the daily cleanup job applies it from the next run on. Fails with
+         *     conflict when the policy has not been previewed since its last change. Requires the
+         *     repository administrator or platform administrator role.
+         */
+        post: operations["enableCleanupPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cleanup-policies/{id}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Disable a policy. Requires the repository administrator or platform administrator role. */
+        post: operations["disableCleanupPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1307,6 +1530,170 @@ export interface components {
             completed_at?: string;
             /** Format: date-time */
             created_at: string;
+        };
+        Job: {
+            name: string;
+            /** @description When the job runs, such as `every 1h0m0s`, `daily at 03:00 Local` or `on demand`. */
+            schedule: string;
+            running: boolean;
+            /** @description Replica holding the lease while the job runs. */
+            owner?: string;
+            /** Format: date-time */
+            lease_until?: string;
+            /**
+             * Format: date-time
+             * @description Set when a run was requested and has not started yet.
+             */
+            requested_at?: string;
+            /** Format: date-time */
+            next_run_at?: string;
+            /** Format: date-time */
+            last_started_at?: string;
+            /** Format: date-time */
+            last_finished_at?: string;
+            /** @enum {string} */
+            last_result?: "succeeded" | "failed" | "stopped";
+            last_error?: string;
+            /** Format: int64 */
+            last_items: number;
+            /** Format: int64 */
+            last_duration_ms: number;
+            /** @description Counters of the last run, such as deleted, failed, bytes or mismatch. */
+            last_summary: {
+                [key: string]: number;
+            };
+            /** @description Bucket and key of the report or export written by the last run. */
+            last_report?: string;
+        };
+        JobList: {
+            items: components["schemas"]["Job"][];
+        };
+        ReindexInput: {
+            /** @description Hosted repositories to rebuild. */
+            repositories?: string[];
+            /** @description Rebuild every hosted repository of this format. */
+            format?: string;
+            /**
+             * @description Restore dist-tags, version states and publish times from the latest metadata export.
+             * @default true
+             */
+            restore_metadata: boolean;
+        };
+        OrphanObject: {
+            bucket: string;
+            key: string;
+            /** Format: int64 */
+            size: number;
+            /** Format: date-time */
+            last_modified: string;
+            /** @enum {string} */
+            reason: "unknown_repository" | "not_indexed";
+        };
+        OrphanReport: {
+            /** @description Key of the report in the pkg-meta bucket. */
+            key: string;
+            /** Format: date-time */
+            generated_at: string;
+            buckets: string[];
+            /** Format: int64 */
+            scanned: number;
+            /** Format: int64 */
+            orphans: number;
+            /** Format: int64 */
+            orphan_bytes: number;
+            /** @description More orphans were found than the report lists. */
+            truncated: boolean;
+            items: components["schemas"]["OrphanObject"][];
+        };
+        OrphanDeletion: {
+            report: string;
+            /** Format: int64 */
+            deleted: number;
+            /** Format: int64 */
+            bytes: number;
+            /**
+             * Format: int64
+             * @description Listed objects that are indexed by now and were kept.
+             */
+            kept: number;
+        };
+        /**
+         * @description Every rule that is set must match. Hosted repositories evaluate versions, newest first by
+         *     publish time; proxy repositories evaluate cached files.
+         */
+        CleanupRules: {
+            /** @description Published or cached more than this many days ago. */
+            older_than_days?: number;
+            /** @description Not downloaded for this many days; files never downloaded count from their publish or cache time. */
+            not_downloaded_days?: number;
+            /** @description Hosted: only versions beyond the newest N of each package. */
+            keep_latest?: number;
+            /** @description Hosted: only `snapshot` or `prerelease` versions; empty matches every version. */
+            release_type?: string;
+            /**
+             * Format: int64
+             * @description Proxy: while the cache is larger, delete the files downloaded longest ago.
+             */
+            max_cache_bytes?: number;
+            /** @description Hosted: always keep the newest N versions of each package. */
+            min_keep?: number;
+            /** @description Hosted: versions matching these glob patterns are kept. */
+            exclude_versions?: string[];
+        };
+        CleanupPolicyInput: {
+            name: string;
+            rules: components["schemas"]["CleanupRules"];
+        };
+        CleanupPolicy: {
+            /** Format: int64 */
+            id: number;
+            repository: string;
+            name: string;
+            enabled: boolean;
+            rules: components["schemas"]["CleanupRules"];
+            created_by: string;
+            /**
+             * Format: date-time
+             * @description Last preview since the last change; enabling requires one.
+             */
+            previewed_at?: string;
+            /** Format: date-time */
+            last_run_at?: string;
+            /** Format: int64 */
+            last_run_deleted: number;
+            /** Format: int64 */
+            last_run_bytes: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        CleanupPolicyList: {
+            items: components["schemas"]["CleanupPolicy"][];
+            default_rules?: components["schemas"]["CleanupRules"];
+        };
+        CleanupCandidate: {
+            package?: string;
+            version?: string;
+            path?: string;
+            files: number;
+            /** Format: int64 */
+            size: number;
+            /**
+             * Format: date-time
+             * @description Publish or cache time.
+             */
+            since: string;
+            /** Format: date-time */
+            last_downloaded_at?: string;
+        };
+        CleanupPreview: {
+            items: components["schemas"]["CleanupCandidate"][];
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            total_bytes: number;
+            truncated: boolean;
         };
         WebhookDeliveryPage: {
             items: components["schemas"]["WebhookDelivery"][];
@@ -2822,6 +3209,307 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listJobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Jobs ordered by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobList"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    runJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Requested. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    reindexRepositories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReindexInput"];
+            };
+        };
+        responses: {
+            /** @description Requested. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getOrphanReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrphanReport"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteOrphans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrphanDeletion"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listCleanupPolicies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["parameters"]["RepositoryName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Policies ordered by id. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupPolicyList"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createCleanupPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["parameters"]["RepositoryName"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CleanupPolicyInput"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupPolicy"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getCleanupPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Policy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupPolicy"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateCleanupPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CleanupPolicyInput"];
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupPolicy"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteCleanupPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    previewCleanupPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Preview. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupPreview"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    enableCleanupPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Enabled. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupPolicy"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    disableCleanupPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disabled. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupPolicy"];
                 };
             };
             default: components["responses"]["Error"];
