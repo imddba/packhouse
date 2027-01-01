@@ -224,6 +224,12 @@ func TestSafeRedirect(t *testing.T) {
 		"/\\evil.example":      "/",
 		"https://evil.example": "/",
 		"/ok\r\nSet-Cookie: x": "/",
+		"/\t/evil.example":     "/",
+		"/%09/evil.example":    "/%09/evil.example",
+		"/a\\b":                "/",
+		"/\x7f/evil.example":   "/",
+		"/\u00a0ok":            "/\u00a0ok",
+		"/search?q=a b#frag":   "/search?q=a b#frag",
 	} {
 		if got := auth.SafeRedirect(in); got != want {
 			t.Errorf("SafeRedirect(%q) = %q, want %q", in, got, want)

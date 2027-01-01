@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -70,6 +71,20 @@ func (f *flakyStore) UpdateUser(ctx context.Context, u auth.User) error {
 		return err
 	}
 	return f.Store.UpdateUser(ctx, u)
+}
+
+func (f *flakyStore) RecordLoginFailure(ctx context.Context, userID int64, threshold int, lockUntil, now time.Time) error {
+	if err := f.err("RecordLoginFailure"); err != nil {
+		return err
+	}
+	return f.Store.RecordLoginFailure(ctx, userID, threshold, lockUntil, now)
+}
+
+func (f *flakyStore) RecordLoginSuccess(ctx context.Context, userID int64, passwordHash string, now time.Time) (bool, error) {
+	if err := f.err("RecordLoginSuccess"); err != nil {
+		return false, err
+	}
+	return f.Store.RecordLoginSuccess(ctx, userID, passwordHash, now)
 }
 
 func (f *flakyStore) CreateUser(ctx context.Context, u auth.User) (auth.User, error) {
@@ -348,6 +363,60 @@ func TestLoginLocksAccountAfterThresholdAndUnlocksAfterDuration(t *testing.T) {
 	res := f.login(t, "carol")
 	if res.User.FailedLogins != 0 || res.User.LockedUntil != nil {
 		t.Fatalf("lockout not cleared: %+v", res.User)
+	}
+}
+
+func TestConcurrentWrongPasswordsStillLockTheAccount(t *testing.T) {
+	f := newFixture(t)
+	f.user(t, "cora")
+	var wg sync.WaitGroup
+	for i := 0; i < 3; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, _ = f.svc.Login(f.ctx, "cora", "wrong-password", "", "")
+		}()
+	}
+	wg.Wait()
+	_, err := f.svc.Login(f.ctx, "cora", goodPass, "", "")
+	wantCode(t, err, apperr.AccountLocked)
+}
+
+func TestLoginSuccessDoesNotUndoConcurrentChanges(t *testing.T) {
+	f := newFixture(t)
+	f.user(t, "cleo")
+	u, err := f.store.Store.GetUserByName(f.ctx, "cleo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := f.clk.Now()
+	disabled := u
+	disabled.Status = model.StatusDisabled
+	if err := f.store.Store.UpdateUser(f.ctx, disabled); err != nil {
+		t.Fatal(err)
+	}
+	ok, err := f.store.Store.RecordLoginSuccess(f.ctx, u.ID, u.PasswordHash, now)
+	if err != nil || ok {
+		t.Fatalf("disabled account recorded a login: %v %v", ok, err)
+	}
+	reset := u
+	reset.PasswordHash = "other-hash"
+	if err := f.store.Store.UpdateUser(f.ctx, reset); err != nil {
+		t.Fatal(err)
+	}
+	ok, err = f.store.Store.RecordLoginSuccess(f.ctx, u.ID, u.PasswordHash, now)
+	if err != nil || ok {
+		t.Fatalf("stale password hash recorded a login: %v %v", ok, err)
+	}
+	after, err := f.store.Store.GetUserByName(f.ctx, "cleo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.PasswordHash != "other-hash" || after.LastLoginAt != nil {
+		t.Fatalf("account overwritten: %+v", after)
+	}
+	if err := f.store.Store.RecordLoginFailure(f.ctx, 1<<40, 3, now, now); !apperr.Is(err, apperr.NotFound) {
+		t.Fatalf("missing user = %v", err)
 	}
 }
 
@@ -978,8 +1047,8 @@ func TestStoreFailuresPropagate(t *testing.T) {
 		return err
 	}
 	expect("GetUserByName", login)
-	expect("UpdateUser", login)
-	expect("UpdateUser", func() error {
+	expect("RecordLoginSuccess", login)
+	expect("RecordLoginFailure", func() error {
 		_, err := f.svc.Login(f.ctx, "sam", "wrong-password", "", "")
 		return err
 	})

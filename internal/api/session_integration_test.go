@@ -37,6 +37,13 @@ func TestSessionLoginPasswordChangeAndLogout(t *testing.T) {
 	if status != http.StatusBadRequest {
 		t.Fatalf("broken json: %d %s", status, body)
 	}
+	loginBody := []byte(`{"username":"` + apptest.AdminUser + `","password":"` + apptest.AdminPassword + `"}`)
+	for _, ct := range []string{"text/plain", "application/x-www-form-urlencoded", ""} {
+		status, body, _ = c.Do(http.MethodPost, "/api/v1/session", loginBody, http.Header{"Content-Type": {ct}})
+		if status != http.StatusBadRequest || !strings.Contains(string(body), "application/json") {
+			t.Fatalf("login as %q = %d %s, want 400", ct, status, body)
+		}
+	}
 	expectError(t, c, http.MethodPost, "/api/v1/session", map[string]string{"username": "admin", "password": "x", "extra": "y"}, http.StatusBadRequest, apperr.Invalid)
 	expectError(t, c, http.MethodPost, "/api/v1/session", map[string]string{"username": "admin", "password": "wrong"}, http.StatusUnauthorized, apperr.Unauthenticated)
 	var sess struct {

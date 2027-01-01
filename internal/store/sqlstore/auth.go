@@ -227,6 +227,35 @@ func (s *Store) UpdateUser(ctx context.Context, u model.User) error {
 	return nil
 }
 
+func (s *Store) RecordLoginFailure(ctx context.Context, userID int64, threshold int, lockUntil, now time.Time) error {
+	ctx, cancel := s.ctx(ctx)
+	defer cancel()
+	res := s.db.WithContext(ctx).Exec(`UPDATE user_account SET
+		locked_until = CASE WHEN failed_logins + 1 >= ? THEN ? ELSE locked_until END,
+		failed_logins = CASE WHEN failed_logins + 1 >= ? THEN 0 ELSE failed_logins + 1 END,
+		updated_at = ?
+		WHERE id = ?`, threshold, lockUntil, threshold, now, userID)
+	if res.Error != nil {
+		return translate(res.Error, "user")
+	}
+	if res.RowsAffected == 0 {
+		return apperr.New(apperr.NotFound, "user not found")
+	}
+	return nil
+}
+
+func (s *Store) RecordLoginSuccess(ctx context.Context, userID int64, passwordHash string, now time.Time) (bool, error) {
+	ctx, cancel := s.ctx(ctx)
+	defer cancel()
+	res := s.db.WithContext(ctx).Exec(`UPDATE user_account SET failed_logins = 0, locked_until = NULL, last_login_at = ?, updated_at = ?
+		WHERE id = ? AND status = ? AND password_hash = ? AND (locked_until IS NULL OR locked_until <= ?)`,
+		now, now, userID, model.StatusActive, passwordHash, now)
+	if res.Error != nil {
+		return false, translate(res.Error, "user")
+	}
+	return res.RowsAffected > 0, nil
+}
+
 func (s *Store) SetUserGroups(ctx context.Context, userID int64, groups []string) error {
 	ctx, cancel := s.ctx(ctx)
 	defer cancel()

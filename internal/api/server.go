@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"mime"
 	"net/http"
 	"time"
 
@@ -239,7 +240,16 @@ func (s *Server) GetSession(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.sessionInfo(*id.User, id.Principal))
 }
 
+func isJSON(r *http.Request) bool {
+	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	return err == nil && media == "application/json"
+}
+
 func (s *Server) Login(w http.ResponseWriter, r *http.Request) {
+	if !isJSON(r) {
+		s.fail(w, r, apperr.New(apperr.Invalid, "the login request must be sent as application/json"))
+		return
+	}
 	var req gen.LoginRequest
 	if err := decode(r, &req); err != nil {
 		s.fail(w, r, err)
