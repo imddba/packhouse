@@ -37,12 +37,7 @@
 | Prometheus | 按 [prometheus.yml](../../deploy/monitoring/prometheus.yml) 抓取每台的 `/metrics`，加载 [alerts.yml](../../deploy/monitoring/alerts.yml) | 第 8 节的告警 |
 | Grafana | 导入 [grafana/](../../deploy/monitoring/grafana/) 下的 5 个看板 | 总览、按仓库、代理与上游、后台任务、数据库和 S3 |
 
-告警规则可以用 promtool 检查：
-
-```sh
-mise exec aqua:prometheus/prometheus@3 -- promtool check rules deploy/monitoring/alerts.yml
-mise exec aqua:prometheus/prometheus@3 -- promtool test rules deploy/monitoring/alerts_test.yml
-```
+告警规则用 promtool 检查，`make lint-monitoring` 执行抓取配置检查、规则检查和规则单元测试，`make lint` 和 CI 都包含这一步；promtool 的版本由 `mise.toml` 固定。
 
 ### 1.2 扩缩容
 
