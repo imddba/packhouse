@@ -96,6 +96,7 @@ packhouse config-reference
 | `database.max_open_conns` | `40` | 每台的连接数上限，所有副本加起来不能超过数据库允许的连接数 |
 | `http.drain_delay` | `15s` | 收到 SIGTERM 后 `/readyz` 立即返回 503，继续服务这么久，让负载均衡摘除；不小于健康检查间隔 × 失败次数 |
 | `http.shutdown_timeout` | `60s` | 摘除后等待进行中的上传和下载完成的时间 |
+| `jobs.time_zone`、`jobs.daily_at` | `Asia/Shanghai`、`03:00` | 每日后台任务（清理策略、元数据导出、审计分区、巡检）的开始时间；后台任务由各副本通过数据库租约协调，同一时间只在一台上执行 |
 
 平滑退出的总时长是 `drain_delay + shutdown_timeout`，单元文件的 `TimeoutStopSec`（90 秒）必须比它大，超过后 systemd 强制结束进程。调大这两个配置时用 `systemctl edit packhouse` 同时调大 `TimeoutStopSec`。
 
