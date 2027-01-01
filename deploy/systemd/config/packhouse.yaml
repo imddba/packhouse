@@ -26,6 +26,10 @@ auth:
     client_id: packhouse
     scopes: [openid, profile, email, groups]
     display_name: "SSO"
+jobs:
+  enabled: true
+  time_zone: Asia/Shanghai
+  daily_at: "03:00"
 log:
   level: info
   format: json
