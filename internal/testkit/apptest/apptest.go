@@ -33,6 +33,8 @@ type Options struct {
 	Transport     http.RoundTripper
 	Configure     func(*config.Config)
 	SkipBootstrap bool
+	Share         *Env
+	NodeID        string
 }
 
 type Env struct {
@@ -53,11 +55,19 @@ func Portal() fs.FS {
 
 func New(t testing.TB, o Options) *Env {
 	t.Helper()
+	if o.Clock == nil && o.Share != nil {
+		o.Clock = o.Share.Clock
+	}
 	if o.Clock == nil {
 		o.Clock = clock.Real{}
 	}
-	dsn := testkit.Database(t)
-	s3env := testkit.S3(t)
+	var dsn string
+	var s3env testkit.S3Env
+	if o.Share != nil {
+		dsn, s3env = o.Share.Config.Database.DSN, o.Share.S3
+	} else {
+		dsn, s3env = testkit.Database(t), testkit.S3(t)
+	}
 	cfg := config.Config{
 		HTTP:     config.HTTP{Listen: "127.0.0.1:0", ShutdownTimeout: 5 * time.Second},
 		Database: config.Database{Driver: string(testkit.Driver()), DSN: dsn, MaxOpenConns: 8, QueryTimeout: 10 * time.Second},
@@ -71,16 +81,18 @@ func New(t testing.TB, o Options) *Env {
 	}
 	srv := httptest.NewUnstartedServer(nil)
 	cfg.HTTP.BaseURL = "http://" + srv.Listener.Addr().String()
-	a, err := app.New(app.Options{Config: cfg, Logger: testkit.Logger(t), Clock: o.Clock, Transport: o.Transport, Portal: Portal()})
+	a, err := app.New(app.Options{Config: cfg, Logger: testkit.Logger(t), Clock: o.Clock, Transport: o.Transport, Portal: Portal(), NodeID: o.NodeID})
 	if err != nil {
 		t.Fatalf("build app: %v", err)
 	}
 	t.Cleanup(func() { _ = a.Close() })
 	ctx := context.Background()
-	if err := a.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
+	if o.Share == nil {
+		if err := a.Migrate(ctx); err != nil {
+			t.Fatalf("migrate: %v", err)
+		}
 	}
-	if !o.SkipBootstrap {
+	if !o.SkipBootstrap && o.Share == nil {
 		upstream := o.Upstream
 		if upstream == "" {
 			upstream = testkit.NewUpstream(t).URL

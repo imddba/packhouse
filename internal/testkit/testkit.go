@@ -33,6 +33,8 @@ const (
 	EnvS3Endpoint  = "PKG_TEST_S3_ENDPOINT"
 	EnvS3AccessKey = "PKG_TEST_S3_ACCESS_KEY"
 	EnvS3SecretKey = "PKG_TEST_S3_SECRET_KEY" //nolint:gosec
+	EnvFaults      = "PKG_TEST_FAULTS"
+	EnvPlans       = "PKG_TEST_PLANS"
 )
 
 var Epoch = time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
@@ -50,6 +52,13 @@ func requireEnv(t testing.TB, name string) string {
 		t.Skipf("%s is not set; run integration tests through make test-integration", name)
 	}
 	return v
+}
+
+func RequireOptIn(t testing.TB, env, target string) {
+	t.Helper()
+	if os.Getenv(env) == "" {
+		t.Skipf("%s is not set; these tests run in the daily build through make %s", env, target)
+	}
 }
 
 func Logger(t testing.TB) *slog.Logger {

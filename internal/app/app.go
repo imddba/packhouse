@@ -66,6 +66,7 @@ type Options struct {
 	SumDBPolicy      gomod.SumDBPolicy
 	OIDCTransport    http.RoundTripper
 	Directory        auth.Directory
+	NodeID           string
 }
 
 func New(o Options) (*App, error) {
@@ -103,8 +104,11 @@ func New(o Options) (*App, error) {
 		return nil, err
 	}
 	metrics.RegisterRateLimitKeys(network.limits.Tracked)
-	host, _ := os.Hostname()
-	nodeID := fmt.Sprintf("%s-%d", host, os.Getpid())
+	nodeID := o.NodeID
+	if nodeID == "" {
+		host, _ := os.Hostname()
+		nodeID = fmt.Sprintf("%s-%d", host, os.Getpid())
+	}
 	namespaces := engine.NewNamespaces(store, formats, o.Clock)
 	hooks := webhook.New(webhook.Options{
 		Store: store, Clock: o.Clock, Logger: o.Logger, Metrics: metrics, Transport: o.WebhookTransport, NodeID: nodeID,
