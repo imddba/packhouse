@@ -220,6 +220,18 @@ func TestProxyAndGroupRepositoryLifecycle(t *testing.T) {
 			t.Fatalf("update proxy %v: %d", u, status)
 		}
 	}
+	credentialed := "https://u:p@repo.example.com/maven2/" //nolint:gosec
+
+	secretProxy := map[string]any{"upstream_url": credentialed, "auth_type": "basic", "auth_username": "bot", "http_proxy": "http://user:pw@proxy:3128"} //nolint:gosec
+	if status := admin.JSON(http.MethodPut, "/api/v1/repositories/upstream-a", map[string]any{"proxy": secretProxy}, &proxy); status != http.StatusOK ||
+		proxy.Proxy.UpstreamURL != credentialed || proxy.Proxy.HTTPProxy == nil || proxy.Proxy.AuthUsername == nil {
+		t.Fatalf("admin view of proxy settings = %d %+v", status, proxy.Proxy)
+	}
+	var public repoView
+	if status := env.Client(t).JSON(http.MethodGet, "/api/v1/repositories/upstream-a", nil, &public); status != http.StatusOK || public.Proxy == nil ||
+		public.Proxy.UpstreamURL != "https://repo.example.com/maven2/" || public.Proxy.HTTPProxy != nil || public.Proxy.AuthUsername != nil {
+		t.Fatalf("anonymous view of proxy settings = %d %+v", status, public.Proxy)
+	}
 	var group repoView
 	gbody := map[string]any{"name": "team-group", "format": "maven", "type": "group", "members": []string{"maven-releases", "upstream-a"}, "write_member": "maven-releases"}
 	if status := admin.JSON(http.MethodPost, "/api/v1/repositories", gbody, &group); status != http.StatusCreated {

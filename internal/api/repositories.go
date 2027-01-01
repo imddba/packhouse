@@ -6,6 +6,7 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"path"
 	"regexp"
 	"slices"
@@ -50,10 +51,13 @@ func (s *Server) toRepository(ctx context.Context, r engine.Repository, p engine
 		mode := gen.ProxySettingsMode(c.Proxy.Mode)
 		authType := gen.ProxySettingsAuthType(c.Proxy.Auth.Type)
 		out.Proxy = &gen.ProxySettings{
-			UpstreamUrl: c.Proxy.UpstreamURL, Mode: &mode,
+			UpstreamUrl: withoutUserinfo(c.Proxy.UpstreamURL), Mode: &mode,
 			MetadataTtlSeconds: intPtr(c.Proxy.MetadataTTLSeconds), NegativeTtlSeconds: intPtr(c.Proxy.NegativeTTLSeconds),
 			StaleGraceSeconds: intPtr(c.Proxy.StaleGraceSeconds), AuthType: &authType,
-			AuthUsername: strPtr(c.Proxy.Auth.Username), AuthHeader: strPtr(c.Proxy.Auth.Header), HttpProxy: strPtr(c.Proxy.HTTPProxy),
+		}
+		if p.Admin {
+			out.Proxy.UpstreamUrl = c.Proxy.UpstreamURL
+			out.Proxy.AuthUsername, out.Proxy.AuthHeader, out.Proxy.HttpProxy = strPtr(c.Proxy.Auth.Username), strPtr(c.Proxy.Auth.Header), strPtr(c.Proxy.HTTPProxy)
 		}
 		if len(c.Proxy.DenyPaths) > 0 {
 			deny := slices.Clone(c.Proxy.DenyPaths)
@@ -95,6 +99,18 @@ func (s *Server) toRepository(ctx context.Context, r engine.Repository, p engine
 	canAdmin := s.authz.IsRepoAdmin(ctx, p, r)
 	out.CanWrite, out.CanAdmin = &canWrite, &canAdmin
 	return out
+}
+
+func withoutUserinfo(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	if u.User == nil {
+		return raw
+	}
+	u.User = nil
+	return u.String()
 }
 
 func intPtr(v int) *int {

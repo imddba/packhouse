@@ -61,6 +61,7 @@ type proxyOut struct {
 	Mode         string  `json:"mode"`
 	AuthType     string  `json:"auth_type"`
 	AuthUsername *string `json:"auth_username"`
+	HTTPProxy    *string `json:"http_proxy"`
 	MetadataTTL  *int    `json:"metadata_ttl_seconds"`
 }
 
