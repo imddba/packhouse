@@ -26,5 +26,10 @@
   "allowedNamesHint": "每行一个通配模式，例如 com/company/*，留空表示不限制。",
   "namespace": {
     "prefixHint": "groupId 前缀，例如 com.company"
+  },
+  "usage": {
+    "maven": "Maven",
+    "gradleKotlin": "Gradle（Kotlin）",
+    "gradleGroovy": "Gradle（Groovy）"
   }
 }

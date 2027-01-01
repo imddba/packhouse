@@ -24,6 +24,11 @@ type (
 	Coordinates     = model.Coordinates
 	DirEntry        = model.DirEntry
 	PackageSummary  = model.PackageSummary
+	VersionDetails  = model.VersionDetails
+	VersionSummary  = model.VersionSummary
+	Dependency      = model.Dependency
+	Retraction      = model.Retraction
+	SearchSort      = model.SearchSort
 	Page[T any]     = model.Page[T]
 	ProxyEntry      = model.ProxyEntry
 	Action          = model.Action
@@ -72,6 +77,8 @@ const (
 	EventAssetRestored  = model.EventAssetRestored
 	EventAssetPurged    = model.EventAssetPurged
 	EventVersionPurged  = model.EventVersionPurged
+	SortRelevance       = model.SortRelevance
+	SortDownloads       = model.SortDownloads
 )
 
 func Anonymous() Principal {

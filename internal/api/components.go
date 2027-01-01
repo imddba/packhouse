@@ -1,0 +1,426 @@
+package api
+
+import (
+	"context"
+	"encoding/base64"
+	"net/http"
+	"slices"
+	"strings"
+
+	"example.com/packhouse/internal/api/gen"
+	"example.com/packhouse/internal/apperr"
+	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/format"
+)
+
+const (
+	defaultVersionPage = 20
+	maxVersionPage     = 100
+	maxVersionFiles    = 500
+)
+
+var base64URL = base64.RawURLEncoding
+
+type structuredQuery struct {
+	text      string
+	namespace string
+	name      string
+}
+
+func parseQuery(q string) structuredQuery {
+	var out structuredQuery
+	var text []string
+	for _, tok := range strings.Fields(q) {
+		switch {
+		case strings.HasPrefix(tok, "g:") && len(tok) > 2:
+			out.namespace = tok[2:]
+		case strings.HasPrefix(tok, "a:") && len(tok) > 2:
+			out.name = tok[2:]
+		case strings.HasPrefix(tok, "@") && strings.Contains(tok, "/"):
+			scope, rest, _ := strings.Cut(tok, "/")
+			out.namespace = scope
+			if rest != "" {
+				text = append(text, rest)
+			}
+		default:
+			text = append(text, tok)
+		}
+	}
+	out.text = strings.Join(text, " ")
+	return out
+}
+
+func (s *Server) searchRepositories(ctx context.Context, p engine.Principal, want, fmtName string) ([]int64, error) {
+	repos, err := s.repos.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var candidates []engine.Repository
+	if want == "" {
+		candidates = repos
+	} else {
+		root, err := s.repos.Get(ctx, want)
+		if apperr.Is(err, apperr.NotFound) {
+			return []int64{}, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !s.visibleTo(ctx, p, root) {
+			return []int64{}, nil
+		}
+		candidates, err = s.expandGroup(ctx, root, map[int64]bool{})
+		if err != nil {
+			return nil, err
+		}
+	}
+	ids := []int64{}
+	for _, repo := range candidates {
+		if repo.Type != engine.TypeHosted || (fmtName != "" && string(repo.Format) != fmtName) || slices.Contains(ids, repo.ID) {
+			continue
+		}
+		if s.visibleTo(ctx, p, repo) {
+			ids = append(ids, repo.ID)
+		}
+	}
+	return ids, nil
+}
+
+func (s *Server) expandGroup(ctx context.Context, repo engine.Repository, seen map[int64]bool) ([]engine.Repository, error) {
+	if seen[repo.ID] {
+		return nil, nil
+	}
+	seen[repo.ID] = true
+	if repo.Type != engine.TypeGroup {
+		return []engine.Repository{repo}, nil
+	}
+	members, err := s.repos.Members(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+	var out []engine.Repository
+	for _, m := range members {
+		sub, err := s.expandGroup(ctx, m, seen)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, sub...)
+	}
+	return out, nil
+}
+
+func (s *Server) SearchComponents(w http.ResponseWriter, r *http.Request, params gen.SearchComponentsParams) {
+	ctx := r.Context()
+	p := s.identity(r).Principal
+	ids, err := s.searchRepositories(ctx, p, deref(params.Repository), deref(params.Format))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	sort := engine.SortRelevance
+	switch deref(params.Sort) {
+	case gen.Downloads:
+		sort = engine.SortDownloads
+	case gen.Relevance, "":
+	default:
+		s.fail(w, r, apperr.New(apperr.Invalid, "sort must be relevance or downloads"))
+		return
+	}
+	q := parseQuery(deref(params.Q))
+	page, err := s.eng.Store().SearchPackages(ctx, engine.SearchQuery{
+		Text: q.text, Namespace: q.namespace, Name: q.name, Checksum: deref(params.Checksum), Repositories: ids,
+		Sort: sort, Cursor: deref(params.Cursor), Limit: deref(params.Limit),
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := gen.ComponentPage{Items: make([]gen.ComponentSummary, 0, len(page.Items)), NextCursor: strPtr(page.NextCursor)}
+	for _, it := range page.Items {
+		out.Items = append(out.Items, toComponentSummary(it))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func toComponentSummary(it engine.PackageSummary) gen.ComponentSummary {
+	return gen.ComponentSummary{
+		Id: it.ID, Repository: it.RepositoryName, Format: string(it.Format), Name: it.Name, Namespace: it.Namespace,
+		LatestVersion: strPtr(it.LatestVersion), Description: strPtr(it.Description), VersionCount: it.VersionCount,
+		DownloadCount: it.DownloadCount, LastDownloadedAt: timePtr(it.LastDownloadedAt), UpdatedAt: it.UpdatedAt.UTC(),
+	}
+}
+
+type componentView struct {
+	summary  engine.PackageSummary
+	repo     engine.Repository
+	versions []engine.Version
+	details  format.Details
+	view     format.PackageView
+	latest   *engine.Version
+}
+
+func (s *Server) loadComponent(r *http.Request, id int64) (*componentView, error) {
+	ctx := r.Context()
+	store := s.eng.Store()
+	sum, err := store.GetPackageSummary(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	repo, err := store.GetRepositoryByID(ctx, sum.RepositoryID)
+	if err != nil {
+		return nil, err
+	}
+	if !s.authz.Can(ctx, s.identity(r).Principal, repo, "", engine.ActionRead) {
+		return nil, apperr.New(apperr.NotFound, "package not found")
+	}
+	versions, err := store.ListVersionKeys(ctx, sum.ID)
+	if err != nil {
+		return nil, err
+	}
+	if v, ok := format.Capability[format.Versions](s.formats, repo.Format); ok {
+		slices.SortStableFunc(versions, func(a, b engine.Version) int { return -v.CompareVersions(a.Version, b.Version) })
+	}
+	c := &componentView{summary: sum, repo: repo, versions: versions}
+	c.details, _ = format.Capability[format.Details](s.formats, repo.Format)
+	if c.details != nil {
+		c.view = c.details.PackageView(sum.Package)
+	}
+	c.latest = c.pickLatest()
+	return c, nil
+}
+
+func (c *componentView) pickLatest() *engine.Version {
+	if len(c.versions) == 0 {
+		return nil
+	}
+	if c.view.LatestVersion != "" {
+		for i, v := range c.versions {
+			if v.Version == c.view.LatestVersion {
+				return &c.versions[i]
+			}
+		}
+	}
+	for i, v := range c.versions {
+		if v.Status == engine.VersionYanked || (c.details != nil && c.details.Prerelease(v.Version)) {
+			continue
+		}
+		return &c.versions[i]
+	}
+	return &c.versions[0]
+}
+
+func (c *componentView) latestDetails(ctx context.Context, store engine.Store) (engine.VersionDetails, error) {
+	if c.latest == nil {
+		return engine.VersionDetails{}, nil
+	}
+	return store.GetVersionDetails(ctx, c.latest.ID)
+}
+
+func (c *componentView) tagsOf(version string) []string {
+	out := []string{}
+	for tag, v := range c.view.Tags {
+		if v == version {
+			out = append(out, tag)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func (c *componentView) versionSummary(v engine.VersionSummary, latest engine.VersionDetails) gen.ComponentVersionSummary {
+	out := gen.ComponentVersionSummary{
+		Version: v.Version.Version, Status: string(v.Status), PublishedBy: v.PublishedBy, PublishedAt: v.PublishedAt.UTC(),
+		Tags: c.tagsOf(v.Version.Version), FileCount: v.FileCount, Size: v.TotalSize, DownloadCount: v.DownloadCount,
+	}
+	if c.details != nil {
+		out.Prerelease = c.details.Prerelease(v.Version.Version)
+		if n := c.details.VersionNotice(v.Version, latest); n != nil {
+			out.Notice = &gen.VersionNotice{Kind: gen.VersionNoticeKind(n.Kind), Message: n.Message}
+		}
+	}
+	return out
+}
+
+func toVersionDetails(d engine.VersionDetails) gen.VersionDetails {
+	deps := make([]gen.Dependency, 0, len(d.Dependencies))
+	for _, dep := range d.Dependencies {
+		deps = append(deps, gen.Dependency{Name: dep.Name, Version: strPtr(dep.Version), Scope: strPtr(dep.Scope)})
+	}
+	return gen.VersionDetails{
+		Description: d.Description, License: d.License, Homepage: d.Homepage, RepositoryUrl: d.RepositoryURL,
+		ReadmeHtml: d.ReadmeHTML, ReadmeTruncated: d.ReadmeTruncated, Deprecated: d.Deprecated, Dependencies: deps,
+	}
+}
+
+func (s *Server) GetComponent(w http.ResponseWriter, r *http.Request, id gen.ID) {
+	ctx := r.Context()
+	c, err := s.loadComponent(r, id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	sum := toComponentSummary(c.summary)
+	tags := c.view.Tags
+	if tags == nil {
+		tags = map[string]string{}
+	}
+	out := gen.ComponentDetail{
+		Id: sum.Id, Repository: sum.Repository, Format: sum.Format, Name: sum.Name, Namespace: sum.Namespace,
+		Description: sum.Description, VersionCount: len(c.versions), DownloadCount: sum.DownloadCount,
+		LastDownloadedAt: sum.LastDownloadedAt, UpdatedAt: sum.UpdatedAt, Tags: tags,
+		CanDelete: s.authz.Can(ctx, s.identity(r).Principal, c.repo, "", engine.ActionDelete),
+	}
+	if c.latest != nil {
+		out.LatestVersion = strPtr(c.latest.Version)
+		d, err := c.latestDetails(ctx, s.eng.Store())
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		details := toVersionDetails(d)
+		out.Details = &details
+		out.Description = strPtr(d.Description)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) ListComponentVersions(w http.ResponseWriter, r *http.Request, id gen.ID, params gen.ListComponentVersionsParams) {
+	ctx := r.Context()
+	c, err := s.loadComponent(r, id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	limit := deref(params.Limit)
+	if limit <= 0 {
+		limit = defaultVersionPage
+	}
+	limit = min(limit, maxVersionPage)
+	start := 0
+	if params.Cursor != nil && *params.Cursor != "" {
+		after, err := decodeVersionCursor(*params.Cursor)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		start = c.indexAfter(after, s.formats)
+	}
+	end := min(start+limit, len(c.versions))
+	page := c.versions[start:end]
+	ids := make([]int64, 0, len(page))
+	for _, v := range page {
+		ids = append(ids, v.ID)
+	}
+	store := s.eng.Store()
+	summaries, err := store.VersionSummaries(ctx, ids)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	latest, err := c.latestDetails(ctx, store)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	byID := make(map[int64]engine.VersionSummary, len(summaries))
+	for _, sum := range summaries {
+		byID[sum.ID] = sum
+	}
+	out := gen.ComponentVersionPage{Items: make([]gen.ComponentVersionSummary, 0, len(page))}
+	for _, v := range page {
+		if sum, ok := byID[v.ID]; ok {
+			out.Items = append(out.Items, c.versionSummary(sum, latest))
+		}
+	}
+	if end < len(c.versions) && len(page) > 0 {
+		out.NextCursor = strPtr(encodeVersionCursor(page[len(page)-1].Version))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (c *componentView) indexAfter(after string, formats *format.Registry) int {
+	for i, v := range c.versions {
+		if v.Version == after {
+			return i + 1
+		}
+	}
+	cmp, ok := format.Capability[format.Versions](formats, c.repo.Format)
+	if !ok {
+		return len(c.versions)
+	}
+	for i, v := range c.versions {
+		if cmp.CompareVersions(v.Version, after) < 0 {
+			return i
+		}
+	}
+	return len(c.versions)
+}
+
+func (s *Server) GetComponentVersion(w http.ResponseWriter, r *http.Request, id gen.ID, version string) {
+	ctx := r.Context()
+	c, err := s.loadComponent(r, id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	idx := slices.IndexFunc(c.versions, func(v engine.Version) bool { return v.Version == version })
+	if idx < 0 {
+		s.fail(w, r, apperr.New(apperr.NotFound, "version "+version+" not found"))
+		return
+	}
+	store := s.eng.Store()
+	summaries, err := store.VersionSummaries(ctx, []int64{c.versions[idx].ID})
+	if err != nil || len(summaries) == 0 {
+		s.fail(w, r, notFoundOr(err, "version "+version+" not found"))
+		return
+	}
+	files, err := store.ListVersionFiles(ctx, c.versions[idx].ID, maxVersionFiles+1)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	details, err := store.GetVersionDetails(ctx, c.versions[idx].ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	latest := details
+	if c.latest != nil && c.latest.ID != c.versions[idx].ID {
+		if latest, err = c.latestDetails(ctx, store); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	sum := c.versionSummary(summaries[0], latest)
+	out := gen.ComponentVersionDetail{
+		Version: sum.Version, Status: sum.Status, PublishedBy: sum.PublishedBy, PublishedAt: sum.PublishedAt,
+		Prerelease: sum.Prerelease, Tags: sum.Tags, Notice: sum.Notice, FileCount: sum.FileCount, Size: sum.Size,
+		DownloadCount: sum.DownloadCount, Details: toVersionDetails(details), MoreAssets: len(files) > maxVersionFiles,
+		CanDelete: s.authz.Can(ctx, s.identity(r).Principal, c.repo, "", engine.ActionDelete),
+	}
+	files = files[:min(len(files), maxVersionFiles)]
+	out.Assets = make([]gen.Asset, 0, len(files))
+	for _, a := range files {
+		out.Assets = append(out.Assets, s.toAsset(c.repo.Name, a))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func notFoundOr(err error, msg string) error {
+	if err != nil {
+		return err
+	}
+	return apperr.New(apperr.NotFound, msg)
+}
+
+func encodeVersionCursor(v string) string {
+	return base64URL.EncodeToString([]byte(v))
+}
+
+func decodeVersionCursor(c string) (string, error) {
+	b, err := base64URL.DecodeString(c)
+	if err != nil || len(b) == 0 {
+		return "", apperr.New(apperr.Invalid, "invalid cursor")
+	}
+	return string(b), nil
+}

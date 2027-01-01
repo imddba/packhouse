@@ -1,39 +1,39 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { renderAt } from "@/test/render";
-import { asset, db } from "@/test/server";
+import { db, http, HttpResponse, server } from "@/test/server";
 
-const goAsset = (path: string, id: number) => ({
-  ...asset(path, id),
-  repository: "go-hosted",
-  download_url: `/repository/go-hosted/${path}`,
-});
-
-describe("search and component", () => {
+describe("search", () => {
   it("searches by name and opens the component", async () => {
     const { router } = renderAt("/search");
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText("Search term"), "demo");
     await user.click(screen.getByRole("button", { name: "Search" }));
     await waitFor(() => expect(router.state.location.search).toBe("?q=demo"));
-    await user.click(await screen.findByRole("link", { name: "com.company.demo:demo-lib" }));
+    expect(await screen.findByText("Demo library")).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "7" })).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "com.company.demo:demo-lib" }));
     expect(await screen.findByText(/<artifactId>demo-lib<\/artifactId>/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "demo-lib-1.0.0.jar" })).toHaveAttribute(
-      "href",
-      "/repository/maven-releases/com/company/demo/demo-lib/1.0.0/demo-lib-1.0.0.jar",
-    );
+    expect(router.state.location.pathname).toBe("/components/11");
   });
 
-  it("searches by checksum and filters by repository", async () => {
+  it("searches by checksum and filters by repository, format and sort order", async () => {
     renderAt(`/search?q=${"a".repeat(64)}`);
     expect(await screen.findByRole("link", { name: "com.company.demo:demo-lib" })).toBeInTheDocument();
     expect(db.requests.some((r) => r.path.includes(`checksum=${"a".repeat(64)}`))).toBe(true);
     const user = userEvent.setup();
-    await user.selectOptions(screen.getByLabelText("Repository"), "maven-releases");
+    const repository = screen.getByLabelText("Repository");
+    expect(within(repository).getByRole("option", { name: "maven-public (group)" })).toBeInTheDocument();
+    await user.selectOptions(repository, "maven-public");
     await waitFor(() =>
-      expect(db.requests.some((r) => r.path.includes("repository=maven-releases"))).toBe(true),
+      expect(db.requests.some((r) => r.path.includes("repository=maven-public"))).toBe(true),
     );
+    await user.selectOptions(screen.getByLabelText("Format"), "maven");
+    await waitFor(() => expect(db.requests.some((r) => r.path.includes("format=maven"))).toBe(true));
+    expect(within(repository).queryByRole("option", { name: "go-hosted" })).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Sort by"), "downloads");
+    await waitFor(() => expect(db.requests.some((r) => r.path.includes("sort=downloads"))).toBe(true));
   });
 
   it("shows an empty result and loads more pages", async () => {
@@ -46,10 +46,135 @@ describe("search and component", () => {
     await user.click(screen.getByRole("button", { name: "Load more" }));
     expect(await screen.findByRole("link", { name: "many:second" })).toBeInTheDocument();
   });
+});
 
-  it("deletes an asset after confirmation", async () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+describe("component page", () => {
+  it("shows metadata, the README, usage for every tool and the tags", async () => {
     renderAt("/components/11");
+    expect(await screen.findByRole("heading", { name: "com.company.demo:demo-lib" })).toBeInTheDocument();
+    expect(screen.getAllByText("Demo library")[0]).toBeInTheDocument();
+    expect(screen.getByText("Apache-2.0")).toBeInTheDocument();
+    const homepage = screen.getByRole("link", { name: "https://demo.example.com/" });
+    expect(homepage).toHaveAttribute("rel", "noopener noreferrer nofollow");
+    expect(homepage).toHaveAttribute("target", "_blank");
+    expect(screen.getByRole("link", { name: "https://git.example.com/demo/lib" })).toBeInTheDocument();
+    const readme = screen.getByTestId("readme");
+    expect(within(readme).getByRole("heading", { name: "Demo 1.0.0" })).toHaveAttribute("id", "readme-demo");
+    expect(within(readme).getByRole("link", { name: "docs" })).toHaveAttribute(
+      "rel",
+      "nofollow noreferrer noopener",
+    );
+    expect(screen.getByText(/only its beginning is shown/)).toBeInTheDocument();
+    expect(screen.getByText("2 dependencies")).toBeInTheDocument();
+    expect(screen.getByText("test")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "1.1.0-rc.1" })).toHaveAttribute(
+      "href",
+      "/components/11/versions/1.1.0-rc.1",
+    );
+    const user = userEvent.setup();
+    expect(screen.getByRole("tab", { name: "Maven" })).toHaveAttribute("aria-selected", "true");
+    await user.click(screen.getByRole("tab", { name: "Gradle (Kotlin)" }));
+    expect(screen.getByText('implementation("com.company.demo:demo-lib:1.0.0")')).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Gradle (Groovy)" }));
+    expect(screen.getByText("implementation 'com.company.demo:demo-lib:1.0.0'")).toBeInTheDocument();
+  });
+
+  it("pages through the versions with their notices", async () => {
+    renderAt("/components/11");
+    expect(await screen.findByText("2 versions")).toBeInTheDocument();
+    const table = await screen.findByRole("table");
+    expect(within(table).getByRole("link", { name: "1.0.0" })).toHaveAttribute(
+      "href",
+      "/components/11/versions/1.0.0",
+    );
+    expect(within(table).queryByRole("link", { name: "0.9.0" })).not.toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Load more" }));
+    expect(await screen.findByRole("link", { name: "0.9.0" })).toBeInTheDocument();
+    expect(screen.getByText("Deprecated")).toHaveAttribute("title", "use 1.x");
+    expect(screen.getByText("deprecated")).toBeInTheDocument();
+  });
+
+  it("shows the deprecation banner and hides empty sections", async () => {
+    db.component = {
+      ...db.component,
+      tags: {},
+      details: {
+        ...db.component.details!,
+        deprecated: "moved to demo-core",
+        readme_html: "",
+        homepage: "javascript:alert(1)",
+        dependencies: [],
+      },
+    };
+    renderAt("/components/11");
+    expect(await screen.findByText("moved to demo-core")).toBeInTheDocument();
+    expect(screen.queryByTestId("readme")).not.toBeInTheDocument();
+    expect(screen.queryByText("Homepage")).not.toBeInTheDocument();
+    expect(screen.queryByText("Distribution tags")).not.toBeInTheDocument();
+    expect(screen.queryByText(/dependencies/)).not.toBeInTheDocument();
+  });
+
+  it("shows go get for Go modules", async () => {
+    db.component = {
+      ...db.component,
+      repository: "go-hosted",
+      format: "go",
+      name: "git.example.com/team/Lib",
+      namespace: "",
+      latest_version: "v1.2.3",
+      details: undefined,
+    };
+    renderAt("/components/11");
+    expect(await screen.findByText("go get git.example.com/team/Lib@v1.2.3")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "git.example.com/team/Lib" })).toBeInTheDocument();
+    expect(screen.getByText("go")).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(screen.queryByText(/<dependency>/)).not.toBeInTheDocument();
+  });
+
+  it("reports unknown components and version list failures", async () => {
+    const { unmount } = renderAt("/components/999");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not found");
+    unmount();
+    server.use(http.get("*/api/v1/components/:id/versions", () => HttpResponse.json({ items: [] })));
+    renderAt("/components/11");
+    expect(await screen.findByText("No versions")).toBeInTheDocument();
+  });
+});
+
+describe("version page", () => {
+  it("lists the files, README and usage of the version", async () => {
+    renderAt("/components/11/versions/1.0.0");
+    expect(
+      await screen.findByRole("heading", { name: "com.company.demo:demo-lib 1.0.0" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "demo-lib-1.0.0.jar" })).toHaveAttribute(
+      "href",
+      "/repository/maven-releases/com/company/demo/demo-lib/1.0.0/demo-lib-1.0.0.jar",
+    );
+    expect(screen.getByText("1 file")).toBeInTheDocument();
+    expect(screen.getByText("latest")).toBeInTheDocument();
+    expect(screen.getByText("1.0 KiB")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Demo 1.0.0" })).toBeInTheDocument();
+    expect(screen.getByText(/<version>1.0.0<\/version>/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "com.company.demo:demo-lib" })).toHaveAttribute(
+      "href",
+      "/components/11",
+    );
+  });
+
+  it("shows the notice of a deprecated version and the file limit", async () => {
+    renderAt("/components/11/versions/0.9.0");
+    expect(await screen.findByText("use 1.x")).toBeInTheDocument();
+    expect(screen.getByText(/Only the first files are listed/)).toBeInTheDocument();
+    expect(screen.queryByTestId("readme")).not.toBeInTheDocument();
+    expect(screen.getByText(/0\.9\.0/, { selector: "pre" })).toBeInTheDocument();
+  });
+
+  it("deletes an asset after confirmation and reports unknown versions", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const { unmount } = renderAt("/components/11/versions/1.0.0");
     const user = userEvent.setup();
     const button = await screen.findByRole("button", { name: "Delete demo-lib-1.0.0.jar" });
     await user.click(button);
@@ -63,52 +188,24 @@ describe("search and component", () => {
       ).toBe(true),
     );
     expect(confirm).toHaveBeenCalledTimes(2);
-  });
-
-  it("shows go get for Go modules", async () => {
-    db.component = {
-      ...db.component,
-      id: 11,
-      repository: "go-hosted",
-      format: "go",
-      name: "git.example.com/team/Lib",
-      namespace: "",
-      latest_version: "v1.2.3",
-      versions: [
-        {
-          version: "v1.2.3",
-          status: "normal",
-          published_by: "admin",
-          published_at: "2026-12-31T10:00:00Z",
-          assets: [
-            goAsset("git.example.com/team/!lib/@v/v1.2.3.mod", 41),
-            goAsset("git.example.com/team/!lib/@v/v1.2.3.zip", 42),
-          ],
-        },
-      ],
-    };
-    renderAt("/components/11");
-    expect(await screen.findByText("go get git.example.com/team/Lib@v1.2.3")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "git.example.com/team/Lib" })).toBeInTheDocument();
-    expect(screen.getByText("go")).toBeInTheDocument();
-    expect(screen.queryByText(/<dependency>/)).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "v1.2.3.zip" })).toHaveAttribute(
-      "href",
-      "/repository/go-hosted/git.example.com/team/!lib/@v/v1.2.3.zip",
-    );
-  });
-
-  it("hides delete without permission and reports unknown components", async () => {
-    db.component = {
-      ...db.component,
-      can_delete: false,
-      versions: [{ ...db.component.versions[0]!, status: "deprecated" }],
-    };
-    const { unmount } = renderAt("/components/11");
-    expect(await screen.findByText("deprecated")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Delete/ })).not.toBeInTheDocument();
     unmount();
-    renderAt("/components/999");
+    server.use(
+      http.get("*/api/v1/components/:id/versions/:version", () =>
+        HttpResponse.json(
+          { code: "not_found", message: "version not found", request_id: "r" },
+          { status: 404 },
+        ),
+      ),
+    );
+    renderAt("/components/11/versions/9.9.9");
+    expect(
+      await screen.findByRole("heading", { name: "com.company.demo:demo-lib 9.9.9" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not found");
+  });
+
+  it("reports unknown components", async () => {
+    renderAt("/components/999/versions/1.0.0");
     expect(await screen.findByRole("alert")).toHaveTextContent("Not found");
   });
 });

@@ -1,4 +1,5 @@
 import type { Repository } from "@/api/client";
+import type { UsageSnippet } from "@/formats/types";
 
 export const GO_VERSION = /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 export const GO_MODULE = /^[A-Za-z0-9._~-]+(?:\/[A-Za-z0-9._~-]+)*$/;
@@ -40,6 +41,10 @@ export function goPublishSnippet(url: string): string {
 
 export function goGetSnippet(module: string, version: string): string {
   return `go get ${module}@${version}`;
+}
+
+export function usageSnippets(module: string, version: string): UsageSnippet[] {
+  return [{ id: "go-get", labelKey: "go:usage.goGet", code: goGetSnippet(module, version) }];
 }
 
 export function parseGoModModule(content: string): string {

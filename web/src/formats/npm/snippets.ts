@@ -1,3 +1,5 @@
+import type { UsageSnippet } from "@/formats/types";
+
 export const NPM_TAG = /^(?!v?\d+\.\d+\.\d+)[^\s/%\\]{1,128}$/;
 
 export function registryKey(url: string): string {
@@ -26,6 +28,14 @@ export function publishConfigSnippet(url: string, name = "@company/ui"): string 
 
 export function installSnippet(name: string, version: string): string {
   return `npm install ${name}@${version}`;
+}
+
+export function usageSnippets(name: string, version: string): UsageSnippet[] {
+  return [
+    { id: "npm", labelKey: "npm:usage.npm", code: installSnippet(name, version) },
+    { id: "pnpm", labelKey: "npm:usage.pnpm", code: `pnpm add ${name}@${version}` },
+    { id: "yarn", labelKey: "npm:usage.yarn", code: `yarn add ${name}@${version}` },
+  ];
 }
 
 export function packageOfPath(path: string | undefined): string {

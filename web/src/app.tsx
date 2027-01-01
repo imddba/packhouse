@@ -15,6 +15,7 @@ import { EditRepositoryPage, NewRepositoryPage } from "@/pages/admin-repository-
 import { AdminUsersPage } from "@/pages/admin-users";
 import { AdminWebhooksPage } from "@/pages/admin-webhooks";
 import { ComponentPage } from "@/pages/component";
+import { ComponentVersionPage } from "@/pages/component-version";
 import { LoginPage } from "@/pages/login";
 import { NamespacesPage } from "@/pages/namespaces";
 import { PasswordPage } from "@/pages/password";
@@ -47,6 +48,7 @@ export const routes: RouteObject[] = [
       { path: "repositories/:name", element: <RepositoryPage /> },
       { path: "search", element: <SearchPage /> },
       { path: "components/:id", element: <ComponentPage /> },
+      { path: "components/:id/versions/:version", element: <ComponentVersionPage /> },
       {
         path: "upload",
         element: (

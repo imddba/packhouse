@@ -95,6 +95,7 @@ var Required = []Requirement{
 	{"Settings", has[Settings]},
 	{"PortalUpload", has[PortalUpload]},
 	{"Defaults", has[Defaults]},
+	{"Details", has[Details]},
 }
 
 func (r *Registry) Check(formats []model.Format) error {

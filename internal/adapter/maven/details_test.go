@@ -1,0 +1,76 @@
+package maven
+
+import (
+	"strings"
+	"testing"
+
+	"example.com/packhouse/internal/apperr"
+	"example.com/packhouse/internal/model"
+)
+
+func TestParsePOM(t *testing.T) {
+	t.Parallel()
+	pom := `<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <parent><groupId>com.acme</groupId><artifactId>parent</artifactId><version>3.1</version></parent>
+  <artifactId>lib</artifactId>
+  <name>lib</name>
+  <description> Utilities for ${project.artifactId} </description>
+  <url>https://docs.example.com/${project.artifactId}/${project.version}</url>
+  <licenses><license><name>Apache-2.0</name></license><license><name>MIT</name></license></licenses>
+  <scm><connection>scm:git:git@git.example.com:acme/lib.git</connection></scm>
+  <properties><core.version>2.${minor}</core.version><minor>5</minor></properties>
+  <dependencies>
+    <dependency><groupId>${project.groupId}</groupId><artifactId>core</artifactId><version>${core.version}</version></dependency>
+    <dependency><groupId>org.opt</groupId><artifactId>x</artifactId><scope>provided</scope><optional>true</optional></dependency>
+    <dependency><artifactId>no-group</artifactId></dependency>
+  </dependencies>
+</project>`
+	d, err := ParsePOM([]byte(pom))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Description != "Utilities for lib" || d.Homepage != "https://docs.example.com/lib/3.1" || d.License != "Apache-2.0, MIT" || d.RepositoryURL != "https://git.example.com/acme/lib" {
+		t.Fatalf("details = %+v", d)
+	}
+	want := []model.Dependency{{Name: "com.acme:core", Version: "2.5"}, {Name: "org.opt:x", Scope: "provided optional"}}
+	if len(d.Dependencies) != 2 || d.Dependencies[0] != want[0] || d.Dependencies[1] != want[1] {
+		t.Fatalf("dependencies = %+v", d.Dependencies)
+	}
+	named, err := ParsePOM([]byte(`<project><artifactId>a</artifactId><name>Friendly A</name><url>https://x/${unknown}</url><scm><url>https://git.example.com/a/${unknown}</url></scm></project>`))
+	if err != nil || named.Description != "Friendly A" || named.Homepage != "" || named.RepositoryURL != "" {
+		t.Fatalf("named = %+v %v", named, err)
+	}
+	latin, err := ParsePOM([]byte("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><project><description>caf\xe9</description></project>"))
+	if err != nil || latin.Description != "café" {
+		t.Fatalf("latin1 = %+v %v", latin, err)
+	}
+	if _, err := ParsePOM([]byte("not xml")); !apperr.Is(err, apperr.Invalid) {
+		t.Fatalf("invalid POM error = %v", err)
+	}
+}
+
+func TestMavenDetailsCapability(t *testing.T) {
+	t.Parallel()
+	a := &Adapter{}
+	for v, want := range map[string]bool{"1.0": false, "1.0-SNAPSHOT": true, "2.0-RC1": true, "2.0-cr2": true, "1.0-alpha-1": true, "1.0-beta": true, "3.0-M1": true, "33.0-jre": false, "1.0.Final": false, "1.0-sp1": false} {
+		if got := a.Prerelease(v); got != want {
+			t.Errorf("Prerelease(%q) = %v", v, got)
+		}
+	}
+	if v := a.PackageView(model.Package{}); v.LatestVersion != "" || v.Tags != nil {
+		t.Errorf("package view = %+v", v)
+	}
+	if n := a.VersionNotice(model.Version{Status: model.VersionDeprecated}, model.VersionDetails{}); n != nil {
+		t.Errorf("notice = %+v", n)
+	}
+	c := &capture{}
+	_, _ = c.Write([]byte(strings.Repeat("x", maxPOM)))
+	_, _ = c.Write([]byte("y"))
+	if !c.overflow || c.buf.Len() != 0 {
+		t.Errorf("capture overflow = %v %d", c.overflow, c.buf.Len())
+	}
+	if !isMainPOM(Coord{Extension: "pom"}) || isMainPOM(Coord{Extension: "pom", Classifier: "x"}) || isMainPOM(Coord{Extension: "jar"}) {
+		t.Error("isMainPOM")
+	}
+}

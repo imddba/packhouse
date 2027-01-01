@@ -19,9 +19,13 @@ describe("maven format", () => {
   });
 
   it("builds the dependency usage snippet", () => {
-    expect(maven.usageSnippet?.("com.acme:lib", "1.0")).toBe(
+    const snippets = maven.usageSnippets?.("com.acme:lib", "1.0") ?? [];
+    expect(snippets.map((s) => s.id)).toEqual(["maven", "gradle-kotlin", "gradle-groovy"]);
+    expect(snippets[0]?.code).toBe(
       "<dependency>\n  <groupId>com.acme</groupId>\n  <artifactId>lib</artifactId>\n  <version>1.0</version>\n</dependency>",
     );
+    expect(snippets[1]?.code).toBe('implementation("com.acme:lib:1.0")');
+    expect(snippets[2]?.code).toBe("implementation 'com.acme:lib:1.0'");
     expect(dependencySnippet("plain", "2")).toContain("<groupId></groupId>");
   });
 

@@ -21,6 +21,7 @@ var (
 	_ format.PortalUpload = (*Adapter)(nil)
 	_ format.Defaults     = (*Adapter)(nil)
 	_ format.NexusFormats = (*Adapter)(nil)
+	_ format.Details      = (*Adapter)(nil)
 )
 
 var BootstrapParams = []format.Param{

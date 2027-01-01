@@ -29,5 +29,10 @@
   },
   "namespace": {
     "prefixHint": "npm scope，例如 @company"
+  },
+  "usage": {
+    "npm": "npm",
+    "pnpm": "pnpm",
+    "yarn": "Yarn"
   }
 }

@@ -1,0 +1,142 @@
+package sqlstore
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"example.com/packhouse/internal/model"
+)
+
+type versionDetailsRow struct {
+	VersionID       int64 `gorm:"primaryKey"`
+	Description     string
+	License         string
+	Homepage        string
+	RepositoryURL   string
+	ReadmeHTML      string
+	ReadmeTruncated bool
+	Extra           []byte
+	UpdatedAt       time.Time
+}
+
+func (versionDetailsRow) TableName() string { return "version_details" }
+
+type detailsExtra struct {
+	Dependencies []model.Dependency `json:"dependencies,omitempty"`
+	Deprecated   string             `json:"deprecated,omitempty"`
+	Retractions  []model.Retraction `json:"retractions,omitempty"`
+}
+
+func (s *Store) SaveVersionDetails(ctx context.Context, versionID int64, d model.VersionDetails, now time.Time) error {
+	ctx, cancel := s.ctx(ctx)
+	defer cancel()
+	extra, err := json.Marshal(detailsExtra{Dependencies: d.Dependencies, Deprecated: d.Deprecated, Retractions: d.Retractions})
+	if err != nil {
+		return translate(err, "version details")
+	}
+	cols := `(version_id, description, license, homepage, repository_url, readme_html, readme_truncated, extra, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	stmt := s.driver.pick(
+		`INSERT INTO version_details `+cols+` ON CONFLICT (version_id) DO UPDATE SET
+			description = EXCLUDED.description, license = EXCLUDED.license, homepage = EXCLUDED.homepage,
+			repository_url = EXCLUDED.repository_url, readme_html = EXCLUDED.readme_html,
+			readme_truncated = EXCLUDED.readme_truncated, extra = EXCLUDED.extra, updated_at = EXCLUDED.updated_at`,
+		`INSERT INTO version_details `+cols+` AS excluded ON DUPLICATE KEY UPDATE
+			description = excluded.description, license = excluded.license, homepage = excluded.homepage,
+			repository_url = excluded.repository_url, readme_html = excluded.readme_html,
+			readme_truncated = excluded.readme_truncated, extra = excluded.extra, updated_at = excluded.updated_at`)
+	err = s.db.WithContext(ctx).Exec(stmt, versionID, d.Description, d.License, d.Homepage, d.RepositoryURL, d.ReadmeHTML, d.ReadmeTruncated, extra, now).Error
+	return translate(err, "version details")
+}
+
+func (s *Store) GetVersionDetails(ctx context.Context, versionID int64) (model.VersionDetails, error) {
+	ctx, cancel := s.ctx(ctx)
+	defer cancel()
+	var rows []versionDetailsRow
+	if err := s.db.WithContext(ctx).Where("version_id = ?", versionID).Limit(1).Find(&rows).Error; err != nil {
+		return model.VersionDetails{}, translate(err, "version details")
+	}
+	if len(rows) == 0 {
+		return model.VersionDetails{}, nil
+	}
+	r := rows[0]
+	var extra detailsExtra
+	if len(r.Extra) > 0 {
+		_ = json.Unmarshal(r.Extra, &extra)
+	}
+	return model.VersionDetails{
+		Description: r.Description, License: r.License, Homepage: r.Homepage, RepositoryURL: r.RepositoryURL,
+		ReadmeHTML: r.ReadmeHTML, ReadmeTruncated: r.ReadmeTruncated,
+		Dependencies: extra.Dependencies, Deprecated: extra.Deprecated, Retractions: extra.Retractions,
+	}, nil
+}
+
+func (s *Store) ListVersionKeys(ctx context.Context, packageID int64) ([]model.Version, error) {
+	ctx, cancel := s.ctx(ctx)
+	defer cancel()
+	var rows []versionRow
+	err := s.db.WithContext(ctx).Raw(`SELECT v.id, v.package_id, v.version, v.status, v.published_by, v.published_at FROM version v
+		WHERE v.package_id = ? AND v.status <> 'purged'
+		AND EXISTS (SELECT 1 FROM asset a WHERE a.version_id = v.id AND a.status = 'visible')`, packageID).Scan(&rows).Error
+	if err != nil {
+		return nil, translate(err, "version")
+	}
+	out := make([]model.Version, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.toEngine())
+	}
+	return out, nil
+}
+
+func (s *Store) VersionSummaries(ctx context.Context, ids []int64) ([]model.VersionSummary, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	ctx, cancel := s.ctx(ctx)
+	defer cancel()
+	type row struct {
+		ID            int64
+		PackageID     int64
+		Version       string
+		Status        string
+		Metadata      []byte
+		PublishedBy   string
+		PublishedAt   time.Time
+		FileCount     int
+		TotalSize     int64
+		DownloadCount int64
+	}
+	var rows []row
+	err := s.db.WithContext(ctx).Raw(`SELECT v.id, v.package_id, v.version, v.status, v.metadata, v.published_by, v.published_at, COALESCE(a.file_count, 0) AS file_count, COALESCE(a.total_size, 0) AS total_size,
+			COALESCE(a.download_count, 0) AS download_count
+		FROM version v LEFT JOIN (
+			SELECT version_id, count(*) AS file_count, sum(size) AS total_size, sum(download_count) AS download_count
+			FROM asset WHERE version_id IN ? AND status = 'visible' GROUP BY version_id
+		) a ON a.version_id = v.id
+		WHERE v.id IN ?`, ids, ids).Scan(&rows).Error
+	if err != nil {
+		return nil, translate(err, "version")
+	}
+	out := make([]model.VersionSummary, 0, len(rows))
+	for _, r := range rows {
+		v := versionRow{ID: r.ID, PackageID: r.PackageID, Version: r.Version, Status: r.Status, Metadata: r.Metadata, PublishedBy: r.PublishedBy, PublishedAt: r.PublishedAt}
+		out = append(out, model.VersionSummary{Version: v.toEngine(), FileCount: r.FileCount, TotalSize: r.TotalSize, DownloadCount: r.DownloadCount})
+	}
+	return out, nil
+}
+
+func (s *Store) ListVersionFiles(ctx context.Context, versionID int64, limit int) ([]model.Asset, error) {
+	ctx, cancel := s.ctx(ctx)
+	defer cancel()
+	var rows []assetRow
+	err := s.db.WithContext(ctx).Where("version_id = ? AND status = ?", versionID, string(model.AssetVisible)).
+		Order(s.driver.byteOrder("path")).Limit(limit).Find(&rows).Error
+	if err != nil {
+		return nil, translate(err, "file")
+	}
+	out := make([]model.Asset, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.toEngine())
+	}
+	return out, nil
+}

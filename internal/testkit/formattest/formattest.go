@@ -10,6 +10,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -90,6 +91,7 @@ func Run(t *testing.T, fx Fixture) {
 	t.Run("portal upload", s.portalUpload)
 	t.Run("import is idempotent", s.importIdempotent)
 	t.Run("versions are ordered by the format", s.versionOrdering)
+	t.Run("details are extracted at publish and on refresh alike", s.detailsRefresh)
 	t.Run("namespaces", s.namespaces)
 }
 
@@ -304,17 +306,40 @@ func (s *suite) componentVersions(t *testing.T, p Package) []string {
 		if it.Name != name || it.Repository != s.hosted {
 			continue
 		}
-		var detail struct {
-			Versions []struct {
-				Version string `json:"version"`
-			} `json:"versions"`
+		var out []string
+		cursor := ""
+		for {
+			var page struct {
+				Items []struct {
+					Version   string `json:"version"`
+					FileCount int    `json:"file_count"`
+				} `json:"items"`
+				NextCursor string `json:"next_cursor"`
+			}
+			q := url.Values{"limit": {"2"}, "cursor": {cursor}}
+			if status := s.admin.JSON(http.MethodGet, fmt.Sprintf("/api/v1/components/%d/versions?%s", it.ID, q.Encode()), nil, &page); status != http.StatusOK {
+				t.Fatalf("component %d versions: status %d", it.ID, status)
+			}
+			for _, v := range page.Items {
+				if v.FileCount == 0 {
+					t.Fatalf("version %s of component %d lists no files", v.Version, it.ID)
+				}
+				out = append(out, v.Version)
+			}
+			if page.NextCursor == "" {
+				break
+			}
+			cursor = page.NextCursor
 		}
-		if status := s.admin.JSON(http.MethodGet, fmt.Sprintf("/api/v1/components/%d", it.ID), nil, &detail); status != http.StatusOK {
-			t.Fatalf("component %d: status %d", it.ID, status)
-		}
-		out := make([]string, 0, len(detail.Versions))
-		for _, v := range detail.Versions {
-			out = append(out, v.Version)
+		if len(out) > 0 {
+			var detail struct {
+				Version string            `json:"version"`
+				Assets  []json.RawMessage `json:"assets"`
+			}
+			path := fmt.Sprintf("/api/v1/components/%d/versions/%s", it.ID, url.PathEscape(out[0]))
+			if status := s.admin.JSON(http.MethodGet, path, nil, &detail); status != http.StatusOK || detail.Version != out[0] || len(detail.Assets) == 0 {
+				t.Fatalf("version detail %s: status %d %+v", path, status, detail)
+			}
 		}
 		return out
 	}
@@ -346,6 +371,51 @@ func (s *suite) versionOrdering(t *testing.T) {
 	slices.Reverse(want)
 	if got := s.componentVersions(t, p); !slices.Equal(got, want) {
 		t.Fatalf("component versions = %v, want %v", got, want)
+	}
+}
+
+func (s *suite) detailsRefresh(t *testing.T) {
+	ctx := t.Context()
+	det, ok := s.module.(format.Details)
+	if !ok {
+		t.Fatalf("format %s does not extract package details", s.fx.Format())
+	}
+	p := s.fx.Package("contract", "details", s.fx.Versions()[0])
+	s.publish(t, p)
+	st := s.env.App.Engine.Store()
+	repo, err := st.GetRepository(ctx, s.hosted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkg, err := st.FindPackage(ctx, repo.ID, s.fx.ComponentName(p))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := st.FindVersion(ctx, pkg.ID, p.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	published, err := st.GetVersionDetails(ctx, v.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveVersionDetails(ctx, v.ID, model.VersionDetails{Description: "stale"}, s.env.Clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := det.RefreshDetails(ctx, repo, v); err != nil {
+		t.Fatalf("refresh details: %v", err)
+	}
+	refreshed, err := st.GetVersionDetails(ctx, v.ID)
+	if err != nil || !reflect.DeepEqual(published, refreshed) {
+		t.Fatalf("details at publish %+v differ from refreshed %+v (%v)", published, refreshed, err)
+	}
+	if n := det.VersionNotice(v, refreshed); n != nil {
+		t.Fatalf("a fresh version has notice %+v", n)
+	}
+	missing := v
+	missing.ID, missing.Version = 0, "0.0.0-missing"
+	if err := det.RefreshDetails(ctx, repo, missing); err == nil {
+		t.Fatal("refreshing a version without files succeeded")
 	}
 }
 

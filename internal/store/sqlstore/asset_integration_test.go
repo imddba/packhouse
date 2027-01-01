@@ -340,8 +340,8 @@ func TestSearchPackages(t *testing.T) {
 		q    model.SearchQuery
 		want string
 	}{
-		{"all visible", model.SearchQuery{}, "org:Alpha_Lib,org:beta,org:alphaXlib"},
-		{"text is case insensitive", model.SearchQuery{Text: "ALPHA"}, "org:Alpha_Lib,org:alphaXlib"},
+		{"all visible", model.SearchQuery{}, "org:alphaXlib,org:beta,org:Alpha_Lib"},
+		{"text is case insensitive", model.SearchQuery{Text: "ALPHA"}, "org:alphaXlib,org:Alpha_Lib"},
 		{"underscore is literal", model.SearchQuery{Text: "alpha_"}, "org:Alpha_Lib"},
 		{"percent is literal", model.SearchQuery{Text: "%"}, ""},
 		{"by sha256", model.SearchQuery{Checksum: sha('a', 64)}, "org:Alpha_Lib"},
@@ -383,7 +383,7 @@ func TestSearchPackages(t *testing.T) {
 		}
 		cursor = p.NextCursor
 	}
-	if strings.Join(all, "|") != "org:Alpha_Lib|org:beta|org:alphaXlib" {
+	if strings.Join(all, "|") != "org:alphaXlib|org:beta|org:Alpha_Lib" {
 		t.Fatalf("pages: %v", all)
 	}
 

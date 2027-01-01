@@ -340,6 +340,7 @@ func (a *Adapter) release(ctx context.Context, target engine.Repository, rel rel
 	if err := a.syncVersion(ctx, asset, manifestJSON(manifest, p, asset.Checksums)); err != nil {
 		return asset, err
 	}
+	a.recordDetails(ctx, target, asset, manifest)
 	err = a.updateMeta(ctx, target, n.Full, func(m *packageMeta) bool {
 		changed := false
 		for _, tag := range rel.Tags {

@@ -3,7 +3,6 @@ package maven
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"io"
 
 	"example.com/packhouse/internal/apperr"
@@ -80,21 +79,7 @@ func (a *Adapter) importArtifact(ctx context.Context, req engine.ImportRequest, 
 	if err := checkVersionPolicy(req.Repo, mp.Coord); err != nil {
 		return engine.Asset{}, err
 	}
-	meta, _ := json.Marshal(map[string]string{"group_id": mp.Coord.GroupID, "artifact_id": mp.Coord.ArtifactID})
-	return a.eng.Put(ctx, engine.PutRequest{
-		Repo:        req.Repo,
-		Path:        mp.Raw,
-		Body:        req.Body,
-		ContentType: contentType(mp.Raw),
-		Coordinates: &engine.Coordinates{
-			Package:   mp.Coord.PackageName(),
-			Namespace: mp.Coord.GroupID,
-			Version:   mp.Coord.Version,
-			Metadata:  meta,
-		},
-		Mutable:  mp.Coord.Snapshot && mp.Coord.Timestamp == "",
-		Actor:    req.Actor,
-		Expected: req.Expected,
-		Import:   true,
-	})
+	return a.putCoordinates(ctx, engine.PutRequest{
+		Repo: req.Repo, Path: mp.Raw, Body: req.Body, Actor: req.Actor, Expected: req.Expected, Import: true,
+	}, mp)
 }

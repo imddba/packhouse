@@ -83,19 +83,29 @@ func TestPublishThenResolveFromHostedAndGroup(t *testing.T) {
 	if c := page.Items[0]; c.Name != mod || c.Format != "go" || c.LatestVersion != "v1.1.0" {
 		t.Fatalf("component = %+v", c)
 	}
+	var versions struct {
+		Items []struct {
+			Version   string `json:"version"`
+			FileCount int    `json:"file_count"`
+		} `json:"items"`
+	}
+	base := "/api/v1/components/" + itoa(page.Items[0].ID)
+	if status := f.admin.JSON(http.MethodGet, base+"/versions", nil, &versions); status != http.StatusOK {
+		t.Fatalf("component versions = %d", status)
+	}
+	if len(versions.Items) != 2 || versions.Items[0].Version != "v1.1.0" || versions.Items[1].FileCount != 2 {
+		t.Fatalf("component versions = %+v", versions)
+	}
 	var detail struct {
-		Versions []struct {
-			Version string `json:"version"`
-			Assets  []struct {
-				Path string `json:"path"`
-			} `json:"assets"`
-		} `json:"versions"`
+		Assets []struct {
+			Path string `json:"path"`
+		} `json:"assets"`
 	}
-	if status := f.admin.JSON(http.MethodGet, "/api/v1/components/"+itoa(page.Items[0].ID), nil, &detail); status != http.StatusOK {
-		t.Fatalf("component detail = %d", status)
+	if status := f.admin.JSON(http.MethodGet, base+"/versions/v1.0.0", nil, &detail); status != http.StatusOK {
+		t.Fatalf("component version = %d", status)
 	}
-	if len(detail.Versions) != 2 || detail.Versions[0].Version != "v1.1.0" || len(detail.Versions[1].Assets) != 2 || detail.Versions[1].Assets[0].Path != escMod+"/@v/v1.0.0.mod" {
-		t.Fatalf("component detail = %+v", detail)
+	if len(detail.Assets) != 2 || detail.Assets[0].Path != escMod+"/@v/v1.0.0.mod" {
+		t.Fatalf("component version = %+v", detail)
 	}
 }
 

@@ -48,7 +48,11 @@ const normalize = (s: string) => s.replace(/\s+/g, " ").trim();
 
 describe("npm format", () => {
   it("builds client snippets", () => {
-    expect(npm.usageSnippet?.("@company/ui", "1.2.0")).toBe("npm install @company/ui@1.2.0");
+    expect(npm.usageSnippets?.("@company/ui", "1.2.0").map((s) => [s.id, s.code])).toEqual([
+      ["npm", "npm install @company/ui@1.2.0"],
+      ["pnpm", "pnpm add @company/ui@1.2.0"],
+      ["yarn", "yarn add @company/ui@1.2.0"],
+    ]);
     expect(registryKey("https://pkg.example.com/repository/npm-group/")).toBe(
       "//pkg.example.com/repository/npm-group/",
     );
