@@ -7,7 +7,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -15,6 +14,7 @@ import (
 	"example.com/packhouse/internal/api/gen"
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/auth"
+	"example.com/packhouse/internal/clientaddr"
 	"example.com/packhouse/internal/clock"
 	"example.com/packhouse/internal/engine"
 	"example.com/packhouse/internal/format"
@@ -180,11 +180,7 @@ func decode(r *http.Request, v any) error {
 }
 
 func remoteAddr(r *http.Request) string {
-	host := r.RemoteAddr
-	if i := strings.LastIndex(host, ":"); i > 0 {
-		host = host[:i]
-	}
-	return strings.Trim(host, "[]")
+	return clientaddr.From(r)
 }
 
 func (s *Server) GetSystemInfo(w http.ResponseWriter, r *http.Request) {

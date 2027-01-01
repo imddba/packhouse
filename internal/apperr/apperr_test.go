@@ -71,6 +71,7 @@ func TestHTTPStatus(t *testing.T) {
 		Unavailable:            http.StatusServiceUnavailable,
 		BadGateway:             http.StatusBadGateway,
 		AccountLocked:          http.StatusLocked,
+		RateLimited:            http.StatusTooManyRequests,
 		Internal:               http.StatusInternalServerError,
 		Code("other"):          http.StatusInternalServerError,
 	}

@@ -19,6 +19,7 @@ type HTTP struct {
 	BaseURL         string        `mapstructure:"base_url"`
 	ShutdownTimeout time.Duration `mapstructure:"shutdown_timeout"`
 	DrainDelay      time.Duration `mapstructure:"drain_delay"`
+	TrustedProxies  []string      `mapstructure:"trusted_proxies"`
 }
 
 type Database struct {
@@ -169,6 +170,15 @@ type Scrub struct {
 	SampleSize int  `mapstructure:"sample_size"`
 }
 
+type RateLimit struct {
+	Enabled               bool     `mapstructure:"enabled"`
+	Replicas              int      `mapstructure:"replicas"`
+	LoginPerMinute        int      `mapstructure:"login_per_minute"`
+	AuthFailuresPerMinute int      `mapstructure:"auth_failures_per_minute"`
+	TokenAPIPerMinute     int      `mapstructure:"token_api_per_minute"`
+	ExemptNetworks        []string `mapstructure:"exempt_networks"`
+}
+
 type Log struct {
 	Level  string `mapstructure:"level"`
 	Format string `mapstructure:"format"`
@@ -188,6 +198,7 @@ type Config struct {
 	Export    MetadataExport `mapstructure:"metadata_export"`
 	Orphans   OrphanScan     `mapstructure:"orphan_scan"`
 	Scrub     Scrub          `mapstructure:"scrub"`
+	RateLimit RateLimit      `mapstructure:"rate_limit"`
 	Log       Log            `mapstructure:"log"`
 }
 
@@ -207,6 +218,7 @@ var Fields = []Field{
 	{Key: "http.base_url", Default: "http://localhost:8080", Description: "Public base URL used to build download links in metadata."},
 	{Key: "http.shutdown_timeout", Default: 30 * time.Second, Description: "Time allowed for in-flight requests to finish after the drain delay. Keep the systemd TimeoutStopSec above http.drain_delay plus this value."},
 	{Key: "http.drain_delay", Default: 10 * time.Second, Description: "After SIGTERM, /readyz fails and the server keeps serving for this long so the load balancer stops sending new requests; set it to at least the health check interval times the failure threshold."},
+	{Key: "http.trusted_proxies", Default: []string{}, Description: "Addresses or CIDR ranges (comma-separated in the environment variable) of the load balancers and reverse proxies in front of the service. Only requests from these peers may set the client address with X-Forwarded-For; the rightmost untrusted entry is used as the client address for rate limiting, audit entries, the emergency administrator check and access logs. Empty trusts no proxy and uses the peer address."},
 	{Key: "database.driver", Default: "postgres", Description: "Database driver: postgres or mysql."},
 	{Key: "database.dsn", Default: "", Secret: true, Description: "Database connection string. postgres: postgres://user:pass@host:5432/db?sslmode=disable; mysql: user:pass@tcp(host:3306)/db. For mysql, parseTime, UTC, READ-COMMITTED isolation and the utf8mb4_0900_bin collation are always applied."},
 	{Key: "database.max_open_conns", Default: 20, Description: "Maximum open database connections per replica."},
@@ -270,6 +282,12 @@ var Fields = []Field{
 	{Key: "orphan_scan.report_limit", Default: 10000, Description: "Orphaned objects listed in one report; the totals count all of them."},
 	{Key: "scrub.enabled", Default: true, Description: "Re-hash a sample of hosted files every week and report files whose SHA-256 no longer matches the index."},
 	{Key: "scrub.sample_size", Default: 1000, Description: "Files checked per weekly data scrub run. Each run continues where the previous one stopped, so over time every file is checked."},
+	{Key: "rate_limit.enabled", Default: true, Description: "Limit logins, failed authentications and token management requests per client address. Limits are kept in memory on each replica."},
+	{Key: "rate_limit.replicas", Default: 1, Description: "Number of replicas behind the load balancer. The per-minute limits below are for the whole service; each replica enforces its share, the limit divided by this number and rounded up."},
+	{Key: "rate_limit.login_per_minute", Default: 20, Description: "Password and single sign-on login attempts allowed per client address and minute, with bursts up to the same number. 0 switches this limit off."},
+	{Key: "rate_limit.auth_failures_per_minute", Default: 30, Description: "Failed authentications (wrong password, unknown, expired or revoked token) allowed per client address and minute on the portal, the management API and the client protocol endpoints. Once exceeded, requests from that address that carry credentials get 429 until the budget refills, except tokens verified within the last 30 seconds. 0 switches this limit off."},
+	{Key: "rate_limit.token_api_per_minute", Default: 60, Description: "Token management requests (list, create, revoke) allowed per client address and minute. 0 switches this limit off."},
+	{Key: "rate_limit.exempt_networks", Default: []string{}, Description: "Addresses or CIDR ranges (comma-separated in the environment variable) never rate limited, such as the NAT address shared by many build agents."},
 	{Key: "log.level", Default: "info", Description: "Log level: debug, info, warn or error."},
 	{Key: "log.format", Default: "json", Description: "Log format: json or text."},
 }
@@ -379,6 +397,7 @@ func (c Config) Validate() error {
 		errs = append(errs, errors.New("migration.interval, migration.lease and migration.timeout must be positive"))
 	}
 	errs = append(errs, c.validateJobs()...)
+	errs = append(errs, c.validateNetwork()...)
 	switch c.Log.Level {
 	case "debug", "info", "warn", "error":
 	default:
@@ -422,4 +441,37 @@ func (c Config) validateJobs() []error {
 		errs = append(errs, errors.New("metadata_export.retention, orphan_scan.min_age, orphan_scan.report_limit and scrub.sample_size must be positive"))
 	}
 	return errs
+}
+
+func (c Config) validateNetwork() []error {
+	var errs []error
+	for _, n := range c.HTTP.TrustedProxies {
+		if err := checkAddressOrPrefix(n); err != nil {
+			errs = append(errs, fmt.Errorf("http.trusted_proxies: %w", err))
+		}
+	}
+	for _, n := range c.RateLimit.ExemptNetworks {
+		if err := checkAddressOrPrefix(n); err != nil {
+			errs = append(errs, fmt.Errorf("rate_limit.exempt_networks: %w", err))
+		}
+	}
+	r := c.RateLimit
+	if r.Replicas < 1 {
+		errs = append(errs, errors.New("rate_limit.replicas must be at least 1"))
+	}
+	if r.LoginPerMinute < 0 || r.AuthFailuresPerMinute < 0 || r.TokenAPIPerMinute < 0 {
+		errs = append(errs, errors.New("rate_limit.login_per_minute, rate_limit.auth_failures_per_minute and rate_limit.token_api_per_minute must not be negative"))
+	}
+	return errs
+}
+
+func checkAddressOrPrefix(s string) error {
+	s = strings.TrimSpace(s)
+	if _, err := netip.ParsePrefix(s); err == nil {
+		return nil
+	}
+	if _, err := netip.ParseAddr(s); err == nil {
+		return nil
+	}
+	return fmt.Errorf("%q is neither an address nor a CIDR range", s)
 }

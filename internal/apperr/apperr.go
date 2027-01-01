@@ -20,6 +20,7 @@ const (
 	AccountLocked          Code = "account_locked"
 	PasswordChangeRequired Code = "password_change_required"
 	ChecksumMismatch       Code = "checksum_mismatch"
+	RateLimited            Code = "rate_limited"
 	Internal               Code = "internal"
 )
 
@@ -93,6 +94,8 @@ func HTTPStatus(code Code) int {
 		return http.StatusBadGateway
 	case AccountLocked:
 		return http.StatusLocked
+	case RateLimited:
+		return http.StatusTooManyRequests
 	default:
 		return http.StatusInternalServerError
 	}

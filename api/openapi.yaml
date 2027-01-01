@@ -1151,6 +1151,7 @@ components:
         - account_locked
         - password_change_required
         - checksum_mismatch
+        - rate_limited
         - internal
     Error:
       type: object
