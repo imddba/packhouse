@@ -4,12 +4,16 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	mysqldriver "github.com/go-sql-driver/mysql"
@@ -207,8 +211,19 @@ func translate(err error, what string) error {
 		return apperr.Wrap(apperr.Conflict, what+" is still referenced", err)
 	case errors.Is(err, context.DeadlineExceeded):
 		return apperr.Wrap(apperr.Unavailable, "database timeout", err)
+	case unreachable(err):
+		return apperr.Wrap(apperr.Unavailable, "database unavailable", err)
 	}
 	return apperr.Wrap(apperr.Internal, "database error", err)
+}
+
+func unreachable(err error) bool {
+	var netErr net.Error
+	var connectErr *pgconn.ConnectError
+	return errors.As(err, &netErr) || errors.As(err, &connectErr) ||
+		errors.Is(err, driver.ErrBadConn) || errors.Is(err, mysqldriver.ErrInvalidConn) ||
+		errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) ||
+		errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
 }
 
 func encodeCursor(s string) string {

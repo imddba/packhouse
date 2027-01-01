@@ -9,9 +9,11 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -250,6 +252,9 @@ func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
 			}(repo.Bucket)
 		}
 		wg.Wait()
+	}
+	if len(buckets) > 0 && !slices.Contains(slices.Collect(maps.Values(buckets)), "ok") {
+		status = http.StatusServiceUnavailable
 	}
 	result["buckets"] = buckets
 	w.Header().Set("Content-Type", "application/json")

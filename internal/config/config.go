@@ -30,12 +30,15 @@ type Database struct {
 }
 
 type S3 struct {
-	Endpoint          string `mapstructure:"endpoint"`
-	Region            string `mapstructure:"region"`
-	AccessKey         string `mapstructure:"access_key"`
-	SecretKey         string `mapstructure:"secret_key"`
-	BucketPrefix      string `mapstructure:"bucket_prefix"`
-	AutoCreateBuckets bool   `mapstructure:"auto_create_buckets"`
+	Endpoint          string        `mapstructure:"endpoint"`
+	Region            string        `mapstructure:"region"`
+	AccessKey         string        `mapstructure:"access_key"`
+	SecretKey         string        `mapstructure:"secret_key"`
+	BucketPrefix      string        `mapstructure:"bucket_prefix"`
+	AutoCreateBuckets bool          `mapstructure:"auto_create_buckets"`
+	ConnectTimeout    time.Duration `mapstructure:"connect_timeout"`
+	ResponseTimeout   time.Duration `mapstructure:"response_timeout"`
+	MaxAttempts       int           `mapstructure:"max_attempts"`
 }
 
 type Auth struct {
@@ -229,6 +232,9 @@ var Fields = []Field{
 	{Key: "s3.secret_key", Default: "", Secret: true, Description: "S3 secret key."},
 	{Key: "s3.bucket_prefix", Default: "pkg-", Description: "Prefix for every bucket name."},
 	{Key: "s3.auto_create_buckets", Default: false, Description: "Create missing buckets on repository creation."},
+	{Key: "s3.connect_timeout", Default: 5 * time.Second, Description: "Timeout for opening a connection to S3."},
+	{Key: "s3.response_timeout", Default: 20 * time.Second, Description: "Time S3 may take to start answering a request after it was sent, per attempt. Bounds how long downloads and uploads wait when S3 stops responding."},
+	{Key: "s3.max_attempts", Default: 3, Description: "Attempts per S3 request, including the first, for errors that can be retried."},
 	{Key: "auth.admin_group", Default: "pkg-admins", Description: "Group whose members are platform administrators."},
 	{Key: "auth.session_idle", Default: 8 * time.Hour, Description: "Portal session idle timeout."},
 	{Key: "auth.password_min_length", Default: 12, Description: "Minimum length of local account passwords."},
