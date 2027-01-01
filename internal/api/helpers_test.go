@@ -187,3 +187,18 @@ func TestRequireAdminRejectsAnonymousAndNonAdmins(t *testing.T) {
 		t.Fatalf("admin rejected: %v", err)
 	}
 }
+
+func TestWithoutUserinfo(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{ //nolint:gosec
+		"https://repo.example.com/m2/":         "https://repo.example.com/m2/",
+		"https://u:p@repo.example.com/m2/":     "https://repo.example.com/m2/",
+		"https://token@repo.example.com/m2/?x": "https://repo.example.com/m2/?x",
+		"http://[::1]:namedport":               "",
+	}
+	for in, want := range cases {
+		if got := withoutUserinfo(in); got != want {
+			t.Errorf("withoutUserinfo(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
