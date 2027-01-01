@@ -11,6 +11,9 @@ pre-commit:
     web:
       root: web/
       glob: "*.{ts,tsx,css}"
+      exclude:
+        - "web/src/api/schema.d.ts"
+        - "src/api/schema.d.ts"
       run: ../dev/mise-exec.sh pnpm exec oxfmt {staged_files} && ../dev/mise-exec.sh pnpm exec oxlint {staged_files}
       stage_fixed: true
     comments:
