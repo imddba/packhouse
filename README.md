@@ -68,22 +68,22 @@ registry=http://localhost:8080/repository/npm-group/
 
 ## 本地试用：上传测试包并模拟应用下载
 
-`make dev` 起来后执行 `make try`：在 Docker 容器里用真实客户端（`mvn`、`go`）向每种已实现的格式上传固定的测试包，再构建并运行一个依赖这些包的应用。每次都用空的本地缓存，所以每次都真的从 Packhouse 下载。可以反复执行，已存在的包会跳过。
+`make dev` 起来后执行 `make try`：在 Docker 容器里用真实客户端（`mvn`、`go`、`npm`）向每种已实现的格式上传固定的测试包，再构建并运行一个依赖这些包的应用。每次都用空的本地缓存，所以每次都真的从 Packhouse 下载。可以反复执行，已存在的包会跳过。
 
 ```sh
 make try                                  # 每种格式一个测试包
 make try FORMAT=maven                     # 只处理一种格式
 make try COUNT=50 VERSIONS=3              # 每种格式 50 个包，每个包 3 个版本，缺的才上传
 make try PUBLIC=0                         # 应用不依赖公网的包（Maven 插件仍经 maven-public 下载）
-make try RUNNER=host                      # 不用 Docker，直接用本机的 mvn、go
+make try RUNNER=host                      # 不用 Docker，直接用本机的 mvn、go、npm
 make try PKG_URL=http://10.0.0.5:8080     # 对其他服务执行
 ```
 
 - 第一次执行会用管理员账号创建一个 7 天有效的 Token，缓存在 `.cache/try/`。管理员改过初始密码后用 `PKG_ADMIN_PASSWORD=<新密码>` 传入，或者直接用 `PKG_TOKEN=<有读写权限的 Token>`。
-- 测试包在内部命名空间 `com.example.try`（Maven）和 `example.com/try/`（Go）下，命令会自动登记，离线也能发布。
+- 测试包在内部命名空间 `com.example.try`（Maven）、`example.com/try/`（Go）和 `@example-try`（npm）下，命令会自动登记，离线也能发布。
 - 第一次执行时 Packhouse 需要从公网拉取 Maven 插件和公网依赖，会慢一些，之后走 Packhouse 的代理缓存。
-- 访问不到 `proxy.golang.org`、`sum.golang.org` 或 Maven Central 时，第一次执行会一直等到超时。可以在门户“管理 → 仓库”里把 `go-proxy` 的上游改成 `https://goproxy.cn`、校验库地址改成 `https://goproxy.cn/sumdb/sum.golang.org`，把 `maven-central` 的上游改成 `https://maven.aliyun.com/repository/public`；或者用 `PUBLIC=0` 跳过公网依赖（Maven 插件仍要经 `maven-central` 下载）。Docker Hub 连不上时，用 `TRY_REGISTRY=<镜像仓库地址>` 让基础镜像经镜像加速或公司内部镜像仓库拉取（`golang:1.27-alpine` 会变成 `<地址>/library/golang:1.27-alpine`），或用 `TRY_GO_IMAGE`、`TRY_MAVEN_IMAGE` 指定完整的镜像地址，也可以在 OrbStack 或 Docker Desktop 里配置镜像加速，或者用 `RUNNER=host` 直接用本机的客户端。
-- 镜像用 Alpine 版的官方镜像（`golang:1.27-alpine` 约 72 MB，`maven:3.9-amazoncorretto-21-alpine` 约 176 MB），构建时再装 bash 和 curl。
+- 访问不到 `proxy.golang.org`、`sum.golang.org`、Maven Central 或 `registry.npmjs.org` 时，第一次执行会一直等到超时。可以在门户“管理 → 仓库”里把 `go-proxy` 的上游改成 `https://goproxy.cn`、校验库地址改成 `https://goproxy.cn/sumdb/sum.golang.org`，把 `maven-central` 的上游改成 `https://maven.aliyun.com/repository/public`，把 `npm-proxy` 的上游改成 `https://registry.npmmirror.com`；或者用 `PUBLIC=0` 跳过公网依赖（Maven 插件仍要经 `maven-central` 下载）。Docker Hub 连不上时，用 `TRY_REGISTRY=<镜像仓库地址>` 让基础镜像经镜像加速或公司内部镜像仓库拉取（`golang:1.27-alpine` 会变成 `<地址>/library/golang:1.27-alpine`），或用 `TRY_GO_IMAGE`、`TRY_MAVEN_IMAGE`、`TRY_NPM_IMAGE` 指定完整的镜像地址，也可以在 OrbStack 或 Docker Desktop 里配置镜像加速，或者用 `RUNNER=host` 直接用本机的客户端。
+- 镜像用 Alpine 版的官方镜像（`golang:1.27-alpine` 约 72 MB，`maven:3.9-amazoncorretto-21-alpine` 约 176 MB；npm 用 `node:26-alpine`），构建时再装 bash 和 curl。
 - 每种格式的镜像和脚本在 `dev/try/formats/<格式>/`，新增格式时加一个目录即可。
 
 ## 文档
