@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-MISE := $(or $(shell command -v mise 2>/dev/null),$(wildcard $(HOME)/.local/bin/mise))
+MISE := $(or $(shell command -v mise 2>/dev/null),$(firstword $(wildcard $(HOME)/.local/bin/mise $(HOME)/.local/share/mise/bin/mise)))
 MISE_BIN_PATHS := $(if $(MISE),$(strip $(shell $(MISE) bin-paths 2>/dev/null)))
 ifneq ($(MISE_BIN_PATHS),)
 export PATH := $(subst $(eval) ,:,$(MISE_BIN_PATHS)):$(PATH)
@@ -13,9 +13,12 @@ LDFLAGS := -s -w -X example.com/packhouse/internal/buildinfo.Version=$(VERSION) 
 
 DOCKER_CANDIDATES := $(HOME)/.orbstack/bin/docker /Applications/OrbStack.app/Contents/MacOS/xbin/docker \
 	/usr/local/bin/docker /opt/homebrew/bin/docker /Applications/Docker.app/Contents/Resources/bin/docker
-DOCKER := $(or $(shell command -v docker 2>/dev/null),$(firstword $(wildcard $(DOCKER_CANDIDATES))))
+DOCKER_ON_PATH := $(shell command -v docker 2>/dev/null)
+DOCKER := $(or $(DOCKER_ON_PATH),$(firstword $(wildcard $(DOCKER_CANDIDATES))))
 ifneq ($(DOCKER),)
-export PATH := $(dir $(DOCKER)):$(PATH)
+ifeq ($(DOCKER_ON_PATH),)
+export PATH := $(PATH):$(patsubst %/,%,$(dir $(DOCKER)))
+endif
 endif
 DEPS ?= $(if $(DOCKER),compose,native)
 DB ?=
