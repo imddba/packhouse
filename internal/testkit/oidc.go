@@ -47,6 +47,7 @@ type OIDCProvider struct {
 	noIDToken   bool
 	authorizes  int
 	exchanges   int
+	server      *httptest.Server
 }
 
 type oidcGrant struct {
@@ -80,7 +81,12 @@ func NewOIDCProvider(t testing.TB, clk clock.Clock) *OIDCProvider {
 	t.Cleanup(srv.Close)
 	meta.SetIssuer(srv.URL)
 	p.URL = srv.URL
+	p.server = srv
 	return p
+}
+
+func (p *OIDCProvider) Stop() {
+	p.server.Close()
 }
 
 func (p *OIDCProvider) SetUser(claims map[string]any) {
