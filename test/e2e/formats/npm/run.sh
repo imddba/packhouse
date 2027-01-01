@@ -9,7 +9,7 @@ command -v pnpm >/dev/null || { echo "pnpm is not installed" >&2; exit 1; }
 
 work="$(mktemp -d)"
 trap 'chmod -R u+w "$work" 2>/dev/null; rm -rf "$work"' EXIT
-cp -r "$here/fixtures/." "$work/"
+cp -R "$here/fixtures/." "$work/"
 stamp="$(date +%s)"
 version="1.0.$stamp"
 beta="1.1.$stamp-beta.1"
@@ -64,7 +64,7 @@ versions_of() {
 }
 
 has_version() {
-  versions_of "$1" | tr ' ' '\n' | grep -qx "$2"
+  grep -qx "$2" <<<"$(versions_of "$1" | tr ' ' '\n')"
 }
 
 admin_group="$(api "$base/api/v1/session" >/dev/null; python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["groups"][0])' "$work/api.out" 2>/dev/null || true)"
@@ -95,7 +95,7 @@ grep -qx "stable: $version" "$work/tags.txt"
 grep -qx "beta: $beta" "$work/tags.txt"
 grep -qx "latest: $version" "$work/tags.txt"
 npm dist-tag rm "$pkg" stable
-if npm dist-tag ls "$pkg" | grep -q '^stable:'; then
+if grep -q '^stable:' <<<"$(npm dist-tag ls "$pkg")"; then
   echo "stable tag still present" >&2
   exit 1
 fi
@@ -164,8 +164,8 @@ step "unpublishing a version moves it to the recycle bin"
 status="$(api "$base/api/v1/components?q=greeter&repository=npm-hosted")"
 test "$status" = 200
 component="$(json 'next(i["id"] for i in d["items"] if i["name"] == "@packhouse-e2e/greeter")')"
-api "$base/api/v1/components/$component" >/dev/null
-asset="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(next(a["id"] for v in d["versions"] if v["version"] == sys.argv[2] for a in v["assets"]))' "$work/api.out" "$beta")"
+test "$(api "$base/api/v1/components/$component/versions/$beta")" = 200
+asset="$(json 'd["assets"][0]["id"]')"
 npm unpublish "$pkg@$beta"
 has_version "$group$escaped" "$version"
 if has_version "$group$escaped" "$beta"; then

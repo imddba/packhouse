@@ -132,6 +132,7 @@ users=()
 for f in "${formats[@]}"; do
   NEEDS_PACKHOUSE=0
   PACKHOUSE_TOOL=""
+  # shellcheck source=/dev/null
   . "$here/formats/$f/format.env"
   if [ "$NEEDS_PACKHOUSE" = 1 ]; then
     tools+=("${PACKHOUSE_TOOL:-packhouse}")
@@ -175,6 +176,7 @@ status=0
 for f in "${formats[@]}"; do
   dir="$here/formats/$f"
   NAMESPACE=""
+  # shellcheck source=/dev/null
   . "$dir/format.env"
   BASE_IMAGE="$(sed -n 's/^ARG BASE_IMAGE=//p' "$dir/Dockerfile" | head -n 1)"
   [ -n "$NAMESPACE" ] && register_namespace "$f" "$NAMESPACE"
