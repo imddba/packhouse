@@ -46,3 +46,4 @@
 | [0051](0051-query-plan-checks.md) | 执行计划检查和 1.0 的性能取舍 | 已接受 |
 | [0052](0052-rolling-upgrade-test.md) | 滚动升级测试 | 已接受 |
 | [0053](0053-nexus-container-test.md) | 用真实 Nexus 容器测试迁移 | 已接受 |
+| [0054](0054-portal-browser-tests.md) | 门户的浏览器端到端测试 | 已接受 |

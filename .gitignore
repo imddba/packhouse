@@ -8,6 +8,7 @@ node_modules/
 /web/coverage/
 /web/test-results/
 /web/playwright-report/
+/web/playwright/.auth/
 target/
 *.out
 *.test
