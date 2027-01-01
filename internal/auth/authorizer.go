@@ -93,7 +93,7 @@ func (a *Authorizer) Can(ctx context.Context, p engine.Principal, repo engine.Re
 		if !subjectMatches(g, p) || !repoMatches(g, repo) || !implies(g.Action, action) {
 			continue
 		}
-		if g.PathPrefix == "" || strings.HasPrefix(path, g.PathPrefix) || path == "" {
+		if g.PathPrefix == "" || strings.HasPrefix(path, g.PathPrefix) || (path == "" && action != engine.ActionAdmin) {
 			return true
 		}
 	}

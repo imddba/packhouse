@@ -207,6 +207,46 @@ func TestPrivateMembersAreHiddenFromAnonymousGroupReaders(t *testing.T) {
 	expectStatus(t, "PUT to group without write member", f.deployer.put("mixed/org/example/x/1.0/x-1.0.jar", []byte("x")), http.StatusMethodNotAllowed)
 }
 
+func TestPathGrantOnPrivateMemberLimitsGroupReads(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	var errBody apptest.ErrorBody
+	if status := f.admin.JSON(http.MethodPost, "/api/v1/repositories", repoInput{
+		Name: "secret-releases", Format: "maven", Type: "hosted", Visibility: "private", WritePolicy: "deny_redeploy",
+		Settings: map[string]any{"maven": map[string]any{"version_policy": "release"}},
+	}, &errBody); status != http.StatusCreated {
+		t.Fatalf("create private repo: %d %+v", status, errBody)
+	}
+	if status := f.admin.JSON(http.MethodPost, "/api/v1/repositories", repoInput{
+		Name: "mixed", Format: "maven", Type: "group", Visibility: "public", Members: []string{"secret-releases", "maven-releases"},
+	}, &errBody); status != http.StatusCreated {
+		t.Fatalf("create group: %d %+v", status, errBody)
+	}
+	f.deployer.deployFile("secret-releases/org/example/hidden/1.0/hidden-1.0.jar", []byte("secret"))
+	f.deployer.deployFile("secret-releases/"+releaseJar, []byte("secret-lib"))
+	user := map[string]any{"username": "pat", "password": "pat-initial-password", "groups": []string{}}
+	if status := f.admin.JSON(http.MethodPost, "/api/v1/users", user, nil); status != http.StatusCreated {
+		t.Fatalf("create user: %d", status)
+	}
+	grant := map[string]any{"subject_type": "user", "subject": "pat", "repository": "secret-releases", "path_prefix": "org/example/lib/", "action": "read"}
+	if status := f.admin.JSON(http.MethodPost, "/api/v1/grants", grant, nil); status != http.StatusCreated {
+		t.Fatalf("grant: %d", status)
+	}
+	pat := f.env.Client(t)
+	if status := pat.JSON(http.MethodPost, "/api/v1/session", map[string]string{"username": "pat", "password": "pat-initial-password"}, nil); status != http.StatusOK {
+		t.Fatalf("login: %d", status)
+	}
+	if status := pat.JSON(http.MethodPut, "/api/v1/session/password", map[string]string{"current_password": "pat-initial-password", "new_password": "pat-changed-password"}, nil); status != http.StatusNoContent {
+		t.Fatalf("change password: %d", status)
+	}
+	reader := &mvn{t: t, base: f.env.URL, user: "pat", secret: pat.CreateToken("read", []string{"read"}, nil)}
+	if r := reader.mustGet("mixed/" + releaseJar); string(r.body) != "secret-lib" {
+		t.Errorf("group read inside the granted prefix = %q", r.body)
+	}
+	expectStatus(t, "direct read outside the granted prefix", reader.get("secret-releases/org/example/hidden/1.0/hidden-1.0.jar").status, http.StatusForbidden)
+	expectStatus(t, "group read outside the granted prefix", reader.get("mixed/org/example/hidden/1.0/hidden-1.0.jar").status, http.StatusNotFound)
+}
+
 func TestSameNameShieldIsOptInForMaven(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
