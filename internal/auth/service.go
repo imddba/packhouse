@@ -156,6 +156,7 @@ func (s *Service) Login(ctx context.Context, username, password, remote, userAge
 		return LoginResult{}, apperr.New(apperr.Unauthenticated, "this account logs in with single sign-on")
 	}
 	if u.Status != StatusActive {
+		VerifyPassword(dummyHash, password)
 		s.loginFailure(ctx, MethodPassword, username, remote, "inactive", nil)
 		return LoginResult{}, apperr.New(apperr.Unauthenticated, "invalid username or password")
 	}
@@ -164,26 +165,24 @@ func (s *Service) Login(ctx context.Context, username, password, remote, userAge
 		return LoginResult{}, apperr.New(apperr.AccountLocked, "account is temporarily locked after repeated failures")
 	}
 	if !VerifyPassword(u.PasswordHash, password) {
-		u.FailedLogins++
-		if u.FailedLogins >= s.cfg.LockoutThreshold {
-			until := now.Add(s.cfg.LockoutDuration)
-			u.LockedUntil = &until
-			u.FailedLogins = 0
-		}
-		u.UpdatedAt = now
-		if err := s.store.UpdateUser(ctx, u); err != nil {
+		if err := s.store.RecordLoginFailure(ctx, u.ID, s.cfg.LockoutThreshold, now.Add(s.cfg.LockoutDuration), now); err != nil {
 			return LoginResult{}, err
 		}
 		s.loginFailure(ctx, MethodPassword, username, remote, "bad_password", nil)
+		return LoginResult{}, apperr.New(apperr.Unauthenticated, "invalid username or password")
+	}
+	current, err := s.store.RecordLoginSuccess(ctx, u.ID, u.PasswordHash, now)
+	if err != nil {
+		return LoginResult{}, err
+	}
+	if !current {
+		s.loginFailure(ctx, MethodPassword, username, remote, "changed_concurrently", nil)
 		return LoginResult{}, apperr.New(apperr.Unauthenticated, "invalid username or password")
 	}
 	u.FailedLogins = 0
 	u.LockedUntil = nil
 	u.LastLoginAt = &now
 	u.UpdatedAt = now
-	if err := s.store.UpdateUser(ctx, u); err != nil {
-		return LoginResult{}, err
-	}
 	return s.startSession(ctx, u, MethodPassword, remote, userAgent, nil)
 }
 

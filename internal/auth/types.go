@@ -31,6 +31,8 @@ type Store interface {
 	GetUserByName(ctx context.Context, username string) (User, error)
 	ListUsers(ctx context.Context, query, cursor string, limit int) (engine.Page[User], error)
 	UpdateUser(ctx context.Context, u User) error
+	RecordLoginFailure(ctx context.Context, userID int64, threshold int, lockUntil, now time.Time) error
+	RecordLoginSuccess(ctx context.Context, userID int64, passwordHash string, now time.Time) (bool, error)
 	SetUserGroups(ctx context.Context, userID int64, groups []string) error
 	ListGroupNames(ctx context.Context) ([]string, error)
 	CreateSession(ctx context.Context, s Session) error
