@@ -53,6 +53,7 @@ func TestLoadAppliesDefaultsAndRequiredEnvironment(t *testing.T) {
 		Migration: Migration{Interval: 5 * time.Second, Lease: 2 * time.Minute, Timeout: time.Minute},
 		Log:       Log{Level: "info", Format: "json"},
 	}
+	withJobDefaults(&want)
 	if !reflect.DeepEqual(c, want) {
 		t.Errorf("Load = %+v\nwant %+v", c, want)
 	}
@@ -189,6 +190,7 @@ func TestValidateAcceptsEveryLogLevel(t *testing.T) {
 		Migration: Migration{Interval: time.Second, Lease: time.Minute, Timeout: time.Second},
 		Log:       Log{Format: "json"},
 	}
+	withJobDefaults(&base)
 	noLease := base
 	noLease.Log.Level = "info"
 	noLease.Migration.Lease = 0
@@ -241,7 +243,56 @@ func TestFieldEnvNamesAndCatalog(t *testing.T) {
 	}
 }
 
+func withJobDefaults(c *Config) {
+	c.Jobs = Jobs{Enabled: true, Interval: 30 * time.Second, Lease: 2 * time.Minute, BatchSize: 1000, DailyAt: "03:00", TimeZone: "Local", WeeklyDay: "sunday"}
+	c.Recycle = Recycle{Interval: time.Hour, Retention: 7 * 24 * time.Hour, PendingMaxAge: 24 * time.Hour}
+	c.Cleanup = Cleanup{Enabled: true, ProxyDefaultNotDownloaded: 180}
+	c.Audit = Audit{Retention: 365 * 24 * time.Hour, PartitionsAhead: 2}
+	c.Export = MetadataExport{Enabled: true, Retention: 30 * 24 * time.Hour}
+	c.Orphans = OrphanScan{Enabled: true, MinAge: 24 * time.Hour, ReportLimit: 10000}
+	c.Scrub = Scrub{Enabled: true, SampleSize: 1000}
+}
+
+func TestValidateJobs(t *testing.T) {
+	t.Parallel()
+	c := validConfig()
+	at, err := c.Jobs.DailyOffset()
+	if err != nil || at != 3*time.Hour {
+		t.Fatalf("daily offset = %v %v", at, err)
+	}
+	if d, err := c.Jobs.Weekday(); err != nil || d != time.Sunday {
+		t.Fatalf("weekday = %v %v", d, err)
+	}
+	empty := Jobs{}
+	if at, _ := empty.DailyOffset(); at != 3*time.Hour {
+		t.Errorf("empty daily_at = %v", at)
+	}
+	if loc, _ := empty.Location(); loc != time.UTC {
+		t.Errorf("empty time zone = %v", loc)
+	}
+	bad := validConfig()
+	bad.Jobs.DailyAt, bad.Jobs.TimeZone, bad.Jobs.WeeklyDay, bad.Jobs.BatchSize = "25:00", "Mars/Olympus", "someday", 0
+	bad.Recycle.Retention, bad.Audit.Retention, bad.Scrub.SampleSize = 0, time.Hour, 0
+	err = bad.Validate()
+	for _, want := range []string{"jobs.daily_at", "jobs.time_zone", "jobs.weekly_day", "jobs.batch_size", "recycle.retention", "audit.retention", "scrub.sample_size"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("error %v does not mention %s", err, want)
+		}
+	}
+	for _, v := range []string{"3:5", "03:60", "x", "-1:00"} {
+		if _, err := (Jobs{DailyAt: v}).DailyOffset(); err == nil {
+			t.Errorf("daily_at %q accepted", v)
+		}
+	}
+}
+
 func validConfig() Config {
+	c := baseConfig()
+	withJobDefaults(&c)
+	return c
+}
+
+func baseConfig() Config {
 	return Config{
 		HTTP:     HTTP{Listen: ":8080", BaseURL: "https://pkg.example.com/"},
 		Database: Database{Driver: "mysql", DSN: "x"},

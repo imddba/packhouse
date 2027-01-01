@@ -18,6 +18,7 @@ import (
 	"example.com/packhouse/internal/clock"
 	"example.com/packhouse/internal/engine"
 	"example.com/packhouse/internal/format"
+	"example.com/packhouse/internal/jobs"
 	"example.com/packhouse/internal/migration"
 	"example.com/packhouse/internal/model"
 	"example.com/packhouse/internal/obs"
@@ -57,6 +58,7 @@ type Server struct {
 	formats    *format.Registry
 	webhooks   *webhook.Service
 	migrations *migration.Service
+	jobs       *jobs.Service
 	clock      clock.Clock
 	log        *slog.Logger
 }
@@ -73,6 +75,7 @@ type Deps struct {
 	Formats    *format.Registry
 	Webhooks   *webhook.Service
 	Migrations *migration.Service
+	Jobs       *jobs.Service
 	Clock      clock.Clock
 	Logger     *slog.Logger
 }
@@ -80,7 +83,7 @@ type Deps struct {
 func New(d Deps) *Server {
 	return &Server{
 		cfg: d.Config, eng: d.Engine, repos: d.Repos, blobs: d.Blobs, auth: d.Auth, oidc: d.OIDC, authz: d.Authorizer,
-		audit: d.Audit, formats: d.Formats, webhooks: d.Webhooks, migrations: d.Migrations, clock: d.Clock, log: d.Logger,
+		audit: d.Audit, formats: d.Formats, webhooks: d.Webhooks, migrations: d.Migrations, jobs: d.Jobs, clock: d.Clock, log: d.Logger,
 	}
 }
 

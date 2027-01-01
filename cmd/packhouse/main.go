@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"os/signal"
+	"slices"
 	"syscall"
 
 	"github.com/spf13/cobra"
@@ -12,6 +14,8 @@ import (
 	"example.com/packhouse/internal/app"
 	"example.com/packhouse/internal/buildinfo"
 	"example.com/packhouse/internal/config"
+	"example.com/packhouse/internal/jobs"
+	"example.com/packhouse/internal/model"
 	"example.com/packhouse/internal/store/sqlstore"
 )
 
@@ -32,7 +36,7 @@ func root() *cobra.Command {
 	}
 	cmd.PersistentFlags().StringVar(&configPath, "config", os.Getenv("PKG_CONFIG"), "path to the YAML configuration file")
 	load := func() (config.Config, error) { return config.Load(configPath) }
-	cmd.AddCommand(serveCmd(load), migrateCmd(load), bootstrapCmd(load), configCmd())
+	cmd.AddCommand(serveCmd(load), migrateCmd(load), bootstrapCmd(load), reindexCmd(load), configCmd())
 	cmd.AddCommand(app.FormatCommands()...)
 	return cmd
 }
@@ -123,6 +127,53 @@ func bootstrapCmd(load func() (config.Config, error)) *cobra.Command {
 	for _, p := range app.BootstrapParams() {
 		params[p.Key()] = cmd.Flags().String(p.Flag, "", p.Usage)
 	}
+	return cmd
+}
+
+func reindexCmd(load func() (config.Config, error)) *cobra.Command {
+	var req jobs.ReindexRequest
+	var formatName string
+	var skipRestore bool
+	cmd := &cobra.Command{
+		Use:   "reindex",
+		Short: "Rebuild the index of hosted repositories from the objects in their buckets, then restore metadata from the latest export",
+		Long: "Scans <repository>/ in the bucket of each repository and indexes every file that has no index row yet, " +
+			"then restores dist-tags, version states and publish times from the newest export in the pkg-meta bucket. " +
+			"Runs in the foreground under the same lease as the reindex job, so it never runs twice at the same time.",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, err := load()
+			if err != nil {
+				return err
+			}
+			a, err := app.New(app.Options{Config: cfg})
+			if err != nil {
+				return err
+			}
+			defer func() { _ = a.Close() }()
+			ctx, cancel := signalContext()
+			defer cancel()
+			if err := sqlstore.CheckSchema(ctx, a.Store.DB(), a.Store.Driver()); err != nil {
+				return err
+			}
+			req.Format, req.Restore = model.Format(formatName), !skipRestore
+			lease, err := a.Jobs.ReindexNow(ctx, req)
+			if err != nil {
+				return err
+			}
+			out := cmd.OutOrStdout()
+			_, _ = fmt.Fprintf(out, "reindex %s in %dms\n", lease.LastResult, lease.LastDurationMS)
+			for _, k := range slices.Sorted(maps.Keys(lease.LastSummary)) {
+				_, _ = fmt.Fprintf(out, "  %s: %d\n", k, lease.LastSummary[k])
+			}
+			if lease.LastResult != model.JobResultSucceeded {
+				return fmt.Errorf("reindex %s: %s", lease.LastResult, lease.LastError)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringSliceVar(&req.Repositories, "repository", nil, "hosted repository to rebuild; repeat or separate with commas")
+	cmd.Flags().StringVar(&formatName, "format", "", "rebuild every hosted repository of this format")
+	cmd.Flags().BoolVar(&skipRestore, "no-restore", false, "do not restore metadata from the latest export")
 	return cmd
 }
 

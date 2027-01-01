@@ -6,8 +6,10 @@ import (
 	"net/netip"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/spf13/viper"
 )
@@ -90,19 +92,101 @@ type Migration struct {
 	Timeout  time.Duration `mapstructure:"timeout"`
 }
 
+type Jobs struct {
+	Enabled    bool          `mapstructure:"enabled"`
+	Interval   time.Duration `mapstructure:"interval"`
+	Lease      time.Duration `mapstructure:"lease"`
+	BatchSize  int           `mapstructure:"batch_size"`
+	BatchPause time.Duration `mapstructure:"batch_pause"`
+	DailyAt    string        `mapstructure:"daily_at"`
+	TimeZone   string        `mapstructure:"time_zone"`
+	WeeklyDay  string        `mapstructure:"weekly_day"`
+}
+
+func (j Jobs) Location() (*time.Location, error) {
+	if j.TimeZone == "" {
+		return time.UTC, nil
+	}
+	return time.LoadLocation(j.TimeZone)
+}
+
+func (j Jobs) DailyOffset() (time.Duration, error) {
+	if j.DailyAt == "" {
+		return 3 * time.Hour, nil
+	}
+	h, m, ok := strings.Cut(j.DailyAt, ":")
+	hours, herr := strconv.Atoi(h)
+	minutes, merr := strconv.Atoi(m)
+	if !ok || herr != nil || merr != nil || hours < 0 || hours > 23 || minutes < 0 || minutes > 59 || len(m) != 2 {
+		return 0, fmt.Errorf("jobs.daily_at must be HH:MM, got %q", j.DailyAt)
+	}
+	return time.Duration(hours)*time.Hour + time.Duration(minutes)*time.Minute, nil
+}
+
+func (j Jobs) Weekday() (time.Weekday, error) {
+	if j.WeeklyDay == "" {
+		return time.Sunday, nil
+	}
+	for d := time.Sunday; d <= time.Saturday; d++ {
+		if strings.EqualFold(d.String(), j.WeeklyDay) {
+			return d, nil
+		}
+	}
+	return 0, fmt.Errorf("jobs.weekly_day must be a weekday name such as sunday, got %q", j.WeeklyDay)
+}
+
+type Recycle struct {
+	Interval      time.Duration `mapstructure:"interval"`
+	Retention     time.Duration `mapstructure:"retention"`
+	PendingMaxAge time.Duration `mapstructure:"pending_max_age"`
+}
+
+type Cleanup struct {
+	Enabled                   bool `mapstructure:"enabled"`
+	ProxyDefaultNotDownloaded int  `mapstructure:"proxy_default_not_downloaded_days"`
+}
+
+type Audit struct {
+	Retention       time.Duration `mapstructure:"retention"`
+	PartitionsAhead int           `mapstructure:"partitions_ahead"`
+}
+
+type MetadataExport struct {
+	Enabled   bool          `mapstructure:"enabled"`
+	Retention time.Duration `mapstructure:"retention"`
+}
+
+type OrphanScan struct {
+	Enabled     bool          `mapstructure:"enabled"`
+	MinAge      time.Duration `mapstructure:"min_age"`
+	ReportLimit int           `mapstructure:"report_limit"`
+}
+
+type Scrub struct {
+	Enabled    bool `mapstructure:"enabled"`
+	SampleSize int  `mapstructure:"sample_size"`
+}
+
 type Log struct {
 	Level  string `mapstructure:"level"`
 	Format string `mapstructure:"format"`
 }
 
 type Config struct {
-	HTTP      HTTP      `mapstructure:"http"`
-	Database  Database  `mapstructure:"database"`
-	S3        S3        `mapstructure:"s3"`
-	Auth      Auth      `mapstructure:"auth"`
-	Webhook   Webhook   `mapstructure:"webhook"`
-	Migration Migration `mapstructure:"migration"`
-	Log       Log       `mapstructure:"log"`
+	HTTP      HTTP           `mapstructure:"http"`
+	Database  Database       `mapstructure:"database"`
+	S3        S3             `mapstructure:"s3"`
+	Auth      Auth           `mapstructure:"auth"`
+	Webhook   Webhook        `mapstructure:"webhook"`
+	Migration Migration      `mapstructure:"migration"`
+	Jobs      Jobs           `mapstructure:"jobs"`
+	Recycle   Recycle        `mapstructure:"recycle"`
+	Cleanup   Cleanup        `mapstructure:"cleanup"`
+	Audit     Audit          `mapstructure:"audit"`
+	Export    MetadataExport `mapstructure:"metadata_export"`
+	Orphans   OrphanScan     `mapstructure:"orphan_scan"`
+	Scrub     Scrub          `mapstructure:"scrub"`
+	Log       Log            `mapstructure:"log"`
 }
 
 type Field struct {
@@ -160,6 +244,28 @@ var Fields = []Field{
 	{Key: "migration.interval", Default: 5 * time.Second, Description: "How often each replica looks for a Nexus migration job to run."},
 	{Key: "migration.lease", Default: 2 * time.Minute, Description: "Lease of the replica running a migration job; renewed while it works, another replica resumes the job after the lease expires."},
 	{Key: "migration.timeout", Default: time.Minute, Description: "Timeout for connecting to Nexus and for receiving the response headers of a Nexus request during migration."},
+	{Key: "jobs.enabled", Default: true, Description: "Run background jobs (recycle, cleanup, exports, scans) on this replica. Every job runs on one replica at a time, coordinated by a lease row in the database, so all replicas can keep this on."},
+	{Key: "jobs.interval", Default: 30 * time.Second, Description: "How often each replica checks whether a background job is due."},
+	{Key: "jobs.lease", Default: 2 * time.Minute, Description: "Lease of the replica running a background job; renewed while it works. When a replica dies, another one resumes the job after the lease expires."},
+	{Key: "jobs.batch_size", Default: 1000, Description: "Rows or objects a background job handles per batch and per database transaction."},
+	{Key: "jobs.batch_pause", Default: time.Duration(0), Description: "Pause between two batches of a background job, to limit the load on the database and storage."},
+	{Key: "jobs.daily_at", Default: "03:00", Description: "Time of day (HH:MM in jobs.time_zone) at which daily and weekly jobs start: cleanup policies, audit partitions, metadata export, orphan scan and data scrub."},
+	{Key: "jobs.time_zone", Default: "Local", Description: "Time zone of jobs.daily_at, such as Asia/Shanghai or UTC. Local uses the time zone of the server."},
+	{Key: "jobs.weekly_day", Default: "sunday", Description: "Day of the week on which the weekly orphan scan and data scrub run."},
+	{Key: "recycle.interval", Default: time.Hour, Description: "How often the recycle job deletes expired files from the recycle bin and the pending-upload job cleans up abandoned uploads."},
+	{Key: "recycle.retention", Default: 7 * 24 * time.Hour, Description: "How long deleted files stay in the recycle bin and can be restored before their objects and index rows are deleted."},
+	{Key: "recycle.pending_max_age", Default: 24 * time.Hour, Description: "Age after which an upload that never completed is considered abandoned and its record and object are deleted."},
+	{Key: "cleanup.enabled", Default: true, Description: "Run the daily cleanup policy job. When false no policy deletes anything, including the default proxy policy."},
+	{Key: "cleanup.proxy_default_not_downloaded_days", Default: 180, Description: "Proxy repositories without a cleanup policy of their own delete cached files not downloaded for this many days. 0 switches the default policy off."},
+	{Key: "audit.retention", Default: 365 * 24 * time.Hour, Description: "How long audit log entries are kept. Whole monthly partitions are dropped once every entry in them is older than this."},
+	{Key: "audit.partitions_ahead", Default: 2, Description: "Monthly audit log partitions created ahead of the current month."},
+	{Key: "metadata_export.enabled", Default: true, Description: "Export the platform metadata that cannot be rebuilt from stored files (dist-tags, version states, accounts, token hashes, grants, namespaces, repository configuration and settings) to the pkg-meta bucket every day."},
+	{Key: "metadata_export.retention", Default: 30 * 24 * time.Hour, Description: "How long daily metadata exports are kept. The newest export is always kept."},
+	{Key: "orphan_scan.enabled", Default: true, Description: "Compare storage with the index every week and write a report of objects that no index row refers to to the pkg-meta bucket."},
+	{Key: "orphan_scan.min_age", Default: 24 * time.Hour, Description: "Objects younger than this are never reported as orphans, so uploads in progress are not mistaken for them."},
+	{Key: "orphan_scan.report_limit", Default: 10000, Description: "Orphaned objects listed in one report; the totals count all of them."},
+	{Key: "scrub.enabled", Default: true, Description: "Re-hash a sample of hosted files every week and report files whose SHA-256 no longer matches the index."},
+	{Key: "scrub.sample_size", Default: 1000, Description: "Files checked per weekly data scrub run. Each run continues where the previous one stopped, so over time every file is checked."},
 	{Key: "log.level", Default: "info", Description: "Log level: debug, info, warn or error."},
 	{Key: "log.format", Default: "json", Description: "Log format: json or text."},
 }
@@ -265,6 +371,7 @@ func (c Config) Validate() error {
 	if c.Migration.Interval <= 0 || c.Migration.Lease <= 0 || c.Migration.Timeout <= 0 {
 		errs = append(errs, errors.New("migration.interval, migration.lease and migration.timeout must be positive"))
 	}
+	errs = append(errs, c.validateJobs()...)
 	switch c.Log.Level {
 	case "debug", "info", "warn", "error":
 	default:
@@ -276,4 +383,36 @@ func (c Config) Validate() error {
 		errs = append(errs, fmt.Errorf("log.format must be json or text, got %q", c.Log.Format))
 	}
 	return errors.Join(errs...)
+}
+
+func (c Config) validateJobs() []error {
+	var errs []error
+	if c.Jobs.Interval <= 0 || c.Jobs.Lease <= 0 || c.Jobs.BatchPause < 0 {
+		errs = append(errs, errors.New("jobs.interval and jobs.lease must be positive and jobs.batch_pause must not be negative"))
+	}
+	if c.Jobs.BatchSize < 1 || c.Jobs.BatchSize > 10000 {
+		errs = append(errs, errors.New("jobs.batch_size must be between 1 and 10000"))
+	}
+	if _, err := c.Jobs.DailyOffset(); err != nil {
+		errs = append(errs, err)
+	}
+	if _, err := c.Jobs.Location(); err != nil {
+		errs = append(errs, fmt.Errorf("jobs.time_zone: %w", err))
+	}
+	if _, err := c.Jobs.Weekday(); err != nil {
+		errs = append(errs, err)
+	}
+	if c.Recycle.Interval <= 0 || c.Recycle.Retention <= 0 || c.Recycle.PendingMaxAge <= 0 {
+		errs = append(errs, errors.New("recycle.interval, recycle.retention and recycle.pending_max_age must be positive"))
+	}
+	if c.Cleanup.ProxyDefaultNotDownloaded < 0 {
+		errs = append(errs, errors.New("cleanup.proxy_default_not_downloaded_days must not be negative"))
+	}
+	if c.Audit.Retention < 31*24*time.Hour || c.Audit.PartitionsAhead < 1 || c.Audit.PartitionsAhead > 24 {
+		errs = append(errs, errors.New("audit.retention must be at least 31 days and audit.partitions_ahead between 1 and 24"))
+	}
+	if c.Export.Retention <= 0 || c.Orphans.MinAge <= 0 || c.Orphans.ReportLimit < 1 || c.Scrub.SampleSize < 1 {
+		errs = append(errs, errors.New("metadata_export.retention, orphan_scan.min_age, orphan_scan.report_limit and scrub.sample_size must be positive"))
+	}
+	return errs
 }
