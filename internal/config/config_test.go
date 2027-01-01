@@ -38,7 +38,7 @@ func TestLoadAppliesDefaultsAndRequiredEnvironment(t *testing.T) {
 		Database: Database{Driver: "postgres", DSN: "postgres://db/packhouse", MaxOpenConns: 20, QueryTimeout: 5 * time.Second},
 		S3:       S3{Endpoint: "http://s3:8333", Region: "us-east-1", BucketPrefix: "pkg-", ConnectTimeout: 5 * time.Second, ResponseTimeout: 20 * time.Second, MaxAttempts: 3},
 		Auth: Auth{
-			AdminGroup: "pkg-admins", SessionIdle: 8 * time.Hour, PasswordMinLength: 12, LockoutThreshold: 5,
+			AdminGroup: "pkg-admins", SessionIdle: 8 * time.Hour, SessionMaxAge: 7 * 24 * time.Hour, PasswordMinLength: 12, LockoutThreshold: 5,
 			LockoutDuration: 15 * time.Minute, SecureCookies: true, EmergencyNetworks: []string{},
 			Local: Local{Enabled: true},
 			OIDC: OIDC{
@@ -83,6 +83,7 @@ s3:
 auth:
   admin_group: "ops"
   session_idle: 1h
+  session_max_age: 48h
   password_min_length: 16
   lockout_threshold: 3
   lockout_duration: 30m
@@ -107,7 +108,7 @@ log:
 	if c.S3.Region != "cn-north-1" || c.S3.AccessKey != "ak" || c.S3.SecretKey != "from-env" || c.S3.BucketPrefix != "prod-" || !c.S3.AutoCreateBuckets {
 		t.Errorf("s3 = %+v", c.S3)
 	}
-	if c.Auth.AdminGroup != "ops" || c.Auth.SessionIdle != time.Hour || c.Auth.PasswordMinLength != 16 || c.Auth.LockoutThreshold != 3 ||
+	if c.Auth.AdminGroup != "ops" || c.Auth.SessionIdle != time.Hour || c.Auth.SessionMaxAge != 48*time.Hour || c.Auth.PasswordMinLength != 16 || c.Auth.LockoutThreshold != 3 ||
 		c.Auth.LockoutDuration != 30*time.Minute || c.Auth.SecureCookies {
 		t.Errorf("auth = %+v", c.Auth)
 	}
@@ -166,6 +167,7 @@ func TestValidateReportsEveryProblem(t *testing.T) {
 		"s3.bucket_prefix must not be empty",
 		"auth.admin_group must not be empty",
 		"auth.password_min_length must be at least 8",
+		"auth.session_idle and auth.session_max_age must be positive",
 		"at least one of auth.local.enabled and auth.oidc.enabled must be true",
 		"webhook.interval, webhook.timeout, webhook.backoff_base and webhook.retention must be positive",
 		"webhook.max_attempts must be at least 1",
@@ -187,7 +189,7 @@ func TestValidateAcceptsEveryLogLevel(t *testing.T) {
 		HTTP:      HTTP{Listen: ":8080", BaseURL: "http://localhost:8080"},
 		Database:  Database{Driver: "postgres", DSN: "x"},
 		S3:        S3{Endpoint: "http://s3", BucketPrefix: "pkg-"},
-		Auth:      Auth{AdminGroup: "admins", PasswordMinLength: 8, Local: Local{Enabled: true}},
+		Auth:      Auth{AdminGroup: "admins", PasswordMinLength: 8, SessionIdle: time.Hour, SessionMaxAge: time.Hour, Local: Local{Enabled: true}},
 		Webhook:   Webhook{Interval: time.Second, Timeout: time.Second, MaxAttempts: 1, BackoffBase: time.Second, BackoffMax: time.Second, Retention: time.Hour},
 		Migration: Migration{Interval: time.Second, Lease: time.Minute, Timeout: time.Second},
 		Log:       Log{Format: "json"},
@@ -301,7 +303,7 @@ func baseConfig() Config {
 		Database: Database{Driver: "mysql", DSN: "x"},
 		S3:       S3{Endpoint: "http://s3", BucketPrefix: "pkg-"},
 		Auth: Auth{
-			AdminGroup: "admins", PasswordMinLength: 8, Local: Local{Enabled: true},
+			AdminGroup: "admins", PasswordMinLength: 8, SessionIdle: time.Hour, SessionMaxAge: 24 * time.Hour, Local: Local{Enabled: true},
 			OIDC: OIDC{
 				Enabled: true, Issuer: "https://sso.example.com/realms/corp", ClientID: "packhouse", Scopes: []string{"openid"},
 				UsernameClaim: "preferred_username", GroupsClaim: "groups", Timeout: time.Second, PersonalTokenMax: time.Hour, GroupMaxAge: time.Hour,

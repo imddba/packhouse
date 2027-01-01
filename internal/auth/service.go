@@ -28,6 +28,7 @@ const (
 type Config struct {
 	AdminGroup        string
 	SessionIdle       time.Duration
+	SessionMaxAge     time.Duration
 	PasswordMinLength int
 	LockoutThreshold  int
 	LockoutDuration   time.Duration
@@ -194,7 +195,7 @@ func (s *Service) startSession(ctx context.Context, u User, method, remote, user
 	}
 	if err := s.store.CreateSession(ctx, Session{
 		IDHash: HashSecret(id), UserID: u.ID, RemoteAddr: remote, UserAgent: truncate(userAgent, 512),
-		LastSeenAt: now, ExpiresAt: now.Add(s.cfg.SessionIdle), CreatedAt: now,
+		LastSeenAt: now, ExpiresAt: s.sessionExpiry(now, now), CreatedAt: now,
 	}); err != nil {
 		return LoginResult{}, err
 	}
@@ -222,6 +223,17 @@ func truncate(s string, n int) string {
 	return s
 }
 
+func (s *Service) sessionExpiry(created, now time.Time) time.Time {
+	idle := now.Add(s.cfg.SessionIdle)
+	if s.cfg.SessionMaxAge <= 0 {
+		return idle
+	}
+	if limit := created.Add(s.cfg.SessionMaxAge); limit.Before(idle) {
+		return limit
+	}
+	return idle
+}
+
 func (s *Service) Logout(ctx context.Context, sessionID string) error {
 	return s.store.DeleteSession(ctx, HashSecret(sessionID))
 }
@@ -236,7 +248,7 @@ func (s *Service) SessionUser(ctx context.Context, sessionID string) (User, engi
 		}
 		return User{}, engine.Principal{}, err
 	}
-	if !now.Before(sess.ExpiresAt) {
+	if !now.Before(sess.ExpiresAt) || !now.Before(s.sessionExpiry(sess.CreatedAt, now)) {
 		_ = s.store.DeleteSession(ctx, h)
 		return User{}, engine.Principal{}, apperr.New(apperr.Unauthenticated, "session expired")
 	}
@@ -253,7 +265,7 @@ func (s *Service) SessionUser(ctx context.Context, sessionID string) (User, engi
 		return User{}, engine.Principal{}, err
 	}
 	if now.Sub(sess.LastSeenAt) >= sessionTouchInterval {
-		if err := s.store.TouchSession(ctx, h, now, now.Add(s.cfg.SessionIdle)); err != nil {
+		if err := s.store.TouchSession(ctx, h, now, s.sessionExpiry(sess.CreatedAt, now)); err != nil {
 			s.log.WarnContext(ctx, "touch session failed", obs.FieldError, err)
 		}
 	}
