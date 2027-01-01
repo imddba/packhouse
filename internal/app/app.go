@@ -161,6 +161,7 @@ func New(o Options) (*App, error) {
 	srv := server.New(server.Deps{
 		Logger: o.Logger, Metrics: metrics, Clock: o.Clock, Repos: repos, Blobs: blobs, DB: store, Auth: authSvc,
 		API: apiServer, Formats: formats, Nexus: eng, Portal: portal, ClientAddr: network.resolver, Limits: network.limits,
+		HSTS: strings.HasPrefix(cfg.HTTP.BaseURL, "https://"),
 	})
 	return &App{
 		Config: cfg, Logger: o.Logger, Clock: o.Clock, Store: store, Blobs: blobs, Engine: eng, Repos: repos, Formats: formats,
