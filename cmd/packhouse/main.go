@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"slices"
 	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -67,9 +68,11 @@ func serveCmd(load func() (config.Config, error)) *cobra.Command {
 }
 
 func migrateCmd(load func() (config.Config, error)) *cobra.Command {
-	return &cobra.Command{
+	var wait time.Duration
+	var check bool
+	cmd := &cobra.Command{
 		Use:   "migrate",
-		Short: "Apply database schema migrations",
+		Short: "Apply database schema migrations; concurrent runs on other hosts wait for a database lock",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := load()
 			if err != nil {
@@ -80,13 +83,33 @@ func migrateCmd(load func() (config.Config, error)) *cobra.Command {
 				return err
 			}
 			defer func() { _ = a.Close() }()
-			if err := a.Migrate(cmd.Context()); err != nil {
+			ctx, cancel := signalContext()
+			defer cancel()
+			if check {
+				if err := sqlstore.CheckSchema(ctx, a.Store.DB(), a.Store.Driver()); err != nil {
+					return err
+				}
+				_, _ = fmt.Fprintln(cmd.OutOrStdout(), "schema is up to date")
+				return nil
+			}
+			res, err := a.MigrateWith(ctx, sqlstore.MigrateOptions{LockWait: wait, OnWait: func() {
+				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "another packhouse migrate holds the migration lock, waiting up to %s\n", wait)
+			}})
+			if err != nil {
 				return err
 			}
-			_, _ = fmt.Fprintln(cmd.OutOrStdout(), "migrations applied")
+			out := cmd.OutOrStdout()
+			if len(res.Applied) == 0 {
+				_, _ = fmt.Fprintf(out, "schema is up to date at version %d\n", res.Version)
+				return nil
+			}
+			_, _ = fmt.Fprintf(out, "applied %d migrations, schema version %d\n", len(res.Applied), res.Version)
 			return nil
 		},
 	}
+	cmd.Flags().BoolVar(&check, "check", false, "only check that the schema is as new as this binary requires; exits non-zero otherwise")
+	cmd.Flags().DurationVar(&wait, "lock-wait", sqlstore.DefaultMigrationLockWait, "how long to wait for a migrate running on another host; 0 fails immediately")
+	return cmd
 }
 
 func bootstrapCmd(load func() (config.Config, error)) *cobra.Command {

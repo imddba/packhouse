@@ -104,14 +104,8 @@ func gooseProvider(db *sql.DB, d Driver) (*goose.Provider, error) {
 }
 
 func Migrate(ctx context.Context, db *sql.DB, d Driver) error {
-	p, err := gooseProvider(db, d)
-	if err != nil {
-		return fmt.Errorf("prepare migrations: %w", err)
-	}
-	if _, err := p.Up(ctx); err != nil {
-		return fmt.Errorf("apply migrations: %w", err)
-	}
-	return nil
+	_, err := MigrateWith(ctx, db, d, MigrateOptions{LockWait: DefaultMigrationLockWait})
+	return err
 }
 
 func CheckSchema(ctx context.Context, db *sql.DB, d Driver) error {

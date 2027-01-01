@@ -12,6 +12,7 @@ import (
 
 	"example.com/packhouse/internal/app"
 	"example.com/packhouse/internal/config"
+	"example.com/packhouse/internal/store/sqlstore"
 	"example.com/packhouse/internal/testkit"
 	"example.com/packhouse/internal/testkit/apptest"
 )
@@ -123,6 +124,10 @@ func TestNewUsesEmbeddedPortalAndDefaults(t *testing.T) {
 	a := newApp(t, "127.0.0.1:0", true)
 	if a.Handler == nil || a.Clock == nil {
 		t.Fatal("app not wired")
+	}
+	res, err := a.MigrateWith(t.Context(), sqlstore.MigrateOptions{})
+	if err != nil || len(res.Applied) != 0 || res.Version == 0 {
+		t.Fatalf("second migrate = %+v, %v", res, err)
 	}
 	if _, err := app.New(app.Options{Config: config.Config{Database: config.Database{DSN: "postgres://%zz"}}}); err == nil {
 		t.Fatal("expected invalid dsn error")
