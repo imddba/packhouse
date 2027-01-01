@@ -14,10 +14,39 @@ import (
 	"example.com/packhouse/internal/engine"
 )
 
-const maxPackageJSON = 8 << 20
+const (
+	maxPackageJSON  = 8 << 20
+	maxManifestScan = 1 << 30
+)
+
+var errScanLimit = errors.New("decompressed size limit reached")
+
+type scanLimit struct {
+	r    io.Reader
+	left int64
+}
+
+func (s *scanLimit) Read(p []byte) (int, error) {
+	if s.left <= 0 {
+		return 0, errScanLimit
+	}
+	if int64(len(p)) > s.left {
+		p = p[:s.left]
+	}
+	n, err := s.r.Read(p)
+	s.left -= int64(n)
+	return n, err
+}
 
 func readManifest(r io.Reader) (map[string]json.RawMessage, error) {
+	return readManifestWithin(r, maxManifestScan)
+}
+
+func readManifestWithin(r io.Reader, limit int64) (map[string]json.RawMessage, error) {
 	invalid := func(msg string, err error) error {
+		if errors.Is(err, errScanLimit) {
+			return apperr.Wrap(apperr.TooLarge, "the decompressed tarball is too large", err)
+		}
 		return apperr.Wrap(apperr.Invalid, "the tarball is not an npm package: "+msg, err)
 	}
 	gz, err := gzip.NewReader(r)
@@ -25,7 +54,7 @@ func readManifest(r io.Reader) (map[string]json.RawMessage, error) {
 		return nil, invalid("not gzip compressed", err)
 	}
 	defer func() { _ = gz.Close() }()
-	tr := tar.NewReader(gz)
+	tr := tar.NewReader(&scanLimit{r: gz, left: limit})
 	for {
 		h, err := tr.Next()
 		if errors.Is(err, io.EOF) {
