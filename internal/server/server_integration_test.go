@@ -92,10 +92,31 @@ func TestRepositoryAuthenticationSources(t *testing.T) {
 func TestAPIBearerTokens(t *testing.T) {
 	t.Parallel()
 	env := apptest.New(t, apptest.Options{Clock: clock.NewFake(testkit.Epoch)})
-	secret := env.Admin(t).CreateToken("api", []string{"read"}, nil)
+	admin := env.Admin(t)
+	secret := admin.CreateToken("api", []string{"read"}, nil)
 	status, body, _ := env.TokenClient(t, secret).Do(http.MethodGet, "/api/v1/tokens", nil, nil)
 	if status != http.StatusOK {
 		t.Errorf("bearer GET tokens = %d %s", status, body)
+	}
+	readOnly := env.TokenClient(t, secret)
+	if status, body, _ := readOnly.Do(http.MethodGet, "/api/v1/users", nil, nil); status != http.StatusForbidden || !strings.Contains(string(body), "write and delete scopes") {
+		t.Errorf("read-only admin token GET users = %d %s", status, body)
+	}
+	newRepo := []byte(`{"name":"scoped","format":"maven","type":"hosted"}`)
+	if status, body, _ := readOnly.Do(http.MethodPost, "/api/v1/repositories", newRepo, nil); status != http.StatusForbidden || !strings.Contains(string(body), "write scope") {
+		t.Errorf("read-only admin token POST repositories = %d %s", status, body)
+	}
+	writer := env.TokenClient(t, admin.CreateToken("writer", []string{"read", "write"}, nil))
+	if status, body, _ := writer.Do(http.MethodDelete, "/api/v1/repositories/maven-releases", nil, nil); status != http.StatusForbidden || !strings.Contains(string(body), "delete scope") {
+		t.Errorf("write admin token DELETE repository = %d %s", status, body)
+	}
+	full := env.TokenClient(t, admin.CreateToken("full", []string{"read", "write", "delete"}, nil))
+	if status, body, _ := full.Do(http.MethodGet, "/api/v1/users", nil, nil); status != http.StatusOK {
+		t.Errorf("full admin token GET users = %d %s", status, body)
+	}
+	limited := env.TokenClient(t, admin.CreateToken("limited", []string{"read", "write", "delete"}, []string{"maven-releases"}))
+	if status, body, _ := limited.Do(http.MethodGet, "/api/v1/users", nil, nil); status != http.StatusForbidden {
+		t.Errorf("repository restricted admin token GET users = %d %s", status, body)
 	}
 	resp, data := rawRequest(t, http.MethodGet, env.URL+"/api/v1/tokens", nil, func(r *http.Request) { r.Header.Set("Authorization", "Bearer pkg_invalid") })
 	if resp.StatusCode != http.StatusUnauthorized || resp.Header.Get("Content-Type") != "application/json" {

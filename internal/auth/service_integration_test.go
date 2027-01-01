@@ -915,6 +915,18 @@ func TestAuthorizerVisibilityAndAnonymous(t *testing.T) {
 	if !f.authz.Can(f.ctx, adminToken, priv, "x", engine.ActionRead) {
 		t.Fatal("read scoped admin token denied read")
 	}
+	if f.authz.IsRepoAdmin(f.ctx, adminToken, priv) || auth.ActsAsAdmin(adminToken) {
+		t.Fatal("read scoped admin token administers")
+	}
+	fullToken := adminToken
+	fullToken.TokenScopes = []engine.Action{engine.ActionRead, engine.ActionWrite, engine.ActionDelete}
+	if !f.authz.IsRepoAdmin(f.ctx, fullToken, priv) || !auth.ActsAsAdmin(fullToken) {
+		t.Fatal("full admin token does not administer")
+	}
+	fullToken.TokenRepos = []string{"priv"}
+	if !f.authz.IsRepoAdmin(f.ctx, fullToken, priv) || f.authz.IsRepoAdmin(f.ctx, fullToken, pub) || auth.ActsAsAdmin(fullToken) {
+		t.Fatal("repository restricted admin token administers outside its repositories or the platform")
+	}
 	adminToken.TokenRepos = []string{"pub"}
 	if f.authz.Can(f.ctx, adminToken, priv, "x", engine.ActionRead) {
 		t.Fatal("repository restricted token allowed on other repository")

@@ -120,6 +120,10 @@ func (s *Server) guard(next http.Handler) http.Handler {
 			s.fail(w, r, apperr.New(apperr.Forbidden, "missing "+ClientHeader+" header"))
 			return
 		}
+		if action, ok := auth.TokenPermitsMethod(id.Principal, r.Method); !ok {
+			s.fail(w, r, apperr.New(apperr.Forbidden, "this token does not have the "+string(action)+" scope"))
+			return
+		}
 		if id.User != nil && id.User.MustChangePassword && !passwordChangeAllowed[r.Method+" "+r.URL.Path] {
 			s.fail(w, r, apperr.New(apperr.PasswordChangeRequired, "password must be changed before continuing"))
 			return
@@ -145,7 +149,10 @@ func (s *Server) requireAdmin(r *http.Request) (engine.Principal, error) {
 	if err != nil {
 		return p, err
 	}
-	if !p.Admin {
+	if !auth.ActsAsAdmin(p) {
+		if p.Admin {
+			return p, apperr.New(apperr.Forbidden, "administrator endpoints need a token with the write and delete scopes and no repository restriction")
+		}
 		return p, apperr.New(apperr.Forbidden, "administrator role required")
 	}
 	return p, nil

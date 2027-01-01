@@ -65,12 +65,13 @@ func (s *Server) RequestNamespace(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if !p.Admin && !slices.Contains(p.Groups, in.OwnerGroup) {
+	admin := auth.ActsAsAdmin(p)
+	if !admin && !slices.Contains(p.Groups, in.OwnerGroup) {
 		s.fail(w, r, apperr.New(apperr.Forbidden, "you can only request namespaces for a group you belong to"))
 		return
 	}
 	n, err := s.eng.Namespaces().Request(r.Context(), engine.NamespaceRequest{
-		Format: engine.Format(in.Format), Prefix: in.Prefix, OwnerGroup: in.OwnerGroup, Actor: p.Name(), Approve: p.Admin,
+		Format: engine.Format(in.Format), Prefix: in.Prefix, OwnerGroup: in.OwnerGroup, Actor: p.Name(), Approve: admin,
 	})
 	if err != nil {
 		s.fail(w, r, err)

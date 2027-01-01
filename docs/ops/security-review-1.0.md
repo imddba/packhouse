@@ -45,7 +45,7 @@
 | 3.3 会话超时 | 部分通过 | 有空闲超时（`auth.session_idle`），没有绝对有效期（R4）。 |
 | 3.3 注销 | 通过 | `DELETE /api/v1/session` 删除服务端会话并清 Cookie；改密码、禁用账号会撤销该用户的全部会话。 |
 | 3.4 Cookie 属性 | 通过 | `internal/api/server.go`：HttpOnly、SameSite=Strict、`http.secure_cookies` 控制 Secure。没有用 `__Host-` 前缀（R5）。 |
-| 3.5 Token | 通过 | 个人 Token 有 `pkg_` 前缀、只在创建时显示一次，数据库只存 SHA-256；不接受查询参数里的 Token；Token 可以限定仓库和动作（`internal/auth/authorizer.go` 的 `tokenAllows`）。 |
+| 3.5 Token | 通过（修复 R2） | 个人 Token 有 `pkg_` 前缀、只在创建时显示一次，数据库只存 SHA-256；不接受查询参数里的 Token；Token 可以限定仓库和动作（`internal/auth/authorizer.go` 的 `tokenAllows`），管理接口也按 Token 的范围判断（ADR 0061）。 |
 | CSRF | 通过（修复 F3、F7） | `/api/v1` 下用会话的非 GET/HEAD 请求必须带 `X-Pkg-Client`（`internal/api/server.go` 第 119 行附近）；缓存清除还要求值为 `portal`（`internal/api/purge.go`）；`/repository/` 下用会话的写请求同样要求（`internal/server/server.go` 的 `sessionUsable`）。登录要求 `application/json`。会话 Cookie 是 SameSite=Strict。服务不应答 CORS 预检，跨站脚本无法加自定义头。 |
 
 ## V4 访问控制
@@ -79,7 +79,7 @@
 | 编号 | 风险 | 缓解 / 后续 |
 | --- | --- | --- |
 | R1 | Token 校验结果缓存 30 秒（`internal/auth/service.go` 的 `tokenCacheTTL`），授权规则缓存 5 秒，都是每个副本各自缓存。撤销 Token、删除授权后，其他副本最多 30 秒或 5 秒内仍然放行。 | 可接受。紧急情况下禁用账号会同时撤销会话；需要立即生效时可以滚动重启。 |
-| R2 | Token 的动作范围只约束读、写、删除：`tokenAllows` 对 `admin` 动作直接放行，管理接口的 `requireAdmin` 只看账号是否平台管理员。平台管理员创建的“只读”Token 泄露后仍能调用管理接口。 | 运维规范：管理员日常用个人账号的普通 Token，管理员 Token 只在需要时短期创建。后续可增加 Token 过期时间上限。 |
+| R2 | Token 的动作范围只约束读、写、删除：`tokenAllows` 对 `admin` 动作直接放行，管理接口的 `requireAdmin` 只看账号是否平台管理员。平台管理员创建的“只读”Token 泄露后仍能调用管理接口。 | **已修复**（ADR 0061）：`/api/v1` 上的 Token 请求按方法检查范围（写要 `write`，删除要 `delete`）；只有同时带 `write`、`delete` 且不限定仓库的 Token 才算平台管理员，仓库管理员的操作同样要求 `write` 和 `delete`（`internal/auth/authorizer.go` 的 `ActsAsAdmin`、`TokenPermitsMethod`）。 |
 | R3 | 账号锁定可以被用来拒绝服务：知道用户名的人连续输错密码就能把账号锁 15 分钟。 | 按来源地址的限流降低了单个来源的速度；单点登录用户不受影响。 |
 | R4 | 会话没有绝对有效期，持续活动的会话不会过期。 | 后续增加 `auth.session_max_age`。 |
 | R5 | 会话 Cookie 没有 `__Host-` 前缀，同一父域下的其他子站可以覆盖（无法读取）它。 | SameSite=Strict 和 `X-Pkg-Client` 仍然有效；可在确定全部部署都用 https 后改名。 |

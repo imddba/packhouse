@@ -55,7 +55,7 @@ func (s *Server) toRepository(ctx context.Context, r engine.Repository, p engine
 			MetadataTtlSeconds: intPtr(c.Proxy.MetadataTTLSeconds), NegativeTtlSeconds: intPtr(c.Proxy.NegativeTTLSeconds),
 			StaleGraceSeconds: intPtr(c.Proxy.StaleGraceSeconds), AuthType: &authType,
 		}
-		if p.Admin {
+		if auth.ActsAsAdmin(p) {
 			out.Proxy.UpstreamUrl = c.Proxy.UpstreamURL
 			out.Proxy.AuthUsername, out.Proxy.AuthHeader, out.Proxy.HttpProxy = strPtr(c.Proxy.Auth.Username), strPtr(c.Proxy.Auth.Header), strPtr(c.Proxy.HTTPProxy)
 		}
@@ -81,7 +81,7 @@ func (s *Server) toRepository(ctx context.Context, r engine.Repository, p engine
 			out.SameNameShieldExceptions = &exceptions
 		}
 	}
-	if p.Admin {
+	if auth.ActsAsAdmin(p) {
 		out.Bucket = strPtr(r.Bucket)
 		out.Nexus = toNexusSource(c.Nexus)
 	}

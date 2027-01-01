@@ -154,9 +154,16 @@ func TestGuardBlocksMissingClientHeaderAndForcedPasswordChange(t *testing.T) {
 	if got := serve(http.MethodHead, "/api/v1/tokens", sess, ""); got != http.StatusTeapot {
 		t.Fatalf("head without header = %d", got)
 	}
-	token := auth.Identity{Principal: engine.Principal{UserID: 1, Username: "u", ViaToken: true}}
+	token := auth.Identity{Principal: engine.Principal{UserID: 1, Username: "u", ViaToken: true, TokenScopes: []engine.Action{engine.ActionDelete}}}
 	if got := serve(http.MethodDelete, "/api/v1/tokens/1", token, ""); got != http.StatusTeapot {
 		t.Fatalf("token delete without header = %d", got)
+	}
+	readOnly := auth.Identity{Principal: engine.Principal{UserID: 1, Username: "u", ViaToken: true, TokenScopes: []engine.Action{engine.ActionRead}}}
+	if got := serve(http.MethodDelete, "/api/v1/tokens/1", readOnly, ""); got != http.StatusForbidden {
+		t.Fatalf("read-only token delete = %d", got)
+	}
+	if got := serve(http.MethodGet, "/api/v1/tokens", readOnly, ""); got != http.StatusTeapot {
+		t.Fatalf("read-only token get = %d", got)
 	}
 	forced := sess
 	forced.User = &auth.User{ID: 1, Username: "u", MustChangePassword: true}
