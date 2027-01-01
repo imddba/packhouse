@@ -1,0 +1,31 @@
+http:
+  listen: ":8080"
+  base_url: "https://CHANGE_ME.example.com"
+  drain_delay: 15s
+  shutdown_timeout: 60s
+database:
+  driver: mysql
+  max_open_conns: 40
+  query_timeout: 5s
+s3:
+  endpoint: "http://CHANGE_ME-seaweedfs-s3:8333"
+  region: us-east-1
+  bucket_prefix: "pkg-"
+  auto_create_buckets: false
+auth:
+  admin_group: pkg-admins
+  secure_cookies: true
+  session_idle: 8h
+  emergency_admin: rescue-admin
+  emergency_networks: ["CHANGE_ME/24"]
+  local:
+    enabled: true
+  oidc:
+    enabled: false
+    issuer: "https://CHANGE_ME-sso.example.com/realms/corp"
+    client_id: packhouse
+    scopes: [openid, profile, email, groups]
+    display_name: "SSO"
+log:
+  level: info
+  format: json
