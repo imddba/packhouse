@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/aws/retry"
 	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager"
@@ -24,13 +26,16 @@ import (
 )
 
 type Options struct {
-	Endpoint  string
-	Region    string
-	AccessKey string
-	SecretKey string
-	HTTP      *http.Client
-	Clock     clock.Clock
-	Metrics   *obs.Metrics
+	Endpoint        string
+	Region          string
+	AccessKey       string
+	SecretKey       string
+	HTTP            *http.Client
+	Clock           clock.Clock
+	Metrics         *obs.Metrics
+	ConnectTimeout  time.Duration
+	ResponseTimeout time.Duration
+	MaxAttempts     int
 }
 
 type Store struct {
@@ -50,10 +55,17 @@ func New(o Options) *Store {
 	if o.HTTP != nil {
 		cfg.HTTPClient = o.HTTP
 	} else {
-		cfg.HTTPClient = awshttp.NewBuildableClient().WithTransportOptions(func(t *http.Transport) {
+		cfg.HTTPClient = awshttp.NewBuildableClient().WithDialerOptions(func(d *net.Dialer) {
+			d.Timeout = durationOr(o.ConnectTimeout, 5*time.Second)
+		}).WithTransportOptions(func(t *http.Transport) {
 			t.MaxIdleConnsPerHost = 64
-			t.ResponseHeaderTimeout = 60 * time.Second
+			t.TLSHandshakeTimeout = durationOr(o.ConnectTimeout, 5*time.Second)
+			t.ResponseHeaderTimeout = durationOr(o.ResponseTimeout, 20*time.Second)
 		})
+	}
+	if o.MaxAttempts > 0 {
+		attempts := o.MaxAttempts
+		cfg.Retryer = func() aws.Retryer { return retry.AddWithMaxAttempts(retry.NewStandard(), attempts) }
 	}
 	client := s3.NewFromConfig(cfg, func(so *s3.Options) {
 		so.BaseEndpoint = aws.String(o.Endpoint)
@@ -72,6 +84,13 @@ func New(o Options) *Store {
 			to.Concurrency = 4
 		}),
 	}
+}
+
+func durationOr(d, fallback time.Duration) time.Duration {
+	if d > 0 {
+		return d
+	}
+	return fallback
 }
 
 func result(err error) string {

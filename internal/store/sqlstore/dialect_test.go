@@ -1,10 +1,16 @@
 package sqlstore
 
 import (
+	"context"
+	"database/sql/driver"
 	"errors"
+	"fmt"
+	"io"
 	"io/fs"
+	"net"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	mysqldriver "github.com/go-sql-driver/mysql"
@@ -110,5 +116,24 @@ func TestMigrationVersionsMatchAcrossDrivers(t *testing.T) {
 	pg, my := versions(Postgres), versions(MySQL)
 	if !slices.Equal(pg, my) {
 		t.Fatalf("migration versions differ: postgres %v, mysql %v", pg, my)
+	}
+}
+
+func TestTranslateReportsUnreachableDatabasesAsUnavailable(t *testing.T) {
+	cases := []struct {
+		err  error
+		want apperr.Code
+	}{
+		{&net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}, apperr.Unavailable},
+		{fmt.Errorf("query: %w", driver.ErrBadConn), apperr.Unavailable},
+		{mysqldriver.ErrInvalidConn, apperr.Unavailable},
+		{fmt.Errorf("read: %w", io.ErrUnexpectedEOF), apperr.Unavailable},
+		{context.DeadlineExceeded, apperr.Unavailable},
+		{errors.New("syntax error"), apperr.Internal},
+	}
+	for _, c := range cases {
+		if err := translate(c.err, "asset"); !apperr.Is(err, c.want) {
+			t.Errorf("translate(%v) = %v, want %s", c.err, err, c.want)
+		}
 	}
 }

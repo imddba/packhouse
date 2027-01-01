@@ -92,6 +92,7 @@ func New(o Options) (*App, error) {
 	metrics.Registry.MustRegister(collectors.NewDBStatsCollector(store.DB(), cfg.Database.Driver))
 	blobs := s3store.New(s3store.Options{
 		Endpoint: cfg.S3.Endpoint, Region: cfg.S3.Region, AccessKey: cfg.S3.AccessKey, SecretKey: cfg.S3.SecretKey,
+		ConnectTimeout: cfg.S3.ConnectTimeout, ResponseTimeout: cfg.S3.ResponseTimeout, MaxAttempts: cfg.S3.MaxAttempts,
 		Clock: o.Clock, Metrics: metrics,
 	})
 	upstreams := engine.NewUpstreams(o.Clock, o.Transport)

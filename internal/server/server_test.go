@@ -232,6 +232,17 @@ func TestReadyzReportsDatabaseAndDistinctBuckets(t *testing.T) {
 	}
 }
 
+func TestReadyzFailsWhenNoBucketIsReachable(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, fakePinger{}, testPortal())
+	for _, b := range []string{"hosted", "npm", "cache"} {
+		h.blobs.missing[b] = true
+	}
+	if w := h.do(http.MethodGet, "/readyz"); w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("readyz with storage down = %d %s", w.Code, w.Body.String())
+	}
+}
+
 type countingPinger struct{ calls *int }
 
 func (p countingPinger) Ping(context.Context) error {

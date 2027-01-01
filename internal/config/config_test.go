@@ -36,7 +36,7 @@ func TestLoadAppliesDefaultsAndRequiredEnvironment(t *testing.T) {
 	want := Config{
 		HTTP:     HTTP{Listen: ":8080", BaseURL: "http://localhost:8080", ShutdownTimeout: 30 * time.Second, DrainDelay: 10 * time.Second, TrustedProxies: []string{}},
 		Database: Database{Driver: "postgres", DSN: "postgres://db/packhouse", MaxOpenConns: 20, QueryTimeout: 5 * time.Second},
-		S3:       S3{Endpoint: "http://s3:8333", Region: "us-east-1", BucketPrefix: "pkg-"},
+		S3:       S3{Endpoint: "http://s3:8333", Region: "us-east-1", BucketPrefix: "pkg-", ConnectTimeout: 5 * time.Second, ResponseTimeout: 20 * time.Second, MaxAttempts: 3},
 		Auth: Auth{
 			AdminGroup: "pkg-admins", SessionIdle: 8 * time.Hour, PasswordMinLength: 12, LockoutThreshold: 5,
 			LockoutDuration: 15 * time.Minute, SecureCookies: true, EmergencyNetworks: []string{},
