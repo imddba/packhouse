@@ -27,7 +27,7 @@ package_name() { printf 'com.example.trylib.l%03d' "$1"; }
 
 exists() {
   local a="$1" v="$2" code
-  code="$(curl -sS -o /dev/null -w '%{http_code}' -u "token:$PKG_TOKEN" "$PKG_URL/repository/$hosted/$group_path/$a/$v/$a-$v.pom")"
+  code="$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -u "token:$PKG_TOKEN" "$PKG_URL/repository/$hosted/$group_path/$a/$v/$a-$v.pom")"
   case "$code" in
     200) return 0 ;;
     404) return 1 ;;
@@ -91,6 +91,7 @@ public final class $cls {
 EOF
 }
 
+echo "-- checking $((COUNT * VERSIONS)) package version(s) in $hosted"
 uploaded=0
 skipped=0
 for ((j = 0; j < VERSIONS; j++)); do
@@ -169,6 +170,7 @@ EOF
 } >"$main_dir/Main.java"
 
 echo "-- building an application that depends on $COUNT package(s) at $latest through $group with an empty local repository"
+echo "-- Maven plugins$([ "$PUBLIC" = 1 ] && echo " and commons-lang3") come through the maven-central proxy; the first run is slow or times out when its upstream is unreachable (point maven-central at a reachable mirror)"
 app_repo="$work/app-m2"
 (cd "$app" && mvn_run "$app_repo" compile dependency:build-classpath -Dmdep.outputFile=classpath.txt)
 output="$(java -cp "$app/target/classes:$(cat "$app/classpath.txt")" com.example.tryapp.Main)"

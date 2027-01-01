@@ -23,7 +23,7 @@ pkg() { printf 'lib%03d' "$1"; }
 
 exists() {
   local m="$1" v="$2" code
-  code="$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $PKG_TOKEN" "$PKG_URL/repository/$hosted/$m/@v/$v.mod")"
+  code="$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $PKG_TOKEN" "$PKG_URL/repository/$hosted/$m/@v/$v.mod")"
   case "$code" in
     200) return 0 ;;
     404 | 410) return 1 ;;
@@ -31,6 +31,7 @@ exists() {
   esac
 }
 
+echo "-- checking $((COUNT * VERSIONS)) module version(s) in $hosted"
 uploaded=0
 skipped=0
 for ((j = 0; j < VERSIONS; j++)); do
@@ -46,11 +47,12 @@ for ((j = 0; j < VERSIONS; j++)); do
     mkdir -p "$dir"
     printf 'module %s\n\ngo 1.22\n' "$m" >"$dir/go.mod"
     printf 'package %s\n\nfunc Hello() string {\n\treturn "%s %s"\n}\n' "$p" "$m" "$v" >"$dir/$p.go"
+    echo "-- publishing $m@$v"
     PKG_TOKEN="$PKG_TOKEN" "$TRY_PACKHOUSE" go-publish --repository "$PKG_URL/repository/$hosted/" --dir "$dir" --version "$v" >/dev/null
     uploaded=$((uploaded + 1))
   done
 done
-[ "$uploaded" -gt 0 ] && echo "-- published $uploaded module version(s) to $hosted"
+echo "-- published $uploaded, skipped $skipped existing module version(s)"
 
 latest="v1.0.$((VERSIONS - 1))"
 app="$work/app"
@@ -78,6 +80,9 @@ mkdir -p "$app"
 } >"$app/main.go"
 
 echo "-- building an application that depends on $COUNT module(s) at $latest through $group with an empty module cache"
+if [ "$PUBLIC" = 1 ]; then
+  echo "-- it also needs github.com/google/uuid: on first use Packhouse fetches it and its checksum from the go-proxy upstream, which is slow or times out when the upstream is unreachable (use PUBLIC=0, or point go-proxy at a reachable mirror)"
+fi
 export GOMODCACHE="$work/modcache"
 (cd "$app" && go mod tidy && go build -o "$work/try-app" .)
 output="$("$work/try-app")"

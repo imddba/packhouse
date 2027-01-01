@@ -73,6 +73,7 @@ make try PKG_URL=http://10.0.0.5:8080     # 对其他服务执行
 - 第一次执行会用管理员账号创建一个 7 天有效的 Token，缓存在 `.cache/try/`。管理员改过初始密码后用 `PKG_ADMIN_PASSWORD=<新密码>` 传入，或者直接用 `PKG_TOKEN=<有读写权限的 Token>`。
 - 测试包在内部命名空间 `com.example.try`（Maven）和 `example.com/try/`（Go）下，命令会自动登记，离线也能发布。
 - 第一次执行时 Packhouse 需要从公网拉取 Maven 插件和公网依赖，会慢一些，之后走 Packhouse 的代理缓存。
+- 访问不到 `proxy.golang.org`、`sum.golang.org` 或 Maven Central 时，第一次执行会一直等到超时。可以在门户“管理 → 仓库”里把 `go-proxy` 的上游改成 `https://goproxy.cn`、校验库地址改成 `https://goproxy.cn/sumdb/sum.golang.org`，把 `maven-central` 的上游改成 `https://maven.aliyun.com/repository/public`；或者用 `PUBLIC=0` 跳过公网依赖（Maven 插件仍要经 `maven-central` 下载）。Docker Hub 慢时给 OrbStack 或 Docker Desktop 配置镜像加速。
 - 每种格式的镜像和脚本在 `dev/try/formats/<格式>/`，新增格式时加一个目录即可。
 
 ## 文档

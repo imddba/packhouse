@@ -162,7 +162,13 @@ for f in "${formats[@]}"; do
   ok=1
   if [ "$runner" = docker ]; then
     image="packhouse-try-$f"
-    "$docker_bin" build -q -t "$image" "$dir" >/dev/null || fail "building image $image failed"
+    if "$docker_bin" image inspect "$image" >/dev/null 2>&1; then
+      "$docker_bin" build -q -t "$image" "$dir" >/dev/null || fail "building image $image failed"
+    else
+      echo "-- building image $image; the first run downloads its base image from Docker Hub"
+      "$docker_bin" build --progress=plain -t "$image" "$dir" || fail "building image $image failed"
+    fi
+    echo "-- starting container $image"
     "$docker_bin" run --rm --add-host=host.docker.internal:host-gateway \
       --user "$(id -u):$(id -g)" -e HOME=/tmp \
       -e PKG_URL="$container_url" -e PKG_TOKEN="$token" \
