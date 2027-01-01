@@ -29,6 +29,7 @@ module="$(go list -m)"
 all_go=0
 web=0
 openapi=0
+monitoring=0
 seeds=()
 
 package_of() {
@@ -48,6 +49,7 @@ for f in "${changed[@]}"; do
     go.mod | go.sum | mise.toml | .golangci.yml | .golangci.yaml | Makefile) all_go=1 ;;
     api/openapi.yaml) openapi=1 ;;
     web/*) web=1 ;;
+    deploy/monitoring/*) monitoring=1 ;;
     *.md | docs/* | dev/* | deploy/* | test/e2e/*) ;;
     *)
       p="$(package_of "$f")"
@@ -120,6 +122,11 @@ if [ "${#packages[@]}" -gt 0 ]; then
   fi
   step "integration tests ($db)"
   PKG_TEST_DB="$db" go test -tags integration -count=1 "${packages[@]}"
+fi
+
+if [ "$monitoring" = 1 ]; then
+  step "promtool checks on deploy/monitoring"
+  make -s lint-monitoring
 fi
 
 if [ "$web" = 1 ]; then

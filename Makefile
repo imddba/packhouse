@@ -43,7 +43,7 @@ PACKHOUSE := $(PACKHOUSE_ENV) go run ./cmd/packhouse --config $(DEV_CONFIG)
 
 .PHONY: help setup dev deps-up down reset gen fmt lint lint-go lint-web test test-go test-web \
 	test-integration test-e2e test-e2e-ci test-upgrade test-rolling-upgrade test-deploy test-plans test-faults test-nexus test-portal-e2e try cover cover-unit cover-integration cover-report verify check build build-web build-go migrate-new list-formats \
-	migrate bootstrap gen-check tidy-check api-compat lint-shell lint-workflows vulncheck release release-snapshot
+	migrate bootstrap gen-check tidy-check api-compat lint-shell lint-workflows lint-monitoring vulncheck release release-snapshot
 
 help: ## List targets
 	@grep -hE '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -105,7 +105,7 @@ fmt: ## Format Go and frontend code
 	golangci-lint fmt ./...
 	pnpm --dir web fmt
 
-lint: lint-go lint-web lint-shell lint-workflows ## Run all static checks
+lint: lint-go lint-web lint-shell lint-workflows lint-monitoring ## Run all static checks
 	go run ./tools/commentlint .
 
 lint-shell: ## shellcheck the deployment, test and development scripts
@@ -113,6 +113,11 @@ lint-shell: ## shellcheck the deployment, test and development scripts
 
 lint-workflows: ## actionlint the GitHub Actions workflows
 	actionlint
+
+lint-monitoring: ## promtool checks for the Prometheus configuration, alert rules and their tests
+	promtool check config deploy/monitoring/prometheus.yml
+	promtool check rules deploy/monitoring/alerts.yml
+	promtool test rules deploy/monitoring/alerts_test.yml
 
 lint-go:
 	golangci-lint run --build-tags integration ./...

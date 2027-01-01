@@ -53,7 +53,7 @@ Makefile 是唯一入口，`make help` 列出全部目标。
 | `make setup` | 安装 mise 固定的工具、Go 和前端依赖、Git 钩子 |
 | `make dev` | 启动依赖、迁移、bootstrap，然后启动后端和 Vite |
 | `make gen` | 由 `api/openapi.yaml` 生成后端和前端代码 |
-| `make fmt` / `make lint` | 格式化 / 全部静态检查，含 commentlint、shellcheck、actionlint |
+| `make fmt` / `make lint` | 格式化 / 全部静态检查，含 commentlint、shellcheck、actionlint、promtool |
 | `make test` | 单元测试（不需要数据库） |
 | `make test-integration` | 集成测试，需要 PostgreSQL、MySQL 与 S3；默认两种数据库各跑一遍，`DB=postgres` 或 `DB=mysql` 只跑一种 |
 | `make test-e2e FORMAT=maven` | 用真实客户端对运行中的服务做协议端到端测试 |
@@ -69,7 +69,7 @@ Makefile 是唯一入口，`make help` 列出全部目标。
 | `make vulncheck` | govulncheck 和 osv-scanner 扫描 Go 与前端依赖的已知漏洞（每日构建运行） |
 | `make try` | 在 Docker 容器里用真实客户端发布测试包、安装、发布新版本、升级，可反复执行；`FORMAT`、`COUNT`、`PUBLIC=0`、`RUNNER=host` 见 README |
 | `make cover` | 合并覆盖率并按 `coverage.thresholds` 判断 |
-| `make verify` | 只检查相对 `origin/main` 改动过的部分：改动文件的注释检查，受影响的包（含依赖它们的包）的 lint、单元测试和集成测试，改了规范就查生成代码，改了门户就跑门户检查；`DB` 默认 mysql，`DEPENDENTS=0` 只测改动的包本身，`BASE=<提交>` 换比较基准 |
+| `make verify` | 只检查相对 `origin/main` 改动过的部分：改动文件的注释检查，受影响的包（含依赖它们的包）的 lint、单元测试和集成测试，改了规范就查生成代码，改了门户就跑门户检查，改了 `deploy/monitoring/` 就跑 promtool；`DB` 默认 mysql，`DEPENDENTS=0` 只测改动的包本身，`BASE=<提交>` 换比较基准 |
 | `make check` | 全部检查，等于 CI 在每次推送时执行的内容；CI 把它拆成 lint、单元测试、两种数据库的集成测试几个并行任务，最后合并覆盖率 |
 | `make build` | 构建前端并嵌入，产出 `bin/packhouse` |
 | `make release-snapshot` | 用 GoReleaser 构建部署包和校验和到 `dist/`，不打标签 |

@@ -7,12 +7,7 @@
 | `alerts_test.yml` | 告警规则的 promtool 单元测试 |
 | `grafana/*.json` | Grafana 看板：总览、按仓库、代理与上游、后台任务、数据库和 S3；导入时选择 Prometheus 数据源 |
 
-检查规则：
-
-```sh
-mise exec aqua:prometheus/prometheus@3 -- promtool check config deploy/monitoring/prometheus.yml
-mise exec aqua:prometheus/prometheus@3 -- promtool test rules deploy/monitoring/alerts_test.yml
-```
+检查规则：`make lint-monitoring`，依次执行 `promtool check config`、`promtool check rules` 和 `promtool test rules`。它是 `make lint` 的一部分，CI 的 lint 任务也会执行；promtool 的版本由 `mise.toml` 固定。
 
 `internal/obs` 的单元测试检查告警规则和看板里用到的每个指标名和标签都是服务实际注册的，每条告警在运维手册里都有小节，所以改指标时这里会一起失败。
 
