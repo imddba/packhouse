@@ -1,4 +1,4 @@
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Eraser, Pencil, Plus, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
@@ -56,6 +56,16 @@ export function AdminRepositoriesPage() {
                       <MigrationStateBadge state={r.migration_state} />
                     </TableCell>
                     <TableCell className="text-right">
+                      {r.type === "group" ? null : (
+                        <Link
+                          className={buttonVariants({ variant: "ghost", size: "icon" })}
+                          aria-label={t("cleanup.link", { name: r.name })}
+                          title={t("cleanup.link", { name: r.name })}
+                          to={`/admin/repositories/${encodeURIComponent(r.name)}/cleanup`}
+                        >
+                          <Eraser />
+                        </Link>
+                      )}
                       <Link
                         className={buttonVariants({ variant: "ghost", size: "icon" })}
                         aria-label={t("common.edit")}

@@ -24,6 +24,9 @@ type Db = {
   requests: { method: string; path: string; body?: unknown; headers: Headers }[];
   systemInfo: Schemas["SystemInfo"];
   authSettings: Schemas["AuthSettings"];
+  jobs: Schemas["Job"][];
+  orphanReport: Schemas["OrphanReport"] | null;
+  cleanupPolicies: Schemas["CleanupPolicy"][];
 };
 
 const now = "2026-12-31T10:00:00Z";
@@ -489,6 +492,105 @@ function initial(): Db {
       oidc_configured: true,
       emergency_admin: "rescue",
     },
+    jobs: [
+      {
+        name: "recycle",
+        schedule: "every 1h0m0s",
+        running: false,
+        next_run_at: now,
+        last_started_at: now,
+        last_finished_at: now,
+        last_result: "succeeded",
+        last_items: 12,
+        last_duration_ms: 1500,
+        last_summary: { deleted: 12, bytes: 4096 },
+      },
+      {
+        name: "metadata_export",
+        schedule: "daily at 03:00 Local",
+        running: true,
+        owner: "node-a",
+        lease_until: now,
+        last_started_at: now,
+        last_result: "failed",
+        last_error: "storage unavailable",
+        last_report: "pkg-meta/metadata/x.json.gz",
+        last_items: 0,
+        last_duration_ms: 20,
+        last_summary: {},
+      },
+      {
+        name: "orphan_scan",
+        schedule: "weekly on Sunday at 03:00 Local",
+        running: false,
+        requested_at: now,
+        next_run_at: now,
+        last_items: 0,
+        last_duration_ms: 0,
+        last_summary: {},
+      },
+      {
+        name: "reindex",
+        schedule: "on demand",
+        running: false,
+        last_items: 0,
+        last_duration_ms: 0,
+        last_summary: {},
+      },
+    ],
+    orphanReport: {
+      key: "reports/orphans/orphans-20261231T030000Z.json",
+      generated_at: now,
+      buckets: ["pkgt-maven-hosted"],
+      scanned: 120,
+      orphans: 2,
+      orphan_bytes: 3072,
+      truncated: false,
+      items: [
+        {
+          bucket: "pkgt-maven-hosted",
+          key: "maven-releases/com/x/orphan.jar",
+          size: 1024,
+          last_modified: now,
+          reason: "not_indexed",
+        },
+        {
+          bucket: "pkgt-maven-hosted",
+          key: "retired/y.jar",
+          size: 2048,
+          last_modified: now,
+          reason: "unknown_repository",
+        },
+      ],
+    },
+    cleanupPolicies: [
+      {
+        id: 1,
+        repository: "maven-releases",
+        name: "keep five",
+        enabled: false,
+        rules: { keep_latest: 5, exclude_versions: ["1.*"] },
+        created_by: "admin",
+        last_run_deleted: 0,
+        last_run_bytes: 0,
+        created_at: now,
+        updated_at: now,
+      },
+      {
+        id: 2,
+        repository: "maven-releases",
+        name: "old snapshots",
+        enabled: true,
+        rules: { older_than_days: 30, release_type: "snapshot", min_keep: 2 },
+        created_by: "admin",
+        previewed_at: now,
+        last_run_at: now,
+        last_run_deleted: 3,
+        last_run_bytes: 2048,
+        created_at: now,
+        updated_at: now,
+      },
+    ],
   };
 }
 
@@ -889,6 +991,98 @@ const handlers = [
     const cursor = new URL(request.url).searchParams.get("cursor");
     if (cursor) return HttpResponse.json({ items: db.deliveries.slice(1) });
     return HttpResponse.json({ items: db.deliveries.slice(0, 1), next_cursor: "d2" });
+  }),
+  http.get("*/api/v1/jobs", () => HttpResponse.json({ items: db.jobs })),
+  http.post("*/api/v1/jobs/:job/run", ({ params }) => {
+    const job = db.jobs.find((j) => j.name === params.job);
+    if (!job) return err(404, "not_found", "job not found");
+    if (job.running) return err(409, "conflict", "job is running");
+    job.requested_at = now;
+    return HttpResponse.json(job, { status: 202 });
+  }),
+  http.post("*/api/v1/reindex", async ({ request }) => {
+    const body = (await request.json()) as Schemas["ReindexInput"];
+    if (body.repositories?.includes("maven-central"))
+      return err(400, "invalid_argument", "only hosted repositories can be reindexed");
+    const job = db.jobs.find((j) => j.name === "reindex")!;
+    job.requested_at = now;
+    return HttpResponse.json(job, { status: 202 });
+  }),
+  http.get("*/api/v1/orphans", () =>
+    db.orphanReport ? HttpResponse.json(db.orphanReport) : err(404, "not_found", "no orphan report"),
+  ),
+  http.post("*/api/v1/orphans/delete", () => {
+    const report = db.orphanReport!;
+    const bytes = report.items.reduce((n, o) => n + o.size, 0);
+    const deleted = report.items.length;
+    db.orphanReport = { ...report, items: [], orphans: 0, orphan_bytes: 0 };
+    return HttpResponse.json({ report: report.key, deleted, bytes, kept: 0 });
+  }),
+  http.get("*/api/v1/repositories/:name/cleanup-policies", ({ params }) => {
+    const items = db.cleanupPolicies.filter((p) => p.repository === params.name);
+    const repo = db.repositories.find((r) => r.name === params.name);
+    const defaults = repo?.type === "proxy" && items.length === 0 ? { not_downloaded_days: 180 } : undefined;
+    return HttpResponse.json({ items, default_rules: defaults });
+  }),
+  http.post("*/api/v1/repositories/:name/cleanup-policies", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["CleanupPolicyInput"];
+    if (Object.keys(body.rules).length === 0)
+      return err(400, "invalid_argument", "a hosted repository policy needs at least one rule");
+    const policy: Schemas["CleanupPolicy"] = {
+      id: 10 + db.cleanupPolicies.length,
+      repository: String(params.name),
+      name: body.name,
+      enabled: false,
+      rules: body.rules,
+      created_by: "admin",
+      last_run_deleted: 0,
+      last_run_bytes: 0,
+      created_at: now,
+      updated_at: now,
+    };
+    db.cleanupPolicies.push(policy);
+    return HttpResponse.json(policy, { status: 201 });
+  }),
+  http.put("*/api/v1/cleanup-policies/:id", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["CleanupPolicyInput"];
+    const policy = db.cleanupPolicies.find((p) => p.id === Number(params.id))!;
+    Object.assign(policy, { name: body.name, rules: body.rules, enabled: false, previewed_at: undefined });
+    return HttpResponse.json(policy);
+  }),
+  http.delete("*/api/v1/cleanup-policies/:id", ({ params }) => {
+    db.cleanupPolicies = db.cleanupPolicies.filter((p) => p.id !== Number(params.id));
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.post("*/api/v1/cleanup-policies/:id/preview", ({ params }) => {
+    const policy = db.cleanupPolicies.find((p) => p.id === Number(params.id))!;
+    policy.previewed_at = now;
+    const proxy = db.repositories.find((r) => r.name === policy.repository)?.type === "proxy";
+    const items: Schemas["CleanupCandidate"][] = proxy
+      ? [{ path: "org/ext/a/1.0/a-1.0.jar", files: 1, size: 100, since: now }]
+      : [
+          {
+            package: "com.company:lib",
+            version: "2.0.0",
+            files: 2,
+            size: 2048,
+            since: now,
+            last_downloaded_at: now,
+          },
+          { package: "com.company:lib", version: "2.1.0", files: 2, size: 1024, since: now },
+        ];
+    return HttpResponse.json({ items, total: items.length + 1, total_bytes: 4096, truncated: true });
+  }),
+  http.post("*/api/v1/cleanup-policies/:id/enable", ({ params }) => {
+    const policy = db.cleanupPolicies.find((p) => p.id === Number(params.id))!;
+    if (!policy.previewed_at)
+      return err(409, "conflict", "preview the files this policy deletes before enabling it");
+    policy.enabled = true;
+    return HttpResponse.json(policy);
+  }),
+  http.post("*/api/v1/cleanup-policies/:id/disable", ({ params }) => {
+    const policy = db.cleanupPolicies.find((p) => p.id === Number(params.id))!;
+    policy.enabled = false;
+    return HttpResponse.json(policy);
   }),
 ];
 

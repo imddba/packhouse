@@ -7,7 +7,9 @@ import { RequireSession } from "@/components/guards";
 import { AdminLayout, Layout } from "@/components/layout";
 import { Empty } from "@/components/page";
 import { AdminAuditPage } from "@/pages/admin-audit";
+import { AdminCleanupPage } from "@/pages/admin-cleanup";
 import { AdminGrantsPage } from "@/pages/admin-grants";
+import { AdminJobsPage } from "@/pages/admin-jobs";
 import { AdminMigrationPage } from "@/pages/admin-migration";
 import { AdminMigrationsPage, NewMigrationPage } from "@/pages/admin-migrations";
 import { AdminRepositoriesPage } from "@/pages/admin-repositories";
@@ -85,6 +87,7 @@ export const routes: RouteObject[] = [
           { path: "repositories", element: <AdminRepositoriesPage /> },
           { path: "repositories/new", element: <NewRepositoryPage /> },
           { path: "repositories/:name/edit", element: <EditRepositoryPage /> },
+          { path: "repositories/:name/cleanup", element: <AdminCleanupPage /> },
           { path: "users", element: <AdminUsersPage /> },
           { path: "grants", element: <AdminGrantsPage /> },
           { path: "webhooks", element: <AdminWebhooksPage /> },
@@ -92,6 +95,7 @@ export const routes: RouteObject[] = [
           { path: "migrations/new", element: <NewMigrationPage /> },
           { path: "migrations/:id", element: <AdminMigrationPage /> },
           { path: "audit", element: <AdminAuditPage /> },
+          { path: "jobs", element: <AdminJobsPage /> },
         ],
       },
       { path: "*", element: <NotFound /> },
