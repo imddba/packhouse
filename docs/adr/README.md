@@ -44,3 +44,4 @@
 | [0043](0043-security-review-fixes.md) | 上线前安全自查的修正 | 已接受 |
 | [0050](0050-multi-replica-and-fault-tests.md) | 多副本测试和故障注入 | 已接受 |
 | [0051](0051-query-plan-checks.md) | 执行计划检查和 1.0 的性能取舍 | 已接受 |
+| [0052](0052-rolling-upgrade-test.md) | 滚动升级测试 | 已接受 |

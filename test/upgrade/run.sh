@@ -5,6 +5,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 # shellcheck source=SCRIPTDIR/../e2e/lib.sh
 . "$root/test/e2e/lib.sh"
+# shellcheck source=SCRIPTDIR/lib.sh
+. "$here/lib.sh"
 
 db="${DB:-postgres}"
 e2e_setup_path "$root"
@@ -14,26 +16,7 @@ new_bin="$(cd "$(dirname "$new_bin")" && pwd)/$(basename "$new_bin")"
 
 step() { echo "== $*"; }
 
-pick_old_ref() {
-  local tag base
-  if [ -n "${UPGRADE_FROM:-}" ]; then
-    printf '%s' "$UPGRADE_FROM"
-    return
-  fi
-  tag="$(git -C "$root" describe --tags --abbrev=0 --match 'v[0-9]*' HEAD^ 2>/dev/null || true)"
-  if [ -n "$tag" ]; then
-    printf '%s' "$tag"
-    return
-  fi
-  base="$(git -C "$root" merge-base HEAD origin/main 2>/dev/null || true)"
-  if [ -n "$base" ] && [ "$base" != "$(git -C "$root" rev-parse HEAD)" ]; then
-    printf '%s' "$base"
-    return
-  fi
-  git -C "$root" rev-parse "HEAD~${UPGRADE_DEPTH:-10}" 2>/dev/null || git -C "$root" rev-list --max-parents=0 HEAD | tail -n 1
-}
-
-old_ref="$(pick_old_ref)"
+old_ref="$(pick_old_ref "$root")"
 old_commit="$(git -C "$root" rev-parse --short "$old_ref^{commit}")"
 stamp="$(date +%s)$$"
 name="pkg_upgrade_$stamp"
@@ -56,8 +39,7 @@ cleanup() {
 trap cleanup EXIT
 
 step "building the old release $old_ref ($old_commit)"
-git -C "$root" worktree add --detach "$old_tree" "$old_commit" >/dev/null 2>&1
-(cd "$old_tree" && CGO_ENABLED=0 go build -trimpath -ldflags "-X example.com/packhouse/internal/buildinfo.Version=old-$old_commit" -o "$work/packhouse-old" ./cmd/packhouse)
+build_old_release "$root" "$old_commit" "$old_tree" "$work/packhouse-old"
 old_bin="$work/packhouse-old"
 
 formats=()
