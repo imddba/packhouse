@@ -79,7 +79,8 @@ config_listen_port() {
   local listen
   listen="$(sed -n '/^http:/,/^[^[:space:]]/ s/^[[:space:]]*listen:[[:space:]]*"\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' "$PKG_CONFIG" 2>/dev/null | head -n 1)"
   listen="${PKG_HTTP_LISTEN:-$listen}"
-  printf '%s' "${listen##*:}" | sed 's/^$/8080/'
+  listen="${listen##*:}"
+  printf '%s' "${listen:-8080}"
 }
 
 local_url() {
