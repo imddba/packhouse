@@ -1034,7 +1034,7 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /** @enum {string} */
-        ErrorCode: "not_found" | "conflict" | "invalid_argument" | "unauthenticated" | "forbidden" | "payload_too_large" | "method_not_allowed" | "unavailable" | "bad_gateway" | "account_locked" | "password_change_required" | "checksum_mismatch" | "internal";
+        ErrorCode: "not_found" | "conflict" | "invalid_argument" | "unauthenticated" | "forbidden" | "payload_too_large" | "method_not_allowed" | "unavailable" | "bad_gateway" | "account_locked" | "password_change_required" | "checksum_mismatch" | "rate_limited" | "internal";
         Error: {
             code: components["schemas"]["ErrorCode"];
             message: string;

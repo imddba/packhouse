@@ -23,6 +23,7 @@ import (
 	"example.com/packhouse/internal/api"
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/auth"
+	"example.com/packhouse/internal/clientaddr"
 	"example.com/packhouse/internal/clock"
 	"example.com/packhouse/internal/engine"
 	"example.com/packhouse/internal/format"
@@ -39,17 +40,19 @@ type Pinger interface {
 }
 
 type Deps struct {
-	Logger  *slog.Logger
-	Metrics *obs.Metrics
-	Clock   clock.Clock
-	Repos   *engine.RepoCache
-	Blobs   engine.Blobs
-	DB      Pinger
-	Auth    *auth.Service
-	API     *api.Server
-	Formats *format.Registry
-	Nexus   Nexus
-	Portal  fs.FS
+	Logger     *slog.Logger
+	Metrics    *obs.Metrics
+	Clock      clock.Clock
+	Repos      *engine.RepoCache
+	Blobs      engine.Blobs
+	DB         Pinger
+	Auth       *auth.Service
+	API        *api.Server
+	Formats    *format.Registry
+	Nexus      Nexus
+	Portal     fs.FS
+	ClientAddr clientaddr.Resolver
+	Limits     Limits
 }
 
 type Server struct {
@@ -71,14 +74,14 @@ func (s *Server) Draining() bool {
 
 func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
-	r.Use(s.requestID, s.recoverer, s.accessLog)
+	r.Use(s.requestID, s.clientAddress, s.recoverer, s.accessLog)
 	r.Get("/healthz", s.healthz)
 	r.Get("/readyz", s.readyz)
 	r.Handle("/metrics", promhttp.HandlerFor(s.d.Metrics.Registry, promhttp.HandlerOpts{}))
 	r.Handle("/repository/*", http.HandlerFunc(s.repository))
 	r.Handle("/repository", http.RedirectHandler("/", http.StatusFound))
 	apiHandler := s.d.API.Handler()
-	r.Handle("/api/*", s.apiIdentity(apiHandler))
+	r.Handle("/api/*", s.limitAPI(s.apiIdentity(apiHandler)))
 	r.Handle("/*", s.portal())
 	return r
 }
@@ -173,7 +176,7 @@ func (s *Server) accessLog(next http.Handler) http.Handler {
 			s.d.Logger.InfoContext(r.Context(), "request",
 				obs.FieldRequestID, obs.RequestID(r.Context()), obs.FieldMethod, r.Method, obs.FieldPath, r.URL.Path,
 				obs.FieldStatus, rec.status, obs.FieldDurationMS, elapsed.Milliseconds(), obs.FieldRepo, info.repo,
-				obs.FieldUser, info.user, obs.FieldRemote, r.RemoteAddr, "bytes", rec.bytes)
+				obs.FieldUser, info.user, obs.FieldRemote, clientaddr.From(r), "bytes", rec.bytes)
 		}()
 		next.ServeHTTP(rec, r.WithContext(context.WithValue(r.Context(), routeKey{}, info)))
 	})
@@ -268,7 +271,11 @@ func (s *Server) apiIdentity(next http.Handler) http.Handler {
 		if sid, ok := s.sessionIdentity(r); ok {
 			id = sid
 		} else if bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
-			p, err := s.d.Auth.TokenPrincipal(r.Context(), strings.TrimSpace(bearer))
+			p, throttled, err := s.tokenPrincipal(r, strings.TrimSpace(bearer))
+			if throttled != nil {
+				writeThrottledAPI(w, r, throttled)
+				return
+			}
 			if err != nil {
 				writeAPIError(w, r, err)
 				return
@@ -324,7 +331,11 @@ func (s *Server) repository(w http.ResponseWriter, r *http.Request) {
 	}
 	who := engine.Anonymous()
 	if token := adapter.ExtractToken(r); token != "" {
-		principal, err := s.d.Auth.TokenPrincipal(r.Context(), token)
+		principal, throttled, err := s.tokenPrincipal(r, token)
+		if throttled != nil {
+			writeThrottledRepository(w, throttled)
+			return
+		}
 		if err != nil {
 			h.Set("WWW-Authenticate", `Basic realm="packhouse"`)
 			http.Error(w, apperr.MessageOf(err), http.StatusUnauthorized)

@@ -32,6 +32,7 @@
     "account_locked": "Too many failed attempts, the account is temporarily locked",
     "password_change_required": "Please change your password first",
     "checksum_mismatch": "Checksum mismatch",
+    "rate_limited": "Too many attempts from your address, please retry later",
     "internal": "Internal server error"
   },
   "validation": { "required": "Required", "minLength": "At least {{count}} characters" },

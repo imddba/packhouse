@@ -34,7 +34,7 @@ func TestLoadAppliesDefaultsAndRequiredEnvironment(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 	want := Config{
-		HTTP:     HTTP{Listen: ":8080", BaseURL: "http://localhost:8080", ShutdownTimeout: 30 * time.Second, DrainDelay: 10 * time.Second},
+		HTTP:     HTTP{Listen: ":8080", BaseURL: "http://localhost:8080", ShutdownTimeout: 30 * time.Second, DrainDelay: 10 * time.Second, TrustedProxies: []string{}},
 		Database: Database{Driver: "postgres", DSN: "postgres://db/packhouse", MaxOpenConns: 20, QueryTimeout: 5 * time.Second},
 		S3:       S3{Endpoint: "http://s3:8333", Region: "us-east-1", BucketPrefix: "pkg-"},
 		Auth: Auth{
@@ -253,6 +253,7 @@ func withJobDefaults(c *Config) {
 	c.Export = MetadataExport{Enabled: true, Retention: 30 * 24 * time.Hour}
 	c.Orphans = OrphanScan{Enabled: true, MinAge: 24 * time.Hour, ReportLimit: 10000}
 	c.Scrub = Scrub{Enabled: true, SampleSize: 1000}
+	c.RateLimit = RateLimit{Enabled: true, Replicas: 1, LoginPerMinute: 20, AuthFailuresPerMinute: 30, TokenAPIPerMinute: 60, ExemptNetworks: []string{}}
 }
 
 func TestValidateJobs(t *testing.T) {
@@ -351,6 +352,30 @@ func TestValidateLoginMethods(t *testing.T) {
 	badNet.Auth.EmergencyNetworks = []string{"10.0.0.1"}
 	if err := badNet.Validate(); err == nil || !strings.Contains(err.Error(), `"10.0.0.1" is not a CIDR range`) {
 		t.Errorf("bad network accepted: %v", err)
+	}
+}
+
+func TestValidateNetwork(t *testing.T) {
+	t.Parallel()
+	ok := validConfig()
+	ok.HTTP.TrustedProxies = []string{"10.0.0.0/8", " 192.0.2.1", "fd00::/8"}
+	ok.RateLimit.ExemptNetworks = []string{"198.51.100.0/24"}
+	if err := ok.Validate(); err != nil {
+		t.Fatalf("valid network config rejected: %v", err)
+	}
+	bad := validConfig()
+	bad.HTTP.TrustedProxies = []string{"lb.example.com"}
+	bad.RateLimit = RateLimit{Replicas: 0, LoginPerMinute: -1, ExemptNetworks: []string{"10.0.0.0/40"}}
+	err := bad.Validate()
+	for _, want := range []string{
+		`http.trusted_proxies: "lb.example.com" is neither an address nor a CIDR range`,
+		`rate_limit.exempt_networks: "10.0.0.0/40" is neither an address nor a CIDR range`,
+		"rate_limit.replicas must be at least 1",
+		"must not be negative",
+	} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("error missing %q:\n%v", want, err)
+		}
 	}
 }
 

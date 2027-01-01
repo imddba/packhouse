@@ -313,6 +313,17 @@ func (s *Service) TokenPrincipal(ctx context.Context, secret string) (engine.Pri
 	return p, nil
 }
 
+func (s *Service) RecentlyVerifiedToken(secret string) bool {
+	if !LooksLikeToken(secret) {
+		return false
+	}
+	hash := HashSecret(secret)
+	s.mu.Lock()
+	cached, ok := s.tokens[string(hash)]
+	s.mu.Unlock()
+	return ok && s.clock.Now().Before(cached.until)
+}
+
 func (s *Service) forgetTokens() {
 	s.mu.Lock()
 	s.tokens = map[string]cachedToken{}

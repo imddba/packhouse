@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"example.com/packhouse/internal/clock"
+	"example.com/packhouse/internal/config"
 	"example.com/packhouse/internal/testkit"
 	"example.com/packhouse/internal/testkit/apptest"
 )
@@ -117,5 +118,62 @@ func TestReadyzAgainstRealDependencies(t *testing.T) {
 	status, body = env.Client(t).Get("/metrics")
 	if status != http.StatusOK || !strings.Contains(string(body), "pkg_http_requests_total") {
 		t.Errorf("metrics = %d", status)
+	}
+}
+
+func TestAuthenticationFailuresAreRateLimitedPerAddress(t *testing.T) {
+	t.Parallel()
+	env := apptest.New(t, apptest.Options{Clock: clock.NewFake(testkit.Epoch), Configure: func(c *config.Config) {
+		c.RateLimit = config.RateLimit{Enabled: true, Replicas: 2, LoginPerMinute: 100, AuthFailuresPerMinute: 6, TokenAPIPerMinute: 100}
+	}})
+	admin := env.Admin(t)
+	verified := admin.CreateToken("verified", []string{"read"}, nil)
+	fresh := admin.CreateToken("fresh", []string{"read"}, nil)
+	if status, _, _ := env.TokenClient(t, verified).Do(http.MethodGet, "/api/v1/tokens", nil, nil); status != http.StatusOK {
+		t.Fatalf("verified token = %d", status)
+	}
+	bearer := func(secret string) func(*http.Request) {
+		return func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+secret) }
+	}
+	for i := range 2 {
+		if resp, _ := rawRequest(t, http.MethodGet, env.URL+"/api/v1/tokens", nil, bearer("pkg_invalid")); resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("bad bearer %d = %d", i, resp.StatusCode)
+		}
+	}
+	if resp, _ := rawRequest(t, http.MethodGet, env.URL+jarPath, nil, func(r *http.Request) { r.SetBasicAuth("x", "pkg_wrong") }); resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("bad repository token = %d", resp.StatusCode)
+	}
+	resp, body := rawRequest(t, http.MethodGet, env.URL+"/api/v1/tokens", nil, bearer("pkg_invalid"))
+	if resp.StatusCode != http.StatusTooManyRequests || resp.Header.Get("Retry-After") == "" || !strings.Contains(string(body), `"rate_limited"`) {
+		t.Fatalf("throttled bearer = %d %v %s", resp.StatusCode, resp.Header, body)
+	}
+	if resp, _ := rawRequest(t, http.MethodGet, env.URL+jarPath, nil, func(r *http.Request) { r.SetBasicAuth("x", fresh) }); resp.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("unverified token from a throttled address = %d", resp.StatusCode)
+	}
+	if status, _, _ := env.TokenClient(t, verified).Do(http.MethodGet, "/api/v1/tokens", nil, nil); status != http.StatusOK {
+		t.Fatalf("recently verified token from a throttled address = %d", status)
+	}
+	if status := env.Client(t).JSON(http.MethodPost, "/api/v1/session", map[string]string{"username": apptest.AdminUser, "password": apptest.AdminNewPass}, nil); status != http.StatusTooManyRequests {
+		t.Fatalf("login from a throttled address = %d", status)
+	}
+	if status, _ := env.Client(t).Get("/repository/maven-releases/"); status == http.StatusTooManyRequests {
+		t.Fatal("anonymous requests must not be throttled")
+	}
+	var audit struct {
+		Items []struct {
+			Action     string         `json:"action"`
+			RemoteAddr string         `json:"remote_addr"`
+			Details    map[string]any `json:"details"`
+		} `json:"items"`
+	}
+	admin.JSON(http.MethodGet, "/api/v1/audit?limit=200", nil, &audit)
+	found := 0
+	for _, e := range audit.Items {
+		if e.Action == "rate_limited" && e.Details["limit"] == "auth_failure" && e.RemoteAddr == "127.0.0.1" {
+			found++
+		}
+	}
+	if found != 1 {
+		t.Errorf("rate_limited audit entries = %d, want 1: %+v", found, audit.Items)
 	}
 }

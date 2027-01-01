@@ -19,6 +19,7 @@ import (
 	"example.com/packhouse/internal/api"
 	"example.com/packhouse/internal/auth"
 	"example.com/packhouse/internal/buildinfo"
+	"example.com/packhouse/internal/clientaddr"
 	"example.com/packhouse/internal/clock"
 	"example.com/packhouse/internal/config"
 	"example.com/packhouse/internal/engine"
@@ -27,6 +28,7 @@ import (
 	"example.com/packhouse/internal/migration"
 	"example.com/packhouse/internal/model"
 	"example.com/packhouse/internal/obs"
+	"example.com/packhouse/internal/ratelimit"
 	"example.com/packhouse/internal/server"
 	"example.com/packhouse/internal/store/s3store"
 	"example.com/packhouse/internal/store/sqlstore"
@@ -94,6 +96,12 @@ func New(o Options) (*App, error) {
 	})
 	upstreams := engine.NewUpstreams(o.Clock, o.Transport)
 	metrics.RegisterBreakers(upstreams.Breakers)
+	network, err := newNetwork(cfg, o.Clock)
+	if err != nil {
+		_ = store.Close()
+		return nil, err
+	}
+	metrics.RegisterRateLimitKeys(network.limits.Tracked)
 	host, _ := os.Hostname()
 	nodeID := fmt.Sprintf("%s-%d", host, os.Getpid())
 	namespaces := engine.NewNamespaces(store, formats, o.Clock)
@@ -152,7 +160,7 @@ func New(o Options) (*App, error) {
 	}
 	srv := server.New(server.Deps{
 		Logger: o.Logger, Metrics: metrics, Clock: o.Clock, Repos: repos, Blobs: blobs, DB: store, Auth: authSvc,
-		API: apiServer, Formats: formats, Nexus: eng, Portal: portal,
+		API: apiServer, Formats: formats, Nexus: eng, Portal: portal, ClientAddr: network.resolver, Limits: network.limits,
 	})
 	return &App{
 		Config: cfg, Logger: o.Logger, Clock: o.Clock, Store: store, Blobs: blobs, Engine: eng, Repos: repos, Formats: formats,
@@ -204,6 +212,34 @@ func newJobs(cfg config.Config, o Options, store *sqlstore.Store, blobs *s3store
 		Export:  cfg.Export.Enabled, OrphanScan: cfg.Orphans.Enabled, Scrub: cfg.Scrub.Enabled, AuditLog: true, CleanupJobs: cfg.Cleanup.Enabled,
 	})...)
 	return svc, nil
+}
+
+type network struct {
+	resolver clientaddr.Resolver
+	limits   server.Limits
+}
+
+func newNetwork(cfg config.Config, c clock.Clock) (network, error) {
+	trusted, err := clientaddr.ParsePrefixes(cfg.HTTP.TrustedProxies)
+	if err != nil {
+		return network{}, fmt.Errorf("http.trusted_proxies: %w", err)
+	}
+	n := network{resolver: clientaddr.NewResolver(trusted)}
+	rl := cfg.RateLimit
+	if !rl.Enabled {
+		return n, nil
+	}
+	exempt, err := clientaddr.ParsePrefixes(rl.ExemptNetworks)
+	if err != nil {
+		return network{}, fmt.Errorf("rate_limit.exempt_networks: %w", err)
+	}
+	n.limits = server.Limits{
+		Login:    ratelimit.New(c, ratelimit.PerReplica(rl.LoginPerMinute, rl.Replicas), ratelimit.DefaultMaxKeys),
+		Failures: ratelimit.New(c, ratelimit.PerReplica(rl.AuthFailuresPerMinute, rl.Replicas), ratelimit.DefaultMaxKeys),
+		TokenAPI: ratelimit.New(c, ratelimit.PerReplica(rl.TokenAPIPerMinute, rl.Replicas), ratelimit.DefaultMaxKeys),
+		Exempt:   exempt,
+	}
+	return n, nil
 }
 
 func registerFormats(r *format.Registry, d formatDeps) error {
