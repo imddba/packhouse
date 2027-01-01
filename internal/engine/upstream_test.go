@@ -347,31 +347,62 @@ func TestUpstreamRedirectPolicy(t *testing.T) {
 	if status, body := doBody(t, u, repo, upstreamRequest{path: "same"}); status != http.StatusOK || body != "target" {
 		t.Fatalf("same-host redirect: %d %q", status, body)
 	}
-	err := doErr(context.Background(), u, repo, upstreamRequest{path: "foreign"})
-	if !errors.Is(err, errUpstreamDown) || !strings.Contains(err.Error(), "foreign host") {
-		t.Fatalf("foreign redirect error = %v", err)
+	if status, _ := doBody(t, u, repo, upstreamRequest{path: "foreign"}); status != http.StatusOK || foreign.count() != 1 {
+		t.Fatalf("redirect to another host: status %d, hits %d", status, foreign.count())
 	}
-	if foreign.count() != 0 {
-		t.Fatal("foreign host must not be contacted")
-	}
-	err = doErr(context.Background(), u, repo, upstreamRequest{path: "loop"})
+	err := doErr(context.Background(), u, repo, upstreamRequest{path: "loop"})
 	if !errors.Is(err, errUpstreamDown) || !strings.Contains(err.Error(), "too many redirects") {
 		t.Fatalf("redirect loop error = %v", err)
 	}
 }
 
-func TestSameHostRedirectsDirectly(t *testing.T) {
+func TestFollowRedirectsDirectly(t *testing.T) {
 	t.Parallel()
-	check := sameHostRedirects("repo.example")
-	req := &http.Request{URL: &url.URL{Host: "repo.example"}}
-	if err := check(req, nil); err != nil {
+	base := &url.URL{Scheme: "https", Host: "repo.example"}
+	check := followRedirects(base, UpstreamAuth{Type: "header", Header: "X-Api-Key", Value: "secret"})
+	request := func(scheme, host string) *http.Request {
+		return &http.Request{URL: &url.URL{Scheme: scheme, Host: host}, Header: http.Header{"Authorization": {"Bearer x"}, "X-Api-Key": {"secret"}, "Range": {"bytes=10-"}}}
+	}
+	same := request("https", "repo.example")
+	if err := check(same, nil); err != nil || same.Header.Get("Authorization") == "" || same.Header.Get("X-Api-Key") == "" {
+		t.Fatalf("same host: err %v, headers %v", err, same.Header)
+	}
+	cdn := request("https", "cdn.example")
+	if err := check(cdn, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := check(&http.Request{URL: &url.URL{Host: "evil.example"}}, nil); err == nil {
-		t.Fatal("foreign host must be refused")
+	if cdn.Header.Get("Authorization") != "" || cdn.Header.Get("X-Api-Key") != "" || cdn.Header.Get("Range") == "" {
+		t.Fatalf("other host must get the request without credentials: %v", cdn.Header)
 	}
-	if err := check(req, make([]*http.Request, 5)); err == nil {
+	if err := check(request("http", "cdn.example"), nil); err == nil {
+		t.Fatal("downgrade from https to http must be refused")
+	}
+	if err := check(request("ftp", "cdn.example"), nil); err == nil {
+		t.Fatal("non-http scheme must be refused")
+	}
+	plain := followRedirects(&url.URL{Scheme: "http", Host: "repo.example"}, UpstreamAuth{})
+	if err := plain(request("http", "cdn.example"), nil); err != nil {
+		t.Fatalf("http upstream redirecting to http: %v", err)
+	}
+	if err := check(same, make([]*http.Request, 5)); err == nil {
 		t.Fatal("sixth redirect must be refused")
+	}
+}
+
+func TestRefuseLinkLocal(t *testing.T) {
+	t.Parallel()
+	for _, addr := range []string{"169.254.169.254:80", "[fe80::1]:443"} {
+		if err := refuseLinkLocal("tcp", addr, nil); err == nil {
+			t.Fatalf("%s must be refused", addr)
+		}
+	}
+	for _, addr := range []string{"10.0.0.5:8081", "127.0.0.1:80", "203.0.113.7:443"} {
+		if err := refuseLinkLocal("tcp", addr, nil); err != nil {
+			t.Fatalf("%s: %v", addr, err)
+		}
+	}
+	if err := refuseLinkLocal("tcp", "no-port", nil); err == nil {
+		t.Fatal("malformed address must be refused")
 	}
 }
 

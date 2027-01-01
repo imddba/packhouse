@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"example.com/packhouse/internal/apperr"
@@ -129,7 +130,7 @@ func (u *Upstreams) lookup(key upstreamKey, cfg ProxyConfig) (*upstream, error) 
 	}
 	up.client = &http.Client{
 		Transport:     u.transportFor(cfg),
-		CheckRedirect: sameHostRedirects(base.Host),
+		CheckRedirect: followRedirects(base, cfg.Auth),
 	}
 	u.byRepo[key] = up
 	return up, nil
@@ -147,7 +148,7 @@ func (u *Upstreams) transportFor(cfg ProxyConfig) http.RoundTripper {
 	connect := secondsOr(cfg.ConnectTimeoutSeconds, defaultConnectTimeout)
 	t := &http.Transport{
 		Proxy:                 http.ProxyFromEnvironment,
-		DialContext:           (&net.Dialer{Timeout: connect}).DialContext,
+		DialContext:           (&net.Dialer{Timeout: connect, Control: refuseLinkLocal}).DialContext,
 		TLSHandshakeTimeout:   connect,
 		ResponseHeaderTimeout: secondsOr(cfg.ReadTimeoutSeconds, defaultReadTimeout),
 		MaxIdleConnsPerHost:   positiveOr(cfg.MaxConcurrency, defaultMaxConcurrency),
@@ -168,16 +169,36 @@ func (u *Upstreams) BreakerOpen(repoID int64) bool {
 	return ok && up.breaker.open(u.clock.Now())
 }
 
-func sameHostRedirects(host string) func(*http.Request, []*http.Request) error {
+func followRedirects(base *url.URL, auth UpstreamAuth) func(*http.Request, []*http.Request) error {
 	return func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 5 {
 			return errors.New("too many redirects")
 		}
-		if req.URL.Host != host {
-			return fmt.Errorf("redirect to foreign host %s refused", req.URL.Host)
+		if req.URL.Scheme != "https" && req.URL.Scheme != "http" {
+			return fmt.Errorf("redirect to scheme %q refused", req.URL.Scheme)
+		}
+		if base.Scheme == "https" && req.URL.Scheme != "https" {
+			return fmt.Errorf("redirect from https to %s refused", req.URL.Redacted())
+		}
+		if req.URL.Host != base.Host {
+			req.Header.Del("Authorization")
+			if auth.Type == "header" && auth.Header != "" {
+				req.Header.Del(auth.Header)
+			}
 		}
 		return nil
 	}
+}
+
+func refuseLinkLocal(_, address string, _ syscall.RawConn) error {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	if ip := net.ParseIP(host); ip != nil && (ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast()) {
+		return fmt.Errorf("connection to link-local address %s refused", host)
+	}
+	return nil
 }
 
 type upstreamRequest struct {

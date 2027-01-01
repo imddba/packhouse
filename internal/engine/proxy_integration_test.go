@@ -438,7 +438,7 @@ func TestProxyUpstreamFailures(t *testing.T) {
 		}
 	})
 
-	t.Run("redirects to other hosts are refused", func(t *testing.T) {
+	t.Run("redirects to other hosts are followed and cached", func(t *testing.T) {
 		up := testkit.NewUpstream(t)
 		up.Put("g/rd/1/rd-1.jar", []byte("elsewhere"))
 		redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -446,11 +446,12 @@ func TestProxyUpstreamFailures(t *testing.T) {
 		}))
 		t.Cleanup(redirector.Close)
 		repo := h.proxy(redirector.URL, nil)
-		if _, err := h.open(repo, "g/rd/1/rd-1.jar", engine.ProxyOptions{}); !apperr.Is(err, apperr.Unavailable) {
-			t.Fatalf("error = %v, want unavailable", err)
+		if got := readContent(t, must(h.open(repo, "g/rd/1/rd-1.jar", engine.ProxyOptions{}))(t)); got != "elsewhere" {
+			t.Fatalf("body = %q", got)
 		}
-		if up.Hits("g/rd/1/rd-1.jar") != 0 {
-			t.Fatal("foreign host was contacted")
+		_ = readContent(t, must(h.open(repo, "g/rd/1/rd-1.jar", engine.ProxyOptions{}))(t))
+		if hits := up.Hits("g/rd/1/rd-1.jar"); hits != 1 {
+			t.Fatalf("download host hits = %d, want 1 (second read from cache)", hits)
 		}
 	})
 
