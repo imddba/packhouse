@@ -42,11 +42,15 @@ func (d *DownloadRecorder) Drain() []DownloadCount {
 }
 
 func (d *DownloadRecorder) Flush(ctx context.Context, s AssetStore) error {
+	return d.FlushTo(ctx, s.RecordDownloads)
+}
+
+func (d *DownloadRecorder) FlushTo(ctx context.Context, write func(context.Context, []DownloadCount) error) error {
 	counts := d.Drain()
 	if len(counts) == 0 {
 		return nil
 	}
-	if err := s.RecordDownloads(ctx, counts); err != nil {
+	if err := write(ctx, counts); err != nil {
 		d.mu.Lock()
 		for _, c := range counts {
 			d.counts[downloadKey{c.RepositoryID, c.AssetID}] += c.Count

@@ -49,6 +49,10 @@ func (a *Adapter) CompareVersions(x, y string) int {
 	return CompareVersions(x, y)
 }
 
+func (a *Adapter) ReleaseType(version string) model.ReleaseType {
+	return ReleaseType(version)
+}
+
 func (a *Adapter) DefaultRepositories(params map[string]string) format.DefaultRepositories {
 	upstream := params["upstream"]
 	if upstream == "" {

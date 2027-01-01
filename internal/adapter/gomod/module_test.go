@@ -26,6 +26,9 @@ func TestNamespaceRules(t *testing.T) {
 			t.Errorf("NamespacePathPrefix(%q) = %q, want %q", in, got, want)
 		}
 	}
+	if a.ReleaseType("v0.0.0-20240101000000-abcdefabcdef") != model.ReleasePrerelease || a.ReleaseType("v1.2.0") != model.ReleaseStable {
+		t.Error("release type")
+	}
 	if a.CompareVersions("v1.10.0", "v1.9.0") <= 0 {
 		t.Error("versions")
 	}

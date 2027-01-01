@@ -127,6 +127,7 @@ func (e *Engine) openCached(ctx context.Context, repo Repository, entry ProxyEnt
 	if info.ContentType == "" {
 		info.ContentType = entry.ContentType
 	}
+	e.cached.Record(repo.ID, entry.ID)
 	return Content{
 		Asset:  Asset{RepositoryID: repo.ID, ID: entry.ID, Path: entry.Path, Size: entry.Size, Checksums: Checksums{SHA256: entry.SHA256, SHA1: entry.SHA1}},
 		Body:   body,

@@ -1,8 +1,11 @@
 package maven
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
+
+	"example.com/packhouse/internal/model"
 )
 
 type item interface {
@@ -230,4 +233,25 @@ func materialize(n *node) listItem {
 
 func CompareVersions(a, b string) int {
 	return parseVersion(a).compare(parseVersion(b))
+}
+
+var timestampedSnapshot = regexp.MustCompile(`-\d{8}\.\d{6}-\d+$`)
+
+var prereleaseQualifiers = map[string]bool{
+	"alpha": true, "beta": true, "milestone": true, "rc": true, "cr": true, "preview": true, "pre": true, "ea": true, "dev": true,
+}
+
+var shortQualifiers = map[string]bool{"a": true, "b": true, "m": true}
+
+func ReleaseType(v string) model.ReleaseType {
+	if strings.HasSuffix(v, "-SNAPSHOT") || timestampedSnapshot.MatchString(v) {
+		return model.ReleaseSnapshot
+	}
+	for _, tok := range strings.FieldsFunc(strings.ToLower(v), func(r rune) bool { return r == '.' || r == '-' || r == '_' }) {
+		word := strings.TrimRight(tok, "0123456789")
+		if prereleaseQualifiers[word] || (shortQualifiers[word] && len(word) < len(tok)) {
+			return model.ReleasePrerelease
+		}
+	}
+	return model.ReleaseStable
 }

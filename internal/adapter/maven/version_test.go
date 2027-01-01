@@ -3,6 +3,8 @@ package maven
 import (
 	"sort"
 	"testing"
+
+	"example.com/packhouse/internal/model"
 )
 
 func TestCompareVersionsOrdering(t *testing.T) {
@@ -98,4 +100,18 @@ func sign(n int) int {
 		return 1
 	}
 	return 0
+}
+
+func TestReleaseType(t *testing.T) {
+	t.Parallel()
+	cases := map[string]model.ReleaseType{
+		"1.0": model.ReleaseStable, "31.0-jre": model.ReleaseStable, "1.0.Final": model.ReleaseStable, "2.0-SNAPSHOT": model.ReleaseSnapshot,
+		"2.0-20240101.123456-3": model.ReleaseSnapshot, "1.0-beta1": model.ReleasePrerelease, "1.0.0-M2": model.ReleasePrerelease,
+		"1.0-rc.1": model.ReleasePrerelease, "1.0-alpha": model.ReleasePrerelease, "1.0-m": model.ReleaseStable, "5.0-ea": model.ReleasePrerelease,
+	}
+	for v, want := range cases {
+		if got := ReleaseType(v); got != want {
+			t.Errorf("ReleaseType(%q) = %q, want %q", v, got, want)
+		}
+	}
 }

@@ -31,6 +31,7 @@ type Namespaces interface {
 type Versions interface {
 	Module
 	CompareVersions(a, b string) int
+	ReleaseType(version string) model.ReleaseType
 }
 
 type UploadResult struct {
