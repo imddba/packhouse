@@ -5,7 +5,9 @@
     "src/test/setup.ts"
   ],
   "project": [
-    "src/**/*.{ts,tsx}"
+    "src/**/*.{ts,tsx}",
+    "e2e/**/*.ts",
+    "playwright.config.ts"
   ],
   "rules": {
     "exports": "error",
