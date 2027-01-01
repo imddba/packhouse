@@ -81,6 +81,16 @@ func TestReadManifest(t *testing.T) {
 			t.Errorf("%s: error = %v", name, err)
 		}
 	}
+	padded := buildTarball(t,
+		tarEntry{name: "package/index.js", body: strings.Repeat("x", 64<<10)},
+		tarEntry{name: "package/package.json", body: `{"name":"x","version":"1.0.0"}`},
+	)
+	if _, err := readManifestWithin(bytes.NewReader(padded), 32<<10); !apperr.Is(err, apperr.TooLarge) {
+		t.Errorf("decompression past the scan limit = %v", err)
+	}
+	if _, err := readManifestWithin(bytes.NewReader(padded), 128<<10); err != nil {
+		t.Errorf("tarball within the scan limit = %v", err)
+	}
 	huge := buildTarball(t, tarEntry{name: "package/package.json", body: `{"a":"` + strings.Repeat("x", maxPackageJSON) + `"}`})
 	if _, err := readManifest(bytes.NewReader(huge)); !apperr.Is(err, apperr.TooLarge) {
 		t.Errorf("huge package.json = %v", err)
