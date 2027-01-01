@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus/collectors"
+
 	"example.com/packhouse/internal/adapter/gomod"
 	"example.com/packhouse/internal/api"
 	"example.com/packhouse/internal/auth"
@@ -76,15 +78,22 @@ func New(o Options) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+	metrics := obs.NewMetrics()
+	metrics.SetBuildInfo(buildinfo.Version, buildinfo.Commit)
 	store, err := sqlstore.Open(sqlstore.Options{
 		Driver: sqlstore.Driver(cfg.Database.Driver), DSN: cfg.Database.DSN, MaxOpenConns: cfg.Database.MaxOpenConns,
-		QueryTimeout: cfg.Database.QueryTimeout, Clock: o.Clock, LegacySettings: formats,
+		QueryTimeout: cfg.Database.QueryTimeout, Clock: o.Clock, LegacySettings: formats, Metrics: metrics,
 	})
 	if err != nil {
 		return nil, err
 	}
-	blobs := s3store.New(s3store.Options{Endpoint: cfg.S3.Endpoint, Region: cfg.S3.Region, AccessKey: cfg.S3.AccessKey, SecretKey: cfg.S3.SecretKey})
-	metrics := obs.NewMetrics()
+	metrics.Registry.MustRegister(collectors.NewDBStatsCollector(store.DB(), cfg.Database.Driver))
+	blobs := s3store.New(s3store.Options{
+		Endpoint: cfg.S3.Endpoint, Region: cfg.S3.Region, AccessKey: cfg.S3.AccessKey, SecretKey: cfg.S3.SecretKey,
+		Clock: o.Clock, Metrics: metrics,
+	})
+	upstreams := engine.NewUpstreams(o.Clock, o.Transport)
+	metrics.RegisterBreakers(upstreams.Breakers)
 	host, _ := os.Hostname()
 	nodeID := fmt.Sprintf("%s-%d", host, os.Getpid())
 	namespaces := engine.NewNamespaces(store, formats, o.Clock)
@@ -97,7 +106,7 @@ func New(o Options) (*App, error) {
 	})
 	eng := engine.New(engine.Options{
 		Store: store, Blobs: blobs, Clock: o.Clock, Logger: o.Logger, Metrics: metrics,
-		NodeID: nodeID, Upstreams: engine.NewUpstreams(o.Clock, o.Transport),
+		NodeID: nodeID, Upstreams: upstreams,
 		Namespaces: namespaces, Events: hooks,
 	})
 	repos := engine.NewRepoCache(store, o.Clock)

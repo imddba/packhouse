@@ -21,6 +21,7 @@ import (
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/clock"
 	"example.com/packhouse/internal/model"
+	"example.com/packhouse/internal/obs"
 )
 
 type Store struct {
@@ -46,6 +47,7 @@ type Options struct {
 	QueryTimeout   time.Duration
 	Clock          clock.Clock
 	LegacySettings LegacySettings
+	Metrics        *obs.Metrics
 }
 
 func Open(o Options) (*Store, error) {
@@ -61,6 +63,9 @@ func Open(o Options) (*Store, error) {
 	})
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
+	}
+	if err := instrument(db, o.Clock, o.Metrics); err != nil {
+		return nil, fmt.Errorf("register database metrics: %w", err)
 	}
 	sqlDB, err := db.DB()
 	if err != nil {

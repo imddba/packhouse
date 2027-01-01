@@ -12,6 +12,7 @@ import (
 	smithyhttp "github.com/aws/smithy-go/transport/http"
 
 	"example.com/packhouse/internal/apperr"
+	"example.com/packhouse/internal/obs"
 )
 
 func responseError(status int) error {
@@ -64,5 +65,23 @@ func TestNewUsesProvidedHTTPClient(t *testing.T) {
 	d := New(Options{Endpoint: "http://127.0.0.1:1", Region: "us-east-1"})
 	if d.client.Options().HTTPClient == nil || d.uploader == nil {
 		t.Fatal("default HTTP client missing")
+	}
+}
+
+func TestResultClassification(t *testing.T) {
+	t.Parallel()
+	cases := map[string]error{
+		obs.ResultOK:       nil,
+		obs.ResultNotFound: apperr.New(apperr.NotFound, "missing"),
+		obs.ResultCanceled: mapErr(context.Canceled, "get object"),
+		obs.ResultError:    mapErr(errors.New("connection refused"), "get object"),
+	}
+	for want, err := range cases {
+		if got := result(err); got != want {
+			t.Errorf("result(%v) = %s, want %s", err, got, want)
+		}
+	}
+	if got := result(fmt.Errorf("wrapped: %w", context.Canceled)); got != obs.ResultCanceled {
+		t.Errorf("plain cancellation = %s", got)
 	}
 }

@@ -39,7 +39,7 @@ func (u *Upstreams) nexus(repo Repository) (*upstream, error) {
 		return nil, apperr.New(apperr.Unavailable, "repository "+repo.Name+" has no Nexus source configured")
 	}
 	cfg := ProxyConfig{UpstreamURL: base, Auth: repo.Config.Nexus.Auth(), Mode: ProxyOnline}
-	return u.lookup(upstreamKey{repo: repo.ID, base: nexusUpstreamKey}, cfg)
+	return u.lookup(upstreamKey{repo: repo.ID, base: nexusUpstreamKey}, repo.Name, cfg)
 }
 
 func (e *Engine) countNexus(repo Repository, mode, result string) {

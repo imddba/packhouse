@@ -18,7 +18,9 @@ import (
 	"github.com/aws/smithy-go"
 
 	"example.com/packhouse/internal/apperr"
+	"example.com/packhouse/internal/clock"
 	"example.com/packhouse/internal/model"
+	"example.com/packhouse/internal/obs"
 )
 
 type Options struct {
@@ -27,11 +29,15 @@ type Options struct {
 	AccessKey string
 	SecretKey string
 	HTTP      *http.Client
+	Clock     clock.Clock
+	Metrics   *obs.Metrics
 }
 
 type Store struct {
 	client   *s3.Client
 	uploader *transfermanager.Client
+	clock    clock.Clock
+	metrics  *obs.Metrics
 }
 
 func New(o Options) *Store {
@@ -53,8 +59,14 @@ func New(o Options) *Store {
 		so.BaseEndpoint = aws.String(o.Endpoint)
 		so.UsePathStyle = true
 	})
+	c := o.Clock
+	if c == nil {
+		c = clock.Real{}
+	}
 	return &Store{
-		client: client,
+		clock:   c,
+		metrics: o.Metrics,
+		client:  client,
 		uploader: transfermanager.New(client, func(to *transfermanager.Options) {
 			to.PartSizeBytes = 16 << 20
 			to.Concurrency = 4
@@ -62,7 +74,24 @@ func New(o Options) *Store {
 	}
 }
 
-func (s *Store) Put(ctx context.Context, bucket, key string, body io.Reader, contentType string) error {
+func result(err error) string {
+	switch {
+	case err == nil:
+		return obs.ResultOK
+	case apperr.Is(err, apperr.NotFound):
+		return obs.ResultNotFound
+	case errors.Is(err, context.Canceled) || strings.HasSuffix(apperr.MessageOf(err), ": canceled"):
+		return obs.ResultCanceled
+	}
+	return obs.ResultError
+}
+
+func (s *Store) observe(operation, bucket string, start time.Time, err *error) {
+	s.metrics.ObserveS3(operation, bucket, result(*err), s.clock.Now().Sub(start))
+}
+
+func (s *Store) Put(ctx context.Context, bucket, key string, body io.Reader, contentType string) (err error) {
+	defer s.observe("put", bucket, s.clock.Now(), &err)
 	in := &transfermanager.UploadObjectInput{Bucket: aws.String(bucket), Key: aws.String(key), Body: body}
 	if contentType != "" {
 		in.ContentType = aws.String(contentType)
@@ -77,7 +106,8 @@ func (s *Store) Put(ctx context.Context, bucket, key string, body io.Reader, con
 	return nil
 }
 
-func (s *Store) Get(ctx context.Context, bucket, key string, rng *model.ByteRange) (io.ReadCloser, model.ObjectInfo, error) {
+func (s *Store) Get(ctx context.Context, bucket, key string, rng *model.ByteRange) (_ io.ReadCloser, _ model.ObjectInfo, err error) {
+	defer s.observe("get", bucket, s.clock.Now(), &err)
 	in := &s3.GetObjectInput{Bucket: aws.String(bucket), Key: aws.String(key)}
 	if rng != nil {
 		spec := fmt.Sprintf("bytes=%d-", rng.Start)
@@ -101,7 +131,8 @@ func (s *Store) Get(ctx context.Context, bucket, key string, rng *model.ByteRang
 	return out.Body, info, nil
 }
 
-func (s *Store) Head(ctx context.Context, bucket, key string) (model.ObjectInfo, error) {
+func (s *Store) Head(ctx context.Context, bucket, key string) (_ model.ObjectInfo, err error) {
+	defer s.observe("head", bucket, s.clock.Now(), &err)
 	out, err := s.client.HeadObject(ctx, &s3.HeadObjectInput{Bucket: aws.String(bucket), Key: aws.String(key)})
 	if err != nil {
 		return model.ObjectInfo{}, mapErr(err, "head object")
@@ -113,7 +144,8 @@ func (s *Store) Head(ctx context.Context, bucket, key string) (model.ObjectInfo,
 	return info, nil
 }
 
-func (s *Store) List(ctx context.Context, bucket, prefix, startAfter string, limit int) (model.ObjectPage, error) {
+func (s *Store) List(ctx context.Context, bucket, prefix, startAfter string, limit int) (_ model.ObjectPage, err error) {
+	defer s.observe("list", bucket, s.clock.Now(), &err)
 	in := &s3.ListObjectsV2Input{Bucket: aws.String(bucket), Prefix: aws.String(prefix)}
 	if startAfter != "" {
 		in.StartAfter = aws.String(startAfter)
@@ -137,36 +169,40 @@ func (s *Store) List(ctx context.Context, bucket, prefix, startAfter string, lim
 }
 
 func (s *Store) Delete(ctx context.Context, bucket, key string) error {
+	start := s.clock.Now()
 	_, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(bucket), Key: aws.String(key)})
 	if err != nil {
-		mapped := mapErr(err, "delete object")
-		if apperr.Is(mapped, apperr.NotFound) {
-			return nil
-		}
-		return mapped
+		err = mapErr(err, "delete object")
 	}
-	return nil
+	s.observe("delete", bucket, start, &err)
+	if apperr.Is(err, apperr.NotFound) {
+		return nil
+	}
+	return err
 }
 
-func (s *Store) Copy(ctx context.Context, bucket, from, to string) error {
+func (s *Store) Copy(ctx context.Context, bucket, from, to string) (err error) {
+	defer s.observe("copy", bucket, s.clock.Now(), &err)
 	source := bucket + "/" + (&url.URL{Path: from}).EscapedPath()
-	_, err := s.client.CopyObject(ctx, &s3.CopyObjectInput{Bucket: aws.String(bucket), Key: aws.String(to), CopySource: aws.String(source)})
+	_, err = s.client.CopyObject(ctx, &s3.CopyObjectInput{Bucket: aws.String(bucket), Key: aws.String(to), CopySource: aws.String(source)})
 	if err != nil {
 		return mapErr(err, "copy object")
 	}
 	return nil
 }
 
-func (s *Store) CheckBucket(ctx context.Context, bucket string) error {
-	_, err := s.client.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(bucket)})
+func (s *Store) CheckBucket(ctx context.Context, bucket string) (err error) {
+	defer s.observe("head_bucket", bucket, s.clock.Now(), &err)
+	_, err = s.client.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(bucket)})
 	if err != nil {
 		return mapErr(err, "bucket "+bucket)
 	}
 	return nil
 }
 
-func (s *Store) CreateBucket(ctx context.Context, bucket string) error {
-	_, err := s.client.CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String(bucket)})
+func (s *Store) CreateBucket(ctx context.Context, bucket string) (err error) {
+	defer s.observe("create_bucket", bucket, s.clock.Now(), &err)
+	_, err = s.client.CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String(bucket)})
 	if err != nil {
 		var apiErr smithy.APIError
 		if errors.As(err, &apiErr) && (apiErr.ErrorCode() == "BucketAlreadyOwnedByYou" || apiErr.ErrorCode() == "BucketAlreadyExists") {

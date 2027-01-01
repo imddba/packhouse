@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"runtime"
+	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
@@ -49,7 +51,22 @@ const (
 	FieldPartitions = "partitions"
 	FieldExpected   = "expected_sha256"
 	FieldActual     = "actual_sha256"
+	FieldLimit      = "limit"
+	FieldRetryAfter = "retry_after_seconds"
 )
+
+const (
+	ResultOK       = "ok"
+	ResultNotFound = "not_found"
+	ResultError    = "error"
+	ResultCanceled = "canceled"
+)
+
+type BreakerState struct {
+	Repo     string
+	Upstream string
+	Open     bool
+}
 
 func NewLogger(w io.Writer, level, format string) *slog.Logger {
 	var lv slog.Level
@@ -101,6 +118,14 @@ type Metrics struct {
 	JobItems          *prometheus.CounterVec
 	JobLastSuccess    *prometheus.GaugeVec
 	JobBacklog        *prometheus.GaugeVec
+	RateLimited       *prometheus.CounterVec
+	RateLimitStarts   *prometheus.CounterVec
+	S3Duration        *prometheus.HistogramVec
+	S3Requests        *prometheus.CounterVec
+	DBDuration        *prometheus.HistogramVec
+	DBErrors          *prometheus.CounterVec
+	Readiness         *prometheus.GaugeVec
+	BuildInfo         *prometheus.GaugeVec
 }
 
 func NewMetrics() *Metrics {
@@ -181,6 +206,40 @@ func NewMetrics() *Metrics {
 			Name: "pkg_job_backlog",
 			Help: "Work a background job left for later at the end of its last run on this replica, such as expired files still in the recycle bin.",
 		}, []string{"job"}),
+		RateLimited: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "pkg_rate_limit_rejections_total",
+			Help: "Requests rejected with 429 by the per-address rate limits, by limit: login, auth_failure or token_api.",
+		}, []string{"limit"}),
+		RateLimitStarts: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "pkg_rate_limit_throttled_total",
+			Help: "Times a client address went from allowed to throttled, by limit: login, auth_failure or token_api.",
+		}, []string{"limit"}),
+		S3Duration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Name:    "pkg_s3_request_duration_seconds",
+			Help:    "Latency of S3 operations by operation. For get it is the time until the response headers arrive; for put it includes sending the body.",
+			Buckets: []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60},
+		}, []string{"operation"}),
+		S3Requests: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "pkg_s3_requests_total",
+			Help: "S3 operations by operation, bucket and result: ok, not_found, canceled or error.",
+		}, []string{"operation", "bucket", "result"}),
+		DBDuration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Name:    "pkg_db_query_duration_seconds",
+			Help:    "Latency of database statements issued through the ORM by operation (query, create, update, delete, row or raw) and table.",
+			Buckets: []float64{0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5},
+		}, []string{"operation", "table"}),
+		DBErrors: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "pkg_db_query_errors_total",
+			Help: "Database statements that failed, by operation. Rows not found are not errors.",
+		}, []string{"operation"}),
+		Readiness: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Name: "pkg_readiness",
+			Help: "Result of the last /readyz check on this replica by target (database or bucket:<name>): 1 ready, 0 failing.",
+		}, []string{"target"}),
+		BuildInfo: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Name: "pkg_build_info",
+			Help: "Always 1; the labels carry the version, commit and Go version of the running binary.",
+		}, []string{"version", "commit", "go_version"}),
 	}
 	reg.MustRegister(
 		collectors.NewGoCollector(),
@@ -188,8 +247,65 @@ func NewMetrics() *Metrics {
 		m.HTTPRequests, m.HTTPDuration, m.UpstreamFetches, m.CacheResults, m.Publishes, m.NamespaceRules, m.WebhookDeliveries, m.Logins,
 		m.NexusRequests, m.MigrationJobs, m.MigrationFiles, m.VersionDetails, m.RepositoryStats,
 		m.JobRuns, m.JobDuration, m.JobItems, m.JobLastSuccess, m.JobBacklog,
+		m.RateLimited, m.RateLimitStarts, m.S3Duration, m.S3Requests, m.DBDuration, m.DBErrors, m.Readiness, m.BuildInfo,
 	)
 	return m
+}
+
+func (m *Metrics) SetBuildInfo(version, commit string) {
+	m.BuildInfo.Reset()
+	m.BuildInfo.WithLabelValues(version, commit, runtime.Version()).Set(1)
+}
+
+func (m *Metrics) ObserveS3(operation, bucket, result string, elapsed time.Duration) {
+	if m == nil {
+		return
+	}
+	m.S3Duration.WithLabelValues(operation).Observe(elapsed.Seconds())
+	m.S3Requests.WithLabelValues(operation, bucket, result).Inc()
+}
+
+func (m *Metrics) ObserveDB(operation, table, result string, elapsed time.Duration) {
+	if m == nil {
+		return
+	}
+	m.DBDuration.WithLabelValues(operation, table).Observe(elapsed.Seconds())
+	if result == ResultError {
+		m.DBErrors.WithLabelValues(operation).Inc()
+	}
+}
+
+var breakerDesc = prometheus.NewDesc("pkg_upstream_circuit_open",
+	"State of the circuit breaker of each proxy upstream on this replica: 1 open or probing after repeated failures, 0 closed.",
+	[]string{"repo", "upstream"}, nil)
+
+type breakerCollector struct {
+	states func() []BreakerState
+}
+
+func (c breakerCollector) Describe(ch chan<- *prometheus.Desc) {
+	ch <- breakerDesc
+}
+
+func (c breakerCollector) Collect(ch chan<- prometheus.Metric) {
+	for _, s := range c.states() {
+		v := 0.0
+		if s.Open {
+			v = 1
+		}
+		ch <- prometheus.MustNewConstMetric(breakerDesc, prometheus.GaugeValue, v, s.Repo, s.Upstream)
+	}
+}
+
+func (m *Metrics) RegisterBreakers(states func() []BreakerState) {
+	m.Registry.MustRegister(breakerCollector{states: states})
+}
+
+func (m *Metrics) RegisterRateLimitKeys(tracked func() float64) {
+	m.Registry.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{
+		Name: "pkg_rate_limit_tracked_keys",
+		Help: "Client address entries the in-memory rate limiters of this replica currently hold.",
+	}, tracked))
 }
 
 func StatusClass(code int) string {
