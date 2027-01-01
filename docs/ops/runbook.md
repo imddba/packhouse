@@ -111,7 +111,7 @@ mise exec aqua:prometheus/prometheus@3 -- promtool test rules deploy/monitoring/
 
 ### 3.1 单个副本宕机
 
-- **影响**：无。负载均衡按 `/readyz` 摘除；它正在执行的后台任务在租约到期（`jobs.lease`、`migration.lease`，默认 2 分钟）后由其他副本接手，从断点继续。
+- **影响**：无。计划内的停止（`systemctl stop`、升级）先让 `/readyz` 返回 `draining`，等 `http.drain_delay` 后再停止接收请求，正在处理的请求有 `http.shutdown_timeout` 的时间完成（ADR 0035）；意外宕机时负载均衡按健康检查摘除，期间发往这台的请求失败，客户端重试即可。它正在执行的后台任务在租约到期（`jobs.lease`、`migration.lease`，默认 2 分钟）后由其他副本接手，从断点继续。
 - **判断**：`PackhouseDown` 或 `PackhouseNotReady` 告警；`systemctl status packhouse`，`journalctl -u packhouse -n 200`。
 - **处理**：按日志原因处理后 `systemctl restart packhouse`；虚拟机无法恢复时按 1.2 扩容一台替代。
 - **确认**：`check.sh` 通过，负载均衡显示健康。
