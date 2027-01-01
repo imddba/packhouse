@@ -9,7 +9,7 @@ command -v go >/dev/null || { echo "go is not installed" >&2; exit 1; }
 
 work="$(mktemp -d)"
 trap 'chmod -R u+w "$work" 2>/dev/null; rm -rf "$work"' EXIT
-cp -r "$here/fixtures/." "$work/"
+cp -R "$here/fixtures/." "$work/"
 version="v1.0.$(date +%s)"
 module="git.example.com/e2e/Greeter"
 escaped="git.example.com/e2e/!greeter"
@@ -54,12 +54,12 @@ fi
 grep -q '409' "$work/republish.log"
 
 step "group lists the published version"
-curl -fsS "$group$escaped/@v/list" | grep -qx "$version"
-curl -fsS "$group$escaped/@v/$version.info" | grep -q "\"Version\":\"$version\""
+grep -qx "$version" <<<"$(curl -fsS "$group$escaped/@v/list")"
+grep -q "\"Version\":\"$version\"" <<<"$(curl -fsS "$group$escaped/@v/$version.info")"
 
 step "resolve internal and public modules through the group with an empty module cache"
 export GOENV=off GOTOOLCHAIN=local GOFLAGS=-mod=mod
-export GOPROXY="$group" GONOSUMDB=git.example.com GOPRIVATE= GONOPROXY= GOINSECURE= GOSUMDB=sum.golang.org
+export GOPROXY="$group" GONOSUMDB=git.example.com GOPRIVATE='' GONOPROXY='' GOINSECURE='' GOSUMDB=sum.golang.org
 export GOMODCACHE="$work/modcache" GOCACHE="$work/gocache"
 (cd "$work/app" && go get "$module@$version" github.com/google/uuid@v1.6.0)
 out="$(cd "$work/app" && go run .)"
@@ -73,6 +73,6 @@ test -d "$GOMODCACHE/cache/download/sumdb/sum.golang.org"
 curl -fsS -o /dev/null "${group}sumdb/sum.golang.org/supported"
 
 step "search finds the published module"
-curl -fsS -H "Authorization: Bearer $PKG_E2E_TOKEN" "$base/api/v1/components?q=e2e/greeter" | grep -q "\"latest_version\":\"$version\""
+grep -q "\"latest_version\":\"$version\"" <<<"$(curl -fsS -H "Authorization: Bearer $PKG_E2E_TOKEN" "$base/api/v1/components?q=e2e/greeter")"
 
 echo "go e2e passed"

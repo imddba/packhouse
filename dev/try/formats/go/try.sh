@@ -17,7 +17,7 @@ printf 'machine %s login token password %s\n' "$host" "$PKG_TOKEN" >"$work/netrc
 chmod 600 "$work/netrc"
 export NETRC="$work/netrc" GOENV=off GOTOOLCHAIN=local GOFLAGS=-mod=mod GOTELEMETRY=off CGO_ENABLED=0
 export GOCACHE="$TRY_CACHE/gocache" GOPATH="$work/gopath"
-export GOPROXY="$PKG_URL/repository/$group/" GONOSUMDB="$prefix" GOPRIVATE= GONOPROXY= GOINSECURE= GOSUMDB=sum.golang.org
+export GOPROXY="$PKG_URL/repository/$group/" GONOSUMDB="$prefix" GOPRIVATE='' GONOPROXY='' GOINSECURE='' GOSUMDB=sum.golang.org
 
 pkg() { printf 'lib%03d' "$1"; }
 
