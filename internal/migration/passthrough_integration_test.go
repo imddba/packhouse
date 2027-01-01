@@ -98,6 +98,15 @@ func TestPassthroughForwardsReadsAndWritesToNexus(t *testing.T) {
 	if status, body, _ := anon.Do(http.MethodGet, jar+".sha1", nil, nil); status != http.StatusOK || string(body) != sha1Hex(big) {
 		t.Fatalf("sha1 = %d %s", status, body)
 	}
+	e.nexus.ResetRequests()
+	for _, p := range []string{"/repository/maven-releases/org/..;/..;/service/rest/v1/status", "/repository/maven-releases/org/%3B/x.jar"} {
+		if status, _, _ := anon.Do(http.MethodGet, p, nil, nil); status != http.StatusBadRequest {
+			t.Errorf("passthrough of %s = %d, want 400", p, status)
+		}
+	}
+	if calls := e.nexusCalls(http.MethodGet, "/"); len(calls) != 0 {
+		t.Errorf("paths with parameters reached Nexus: %+v", calls)
+	}
 	if status, body, header := anon.Do(http.MethodHead, jar, nil, nil); status != http.StatusOK || len(body) != 0 || header.Get("Content-Length") != "3145728" {
 		t.Fatalf("HEAD = %d %v", status, header)
 	}

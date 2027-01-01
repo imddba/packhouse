@@ -17,6 +17,7 @@ import (
 
 	"example.com/packhouse/internal/api"
 	"example.com/packhouse/internal/apperr"
+	"example.com/packhouse/internal/auth"
 	"example.com/packhouse/internal/clock"
 	"example.com/packhouse/internal/engine"
 	"example.com/packhouse/internal/format"
@@ -568,6 +569,34 @@ func TestReadyzSetsReadinessGauge(t *testing.T) {
 	for target, want := range map[string]float64{"database": 0, "bucket:cache": 0, "bucket:hosted": 1} {
 		if got := testkit.MetricValue(t, h.metrics.Registry, "pkg_readiness", map[string]string{"target": target}); got != want {
 			t.Errorf("readiness %s = %v, want %v", target, got, want)
+		}
+	}
+}
+
+func TestSessionUsableOnRepositoryEndpoints(t *testing.T) {
+	t.Parallel()
+	active := auth.Identity{User: &auth.User{}}
+	pending := auth.Identity{User: &auth.User{MustChangePassword: true}}
+	cases := []struct {
+		method string
+		header bool
+		id     auth.Identity
+		want   bool
+	}{
+		{http.MethodGet, false, active, true},
+		{http.MethodHead, false, active, true},
+		{http.MethodPut, false, active, false},
+		{http.MethodPost, false, active, false},
+		{http.MethodDelete, true, active, true},
+		{http.MethodGet, true, pending, false},
+	}
+	for _, c := range cases {
+		r := httptest.NewRequest(c.method, "/repository/npm-hosted/x", nil)
+		if c.header {
+			r.Header.Set(api.ClientHeader, "portal")
+		}
+		if got := sessionUsable(r, c.id); got != c.want {
+			t.Errorf("%s header=%v pending=%v: got %v", c.method, c.header, c.id.User.MustChangePassword, got)
 		}
 	}
 }

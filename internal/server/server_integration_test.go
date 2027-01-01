@@ -70,6 +70,14 @@ func TestRepositoryAuthenticationSources(t *testing.T) {
 	if status != http.StatusCreated {
 		t.Errorf("session PUT = %d", status)
 	}
+	withoutClientHeader := *admin
+	withoutClientHeader.Portal = false
+	if status := withoutClientHeader.Put("/repository/maven-releases/org/example/lib/1.3/lib-1.3.jar", []byte("jar")); status != http.StatusUnauthorized {
+		t.Errorf("session PUT without %s = %d, want the session ignored", "X-Pkg-Client", status)
+	}
+	if status, body := withoutClientHeader.Get("/repository/maven-releases/org/example/lib/1.1/lib-1.1.jar"); status != http.StatusOK || string(body) != "jar" {
+		t.Errorf("session GET without client header = %d %q", status, body)
+	}
 	resp, _ = rawRequest(t, http.MethodPut, env.URL+"/repository/maven-releases/org/example/lib/1.2/lib-1.2.jar", []byte("jar"), func(r *http.Request) {
 		r.Header.Set("Cookie", "pkg_session=forged")
 	})

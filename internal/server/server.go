@@ -322,6 +322,10 @@ func (s *Server) repository(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if repo.MigrationState() == engine.MigrationPassthrough && s.d.Nexus != nil {
+		if strings.Contains(clean, ";") {
+			http.Error(w, "path parameters are not allowed", http.StatusBadRequest)
+			return
+		}
 		annotate(r, repo.Name, string(repo.Format), "")
 		s.passthrough(w, r, repo)
 		return
@@ -344,11 +348,18 @@ func (s *Server) repository(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		who = principal
-	} else if sid, ok := s.sessionIdentity(r); ok {
+	} else if sid, ok := s.sessionIdentity(r); ok && sessionUsable(r, sid) {
 		who = sid.Principal
 	}
 	annotate(r, repo.Name, string(repo.Format), who.Name())
 	adapter.ServeRepository(w, r, repo, clean, who)
+}
+
+func sessionUsable(r *http.Request, id auth.Identity) bool {
+	if id.User != nil && id.User.MustChangePassword {
+		return false
+	}
+	return r.Method == http.MethodGet || r.Method == http.MethodHead || r.Header.Get(api.ClientHeader) != ""
 }
 
 func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, repo engine.Repository) {
