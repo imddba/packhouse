@@ -20,6 +20,8 @@ import (
 const (
 	maxPOM      = 2 << 20
 	maxPOMFiles = 1000
+
+	maxPropertyExpansion = 1 << 20
 )
 
 var propertyRef = regexp.MustCompile(`\$\{([^}]+)\}`)
@@ -158,6 +160,7 @@ func (doc pomDocument) resolver() func(string) string {
 	}
 	props["project.parent.version"] = doc.Parent.Version
 	props["project.parent.groupId"] = doc.Parent.GroupID
+	budget := maxPropertyExpansion
 	return func(s string) string {
 		s = strings.TrimSpace(s)
 		for range 5 {
@@ -165,10 +168,12 @@ func (doc pomDocument) resolver() func(string) string {
 				break
 			}
 			s = propertyRef.ReplaceAllStringFunc(s, func(m string) string {
-				if v, ok := props[m[2:len(m)-1]]; ok {
-					return v
+				v, ok := props[m[2:len(m)-1]]
+				if !ok || len(v) > budget {
+					return m
 				}
-				return m
+				budget -= len(v)
+				return v
 			})
 		}
 		return s
