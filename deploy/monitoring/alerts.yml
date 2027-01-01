@@ -1,0 +1,250 @@
+groups:
+  - name: packhouse-availability
+    rules:
+      - alert: PackhouseDown
+        expr: up{job="packhouse"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Packhouse replica {{ $labels.instance }} cannot be scraped"
+          runbook: "docs/ops/runbook.md#packhousedown"
+      - alert: PackhouseNotReady
+        expr: min by (instance, target) (pkg_readiness) == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }} fails its readiness check on {{ $labels.target }}"
+          runbook: "docs/ops/runbook.md#packhousenotready"
+      - alert: PackhouseHigh5xxRatio
+        expr: |
+          sum(rate(pkg_http_requests_total{kind!="ops",status_class="5xx"}[5m]))
+            / sum(rate(pkg_http_requests_total{kind!="ops"}[5m])) > 0.01
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than 1% of requests fail with 5xx ({{ $value | humanizePercentage }})"
+          runbook: "docs/ops/runbook.md#packhousehigh5xxratio"
+      - alert: PackhouseVeryHigh5xxRatio
+        expr: |
+          sum(rate(pkg_http_requests_total{kind!="ops",status_class="5xx"}[5m]))
+            / sum(rate(pkg_http_requests_total{kind!="ops"}[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "More than 5% of requests fail with 5xx ({{ $value | humanizePercentage }})"
+          runbook: "docs/ops/runbook.md#packhouseveryhigh5xxratio"
+      - alert: PackhouseRepository5xxRatio
+        expr: |
+          sum by (repo) (rate(pkg_http_requests_total{kind="repository",status_class="5xx"}[10m]))
+            / sum by (repo) (rate(pkg_http_requests_total{kind="repository"}[10m])) > 0.05
+          and sum by (repo) (rate(pkg_http_requests_total{kind="repository"}[10m])) > 0.1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Repository {{ $labels.repo }} answers more than 5% of requests with 5xx"
+          runbook: "docs/ops/runbook.md#packhouserepository5xxratio"
+      - alert: PackhouseAPIHighLatency
+        expr: |
+          histogram_quantile(0.99, sum by (le) (rate(pkg_http_request_duration_seconds_bucket{kind="api"}[5m]))) > 2
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "P99 latency of the management API is {{ $value | humanizeDuration }}"
+          runbook: "docs/ops/runbook.md#packhouseapihighlatency"
+      - alert: PackhouseRepositoryHighLatency
+        expr: |
+          histogram_quantile(0.99, sum by (le, repo) (rate(pkg_http_request_duration_seconds_bucket{kind="repository"}[10m]))) > 10
+          and sum by (repo) (rate(pkg_http_request_duration_seconds_count{kind="repository"}[10m])) > 0.1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "P99 latency of repository {{ $labels.repo }} is {{ $value | humanizeDuration }}"
+          runbook: "docs/ops/runbook.md#packhouserepositoryhighlatency"
+      - alert: PackhouseRestarting
+        expr: changes(process_start_time_seconds{job="packhouse"}[30m]) > 2
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }} restarted {{ $value }} times in 30 minutes"
+          runbook: "docs/ops/runbook.md#packhouserestarting"
+
+  - name: packhouse-proxy
+    rules:
+      - alert: PackhouseUpstreamCircuitOpen
+        expr: max by (repo, upstream) (pkg_upstream_circuit_open) == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Circuit breaker of {{ $labels.repo }} towards {{ $labels.upstream }} is open"
+          runbook: "docs/ops/runbook.md#packhouseupstreamcircuitopen"
+      - alert: PackhouseUpstreamErrors
+        expr: |
+          sum by (repo) (rate(pkg_upstream_fetches_total{result="error"}[10m]))
+            / sum by (repo) (rate(pkg_upstream_fetches_total[10m])) > 0.2
+          and sum by (repo) (rate(pkg_upstream_fetches_total[10m])) > 0.05
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than 20% of upstream fetches of {{ $labels.repo }} fail"
+          runbook: "docs/ops/runbook.md#packhouseupstreamerrors"
+      - alert: PackhouseNexusErrors
+        expr: sum by (repo) (rate(pkg_nexus_requests_total{result="error"}[10m])) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Requests forwarded to Nexus for {{ $labels.repo }} fail"
+          runbook: "docs/ops/runbook.md#packhousenexuserrors"
+
+  - name: packhouse-jobs
+    rules:
+      - alert: PackhouseJobFailed
+        expr: sum by (job_name) (increase(pkg_job_runs_total{result="failed"}[1h])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Background job {{ $labels.job_name }} failed in the last hour"
+          runbook: "docs/ops/runbook.md#packhousejobfailed"
+      - alert: PackhouseJobStale
+        expr: |
+          (time() - max by (job_name) (pkg_job_last_success_timestamp_seconds{job_name=~"recycle|pending_uploads"})) > 3 * 3600
+          or (time() - max by (job_name) (pkg_job_last_success_timestamp_seconds{job_name="repository_stats"})) > 3600
+          or (time() - max by (job_name) (pkg_job_last_success_timestamp_seconds{job_name=~"cleanup_policies|audit_partitions|metadata_export"})) > 26 * 3600
+          or (time() - max by (job_name) (pkg_job_last_success_timestamp_seconds{job_name=~"orphan_scan|data_scrub"})) > 8 * 86400
+        labels:
+          severity: warning
+        annotations:
+          summary: "Background job {{ $labels.job_name }} has not succeeded for {{ $value | humanizeDuration }}"
+          runbook: "docs/ops/runbook.md#packhousejobstale"
+      - alert: PackhouseRecycleBacklog
+        expr: max(pkg_job_backlog{job_name="recycle"}) > 0
+        for: 3h
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value }} expired files are still waiting in the recycle bin"
+          runbook: "docs/ops/runbook.md#packhouserecyclebacklog"
+      - alert: PackhouseJobBacklog
+        expr: max by (job_name) (pkg_job_backlog{job_name!="recycle"}) > 10000
+        for: 6h
+        labels:
+          severity: warning
+        annotations:
+          summary: "Background job {{ $labels.job_name }} leaves {{ $value }} items for later"
+          runbook: "docs/ops/runbook.md#packhousejobbacklog"
+      - alert: PackhouseScrubMismatch
+        expr: sum(increase(pkg_job_items_total{job_name="data_scrub",kind="mismatch"}[8d])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "The data scrub found files whose SHA-256 no longer matches the index"
+          runbook: "docs/ops/runbook.md#packhousescrubmismatch"
+      - alert: PackhouseWebhookDeliveriesFailing
+        expr: sum(increase(pkg_webhook_deliveries_total{result="failed"}[1h])) > 0
+        labels:
+          severity: info
+        annotations:
+          summary: "{{ $value }} webhook deliveries gave up in the last hour"
+          runbook: "docs/ops/runbook.md#packhousewebhookdeliveriesfailing"
+      - alert: PackhouseMigrationJobFailed
+        expr: sum(increase(pkg_migration_jobs_total{result="failed"}[1h])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "A Nexus migration job failed"
+          runbook: "docs/ops/runbook.md#packhousemigrationjobfailed"
+
+  - name: packhouse-storage
+    rules:
+      - alert: PackhouseDatabaseErrors
+        expr: sum by (instance) (rate(pkg_db_query_errors_total[5m])) > 0.1
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }} sees {{ $value }} failing database statements per second"
+          runbook: "docs/ops/runbook.md#packhousedatabaseerrors"
+      - alert: PackhouseDatabaseSlow
+        expr: histogram_quantile(0.99, sum by (le) (rate(pkg_db_query_duration_seconds_bucket[5m]))) > 0.5
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "P99 database statement latency is {{ $value | humanizeDuration }}"
+          runbook: "docs/ops/runbook.md#packhousedatabaseslow"
+      - alert: PackhouseDatabasePoolSaturated
+        expr: sum by (instance) (rate(go_sql_wait_duration_seconds_total{job="packhouse"}[5m])) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Requests on {{ $labels.instance }} wait for database connections"
+          runbook: "docs/ops/runbook.md#packhousedatabasepoolsaturated"
+      - alert: PackhouseS3Errors
+        expr: sum by (bucket) (rate(pkg_s3_requests_total{result="error"}[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "S3 operations on bucket {{ $labels.bucket }} fail"
+          runbook: "docs/ops/runbook.md#packhouses3errors"
+      - alert: PackhouseS3Slow
+        expr: histogram_quantile(0.99, sum by (le, operation) (rate(pkg_s3_request_duration_seconds_bucket{operation=~"get|head"}[5m]))) > 2
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "P99 latency of S3 {{ $labels.operation }} is {{ $value | humanizeDuration }}"
+          runbook: "docs/ops/runbook.md#packhouses3slow"
+      - alert: PackhouseRepositoryLarge
+        expr: max by (repo) (pkg_repository_contents{kind="bytes"}) > 500e9
+        labels:
+          severity: info
+        annotations:
+          summary: "Hosted repository {{ $labels.repo }} holds {{ $value | humanize1024 }}B; check bucket capacity"
+          runbook: "docs/ops/runbook.md#packhouserepositorylarge"
+      - alert: PackhouseDiskSpaceLow
+        expr: |
+          node_filesystem_avail_bytes{job="node",fstype!~"tmpfs|overlay"}
+            / node_filesystem_size_bytes{job="node",fstype!~"tmpfs|overlay"} < 0.1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }} {{ $labels.mountpoint }} has less than 10% free space"
+          runbook: "docs/ops/runbook.md#packhousediskspacelow"
+
+  - name: packhouse-security
+    rules:
+      - alert: PackhouseRateLimiting
+        expr: sum by (limit) (rate(pkg_rate_limit_rejections_total[5m])) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Clients are being throttled by the {{ $labels.limit }} limit"
+          runbook: "docs/ops/runbook.md#packhouseratelimiting"
+      - alert: PackhouseLoginFailures
+        expr: sum by (method) (rate(pkg_logins_total{result="failure"}[10m])) > 0.2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Many failed {{ $labels.method }} logins"
+          runbook: "docs/ops/runbook.md#packhouseloginfailures"
+      - alert: PackhouseCertificateExpiry
+        expr: probe_ssl_earliest_cert_expiry{job="packhouse-probe"} - time() < 21 * 86400
+        labels:
+          severity: warning
+        annotations:
+          summary: "The TLS certificate of {{ $labels.instance }} expires in {{ $value | humanizeDuration }}"
+          runbook: "docs/ops/runbook.md#packhousecertificateexpiry"
