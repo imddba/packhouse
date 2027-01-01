@@ -128,6 +128,7 @@ export function AdminLayout() {
     ["/admin/webhooks", t("webhooks.title")],
     ["/admin/migrations", t("migrations.tab")],
     ["/admin/audit", t("admin.audit")],
+    ["/admin/jobs", t("jobs.tab")],
   ] as const;
   return (
     <div>
