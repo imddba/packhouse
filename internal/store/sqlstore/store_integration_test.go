@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"regexp"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -88,6 +89,47 @@ func TestOpenPingAndMigrateIdempotent(t *testing.T) {
 	testkit.NoErr(t, other.Close(), "close")
 	if err := other.Ping(t.Context()); err == nil {
 		t.Fatal("ping after close must fail")
+	}
+}
+
+func queryStrings(t *testing.T, st *sqlstore.Store, query string, args ...any) []string {
+	t.Helper()
+	q, a := rebind(st, query, args)
+	rows, err := st.DB().QueryContext(t.Context(), q, a...)
+	testkit.NoErr(t, err, "query")
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var v string
+		testkit.NoErr(t, rows.Scan(&v), "scan")
+		out = append(out, v)
+	}
+	testkit.NoErr(t, rows.Err(), "rows")
+	return out
+}
+
+func TestTextColumnsCompareByteWise(t *testing.T) {
+	t.Parallel()
+	st, _ := newStore(t)
+	if st.Driver() == sqlstore.Postgres {
+		columns := queryStrings(t, st, `SELECT table_name || '.' || column_name FROM information_schema.columns
+			WHERE table_schema = current_schema() AND table_name <> 'goose_db_version'
+			AND data_type IN ('text', 'character varying') AND collation_name IS DISTINCT FROM 'C'
+			ORDER BY 1`)
+		if len(columns) > 0 {
+			t.Fatalf("text columns without COLLATE \"C\" sort differently from MySQL and Go: %v", columns)
+		}
+	}
+	repo := hostedRepo(t, st, "collation")
+	paths := []string{"g/a/1.0/a-1.0.pom", "g/a/1.0/a-1.0.jar", "g/a/1.0/a-1.0-sources.jar", "g/a/1.0/A-1.0.jar"}
+	for _, p := range paths {
+		pending(t, st, repo.ID, p, testkit.Epoch)
+	}
+	got := queryStrings(t, st, `SELECT path FROM asset WHERE repository_id = $1 ORDER BY path`, repo.ID)
+	want := slices.Clone(paths)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Fatalf("paths ordered by the database = %v, Go byte order = %v", got, want)
 	}
 }
 

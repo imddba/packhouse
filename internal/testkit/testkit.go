@@ -75,7 +75,8 @@ type databaseKind struct {
 var databaseKinds = map[sqlstore.Driver]databaseKind{
 	sqlstore.Postgres: {
 		env: EnvPostgres, sqlDriver: "pgx",
-		create: "CREATE DATABASE %s", drop: "DROP DATABASE IF EXISTS %s WITH (FORCE)",
+		create: "CREATE DATABASE %s TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER icu ICU_LOCALE 'en-US-u-ka-shifted' LOCALE 'C'",
+		drop:   "DROP DATABASE IF EXISTS %s WITH (FORCE)",
 		withDBName: func(admin, name string) (string, error) {
 			u, err := url.Parse(admin)
 			if err != nil {
