@@ -28,6 +28,7 @@ import (
 
 const (
 	SessionCookie = "pkg_session"
+	hostPrefix    = "__Host-"
 	ClientHeader  = "X-Pkg-Client"
 	maxJSONBody   = 1 << 20
 )
@@ -231,11 +232,34 @@ func (s *Server) sessionInfo(u auth.User, p engine.Principal) gen.SessionInfo {
 	}
 }
 
+func (s *Server) SessionCookieName() string {
+	return SessionCookieName(s.cfg.SecureCookies)
+}
+
+func SessionCookieName(secure bool) string {
+	if secure {
+		return hostPrefix + SessionCookie
+	}
+	return SessionCookie
+}
+
 func (s *Server) setSessionCookie(w http.ResponseWriter, id string) {
 	http.SetCookie(w, &http.Cookie{ //nolint:gosec
-		Name: SessionCookie, Value: id, Path: "/", HttpOnly: true, Secure: s.cfg.SecureCookies,
+		Name: s.SessionCookieName(), Value: id, Path: "/", HttpOnly: true, Secure: s.cfg.SecureCookies,
 		SameSite: http.SameSiteStrictMode,
 	})
+	s.clearLegacyCookie(w)
+}
+
+func (s *Server) clearSessionCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{Name: s.SessionCookieName(), Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.cfg.SecureCookies, SameSite: http.SameSiteStrictMode}) //nolint:gosec
+	s.clearLegacyCookie(w)
+}
+
+func (s *Server) clearLegacyCookie(w http.ResponseWriter) {
+	if s.cfg.SecureCookies {
+		http.SetCookie(w, &http.Cookie{Name: SessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
+	}
 }
 
 func (s *Server) GetSession(w http.ResponseWriter, r *http.Request) {
@@ -279,7 +303,7 @@ func (s *Server) Logout(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	http.SetCookie(w, &http.Cookie{Name: SessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.cfg.SecureCookies, SameSite: http.SameSiteStrictMode}) //nolint:gosec
+	s.clearSessionCookie(w)
 	w.WriteHeader(http.StatusNoContent)
 }
 

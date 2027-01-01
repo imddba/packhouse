@@ -263,7 +263,7 @@ func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) sessionIdentity(r *http.Request) (auth.Identity, bool) {
-	c, err := r.Cookie(api.SessionCookie)
+	c, err := r.Cookie(s.d.API.SessionCookieName())
 	if err != nil || c.Value == "" {
 		return auth.Identity{}, false
 	}
