@@ -32,9 +32,11 @@ internal/clock/         可注入的时钟
 api/openapi.yaml        管理接口规范，先改规范再改代码
 migrations/postgres/    goose 迁移脚本
 web/                    门户：React + Vite + Tailwind + shadcn/ui
-internal/testkit/formattest 每种格式都要通过的格式契约测试（集成测试）
+internal/testkit/formattest 每种格式都要通过的格式契约测试和执行计划检查（集成测试）
 test/e2e/formats/<格式>/ 协议端到端测试和夹具；test/e2e/ci.sh 在新库上启动服务再跑它们
-test/upgrade/           从旧版本升级的测试
+test/upgrade/           从旧版本升级的测试和两个副本的滚动升级测试
+test/nexus/             对真实 Nexus 容器的直通和迁移测试
+test/portal/            启动服务后运行 web/e2e/ 的 Playwright 门户测试
 test/deploy/            在 systemd 容器里跑安装、升级、回滚脚本的部署测试
 deploy/systemd/         部署包的内容：单元文件、配置样例、安装升级回滚检查脚本、部署手册
 .github/workflows/      ci.yml（T1）、daily.yml（T2）、release.yml（T3）、e2e.yml（被前三者复用）
@@ -58,6 +60,11 @@ Makefile 是唯一入口，`make help` 列出全部目标。
 | `make test-e2e-ci` | 先 `make build`；在新建的数据库上启动 `bin/packhouse` 再跑端到端，`DB`、`FORMAT` 选择范围，CI 的冒烟和每日构建用它 |
 | `make test-upgrade` | 先 `make build`；启动旧版本、发布、用当前版本迁移、换二进制后核对数据，`UPGRADE_FROM=<提交或标签>` 指定旧版本 |
 | `make test-deploy` | 先 `make release-snapshot`，需要 Docker；在 systemd 容器里跑安装、升级、回滚和平滑退出 |
+| `make test-rolling-upgrade` | 先 `make build`；两个旧版本副本承载持续的下载和发布，迁移后逐个换成当前版本，要求零失败 |
+| `make test-plans` | 在 5 万个包、10 万个文件的数据上检查请求路径每条查询的执行计划和读取行数，`DB`、`FORMAT` 选择范围（每日构建运行） |
+| `make test-faults` | 故障注入：数据库、S3、上游、SSO 不可用和单副本停止时的行为与恢复，含多副本测试，`DB` 选择数据库 |
+| `make test-nexus` | 先 `make build`，需要 Docker 和约 2 GB 内存；对真实的 Nexus 容器跑直通和迁移，只在 CI 上运行 |
+| `make test-portal-e2e` | 先 `make build`，需要 `pnpm --dir web exec playwright install chromium`；用 Playwright 对启动的服务跑门户流程和恶意 README 检查 |
 | `make api-compat` | 用 oasdiff 检查 `api/openapi.yaml` 相对 `BASE`（默认与 origin/main 的合并基准）的不兼容变更，没有标记破坏性变更时失败 |
 | `make vulncheck` | govulncheck 和 osv-scanner 扫描 Go 与前端依赖的已知漏洞（每日构建运行） |
 | `make try` | 在 Docker 容器里用真实客户端发布测试包、安装、发布新版本、升级，可反复执行；`FORMAT`、`COUNT`、`PUBLIC=0`、`RUNNER=host` 见 README |
