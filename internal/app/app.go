@@ -238,6 +238,10 @@ func (a *App) Migrate(ctx context.Context) error {
 	return sqlstore.Migrate(ctx, a.Store.DB(), a.Store.Driver())
 }
 
+func (a *App) MigrateWith(ctx context.Context, o sqlstore.MigrateOptions) (sqlstore.MigrateResult, error) {
+	return sqlstore.MigrateWith(ctx, a.Store.DB(), a.Store.Driver(), o)
+}
+
 func (a *App) Close() error {
 	return a.Store.Close()
 }
