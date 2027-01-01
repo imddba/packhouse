@@ -71,6 +71,13 @@ func (a *Adapter) CompareVersions(x, y string) int {
 	return semver.Compare(x, y)
 }
 
+func (a *Adapter) ReleaseType(version string) model.ReleaseType {
+	if semver.Prerelease(version) != "" {
+		return model.ReleasePrerelease
+	}
+	return model.ReleaseStable
+}
+
 func (a *Adapter) DefaultRepositories(params map[string]string) format.DefaultRepositories {
 	upstream := params["upstream"]
 	if upstream == "" {

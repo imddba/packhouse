@@ -20,6 +20,9 @@ func TestModuleBasics(t *testing.T) {
 	if got := a.repoURL(model.Repository{Name: "npm-group"}); got != "http://ph/repository/npm-group/" {
 		t.Errorf("repoURL = %s", got)
 	}
+	if a.ReleaseType("1.0.0-rc.1") != model.ReleasePrerelease || a.ReleaseType("1.0.0") != model.ReleaseStable {
+		t.Error("release type")
+	}
 	if a.CompareVersions("1.10.0", "1.9.0") <= 0 {
 		t.Error("versions")
 	}

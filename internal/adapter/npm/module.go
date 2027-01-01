@@ -91,6 +91,13 @@ func (a *Adapter) CompareVersions(x, y string) int {
 	return CompareVersions(x, y)
 }
 
+func (a *Adapter) ReleaseType(version string) model.ReleaseType {
+	if Prerelease(version) {
+		return model.ReleasePrerelease
+	}
+	return model.ReleaseStable
+}
+
 func (a *Adapter) SameNameShieldDefault() bool {
 	return true
 }

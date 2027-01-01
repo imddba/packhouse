@@ -62,6 +62,7 @@ type ProxyStore interface {
 	ListProxyEntries(ctx context.Context, repoID int64, dirPath, cursor string, limit int) (Page[ProxyEntry], error)
 	HideProxyEntry(ctx context.Context, repoID int64, path string, at time.Time) (ProxyEntry, error)
 	DeleteProxyEntry(ctx context.Context, repoID int64, path string) error
+	RecordProxyDownloads(ctx context.Context, counts []DownloadCount) error
 }
 
 type Store interface {

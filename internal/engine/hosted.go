@@ -24,6 +24,7 @@ type Engine struct {
 	clock      clock.Clock
 	log        *slog.Logger
 	downloads  *DownloadRecorder
+	cached     *DownloadRecorder
 	upstreams  *Upstreams
 	namespaces *Namespaces
 	metrics    *obs.Metrics
@@ -54,6 +55,7 @@ func New(o Options) *Engine {
 		clock:      o.Clock,
 		log:        o.Logger,
 		downloads:  NewDownloadRecorder(o.Clock),
+		cached:     NewDownloadRecorder(o.Clock),
 		upstreams:  o.Upstreams,
 		namespaces: o.Namespaces,
 		metrics:    o.Metrics,
@@ -72,6 +74,10 @@ func (e *Engine) Clock() clock.Clock {
 
 func (e *Engine) Downloads() *DownloadRecorder {
 	return e.downloads
+}
+
+func (e *Engine) CacheDownloads() *DownloadRecorder {
+	return e.cached
 }
 
 type PutRequest struct {
@@ -130,7 +136,11 @@ func (e *Engine) Put(ctx context.Context, req PutRequest) (Asset, error) {
 	if err != nil {
 		return Asset{}, err
 	}
-	sums, size, err := e.upload(ctx, repo, p, req)
+	store := e.upload
+	if Reindexing(ctx) {
+		store = e.indexStored
+	}
+	sums, size, err := store(ctx, repo, p, req)
 	if err != nil {
 		e.abandon(ctx, repo, pending, err)
 		return Asset{}, err
@@ -152,6 +162,9 @@ func (e *Engine) overwrite(ctx context.Context, req PutRequest, p string, existi
 			return Asset{}, err
 		}
 		return e.Put(ctx, req)
+	}
+	if Reindexing(ctx) {
+		return existing, nil
 	}
 	if !req.Mutable && repo.Config.WritePolicy != WriteAllowRedeploy {
 		return Asset{}, apperr.New(apperr.Conflict, "file already exists and the repository does not allow redeployment")
@@ -218,7 +231,7 @@ func (e *Engine) abandon(ctx context.Context, repo Repository, pending Asset, ca
 	if err := e.store.RemoveAssetRow(ctx, repo.ID, pending.ID); err != nil {
 		e.log.WarnContext(ctx, "remove pending asset failed", obs.FieldRepo, repo.Name, obs.FieldPath, pending.Path, obs.FieldError, err)
 	}
-	if !apperr.Is(cause, apperr.ChecksumMismatch) {
+	if !apperr.Is(cause, apperr.ChecksumMismatch) && !Reindexing(ctx) {
 		if err := e.blobs.Delete(ctx, repo.Bucket, repo.ObjectKey(pending.Path)); err != nil {
 			e.log.WarnContext(ctx, "delete partial object failed", obs.FieldRepo, repo.Name, obs.FieldPath, pending.Path, obs.FieldError, err)
 		}
