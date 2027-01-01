@@ -27,6 +27,7 @@
 | [0019](0019-follow-upstream-redirects.md) | 回源时跟随指向任意主机的跳转 | 已接受 |
 | [0020](0020-postgres-text-collation.md) | PostgreSQL 的文本列统一用 COLLATE "C" | 已接受 |
 | [0021](0021-release-1.0-scope.md) | 1.0 的范围 | 已接受 |
+| [0023](0023-audit-log-partitions.md) | 审计日志的按月分区与保留期 | 已接受 |
 | [0030](0030-package-details.md) | 发布时提取包的元数据 | 已接受 |
 | [0031](0031-readme-rendering.md) | README 在发布时渲染并严格过滤 | 已接受 |
 | [0032](0032-component-api-split.md) | 组件详情接口按包、版本列表和版本详情拆分 | 已接受 |

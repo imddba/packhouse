@@ -113,6 +113,29 @@ func (s *Store) Head(ctx context.Context, bucket, key string) (model.ObjectInfo,
 	return info, nil
 }
 
+func (s *Store) List(ctx context.Context, bucket, prefix, startAfter string, limit int) (model.ObjectPage, error) {
+	in := &s3.ListObjectsV2Input{Bucket: aws.String(bucket), Prefix: aws.String(prefix)}
+	if startAfter != "" {
+		in.StartAfter = aws.String(startAfter)
+	}
+	if limit > 0 {
+		in.MaxKeys = aws.Int32(int32(min(limit, 1000)))
+	}
+	out, err := s.client.ListObjectsV2(ctx, in)
+	if err != nil {
+		return model.ObjectPage{}, mapErr(err, "list objects")
+	}
+	page := model.ObjectPage{Objects: make([]model.ListedObject, 0, len(out.Contents)), Truncated: aws.ToBool(out.IsTruncated)}
+	for _, o := range out.Contents {
+		obj := model.ListedObject{Key: aws.ToString(o.Key), Size: aws.ToInt64(o.Size)}
+		if o.LastModified != nil {
+			obj.LastModified = o.LastModified.UTC()
+		}
+		page.Objects = append(page.Objects, obj)
+	}
+	return page, nil
+}
+
 func (s *Store) Delete(ctx context.Context, bucket, key string) error {
 	_, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(bucket), Key: aws.String(key)})
 	if err != nil {
