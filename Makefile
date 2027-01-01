@@ -43,7 +43,7 @@ PACKHOUSE := $(PACKHOUSE_ENV) go run ./cmd/packhouse --config $(DEV_CONFIG)
 
 .PHONY: help setup dev deps-up down reset gen fmt lint lint-go lint-web test test-go test-web \
 	test-integration test-e2e try cover cover-unit cover-integration cover-report verify check build build-web build-go migrate-new list-formats \
-	migrate bootstrap gen-check tidy-check
+	migrate bootstrap gen-check tidy-check release release-snapshot
 
 help: ## List targets
 	@grep -hE '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -160,6 +160,12 @@ build-web:
 
 build-go:
 	CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd/packhouse
+
+release: ## Cut a release on main: check CI, version and CHANGELOG with git-cliff, tag, build dist/ with GoReleaser (VERSION= FORCE=1)
+	@RELEASE_VERSION="$(if $(filter command line,$(origin VERSION)),$(VERSION))" FORCE="$(FORCE)" dev/release.sh release
+
+release-snapshot: ## Build the deployment packages and checksums into dist/ without tagging
+	dev/release.sh snapshot
 
 migrate-new: ## Create an empty migration in every database directory (NAME=...)
 	@test -n "$(NAME)" || { echo "NAME is required" >&2; exit 1; }
