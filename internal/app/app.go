@@ -267,7 +267,7 @@ func newAuth(cfg config.Config, o Options, store *sqlstore.Store, metrics *obs.M
 	}
 	oc := cfg.Auth.OIDC
 	svc := auth.NewService(store, o.Clock, auth.Config{
-		AdminGroup: cfg.Auth.AdminGroup, SessionIdle: cfg.Auth.SessionIdle, PasswordMinLength: cfg.Auth.PasswordMinLength,
+		AdminGroup: cfg.Auth.AdminGroup, SessionIdle: cfg.Auth.SessionIdle, SessionMaxAge: cfg.Auth.SessionMaxAge, PasswordMinLength: cfg.Auth.PasswordMinLength,
 		LockoutThreshold: cfg.Auth.LockoutThreshold, LockoutDuration: cfg.Auth.LockoutDuration,
 		PasswordLoginOff: !cfg.Auth.Local.Enabled, EmergencyAdmin: cfg.Auth.EmergencyAdmin, EmergencyNetworks: networks,
 		SSO:       auth.SSOConfig{Enabled: oc.Enabled, PersonalTokenMax: oc.PersonalTokenMax, GroupMaxAge: oc.GroupMaxAge},

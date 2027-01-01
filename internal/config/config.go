@@ -44,6 +44,7 @@ type S3 struct {
 type Auth struct {
 	AdminGroup        string        `mapstructure:"admin_group"`
 	SessionIdle       time.Duration `mapstructure:"session_idle"`
+	SessionMaxAge     time.Duration `mapstructure:"session_max_age"`
 	PasswordMinLength int           `mapstructure:"password_min_length"`
 	LockoutThreshold  int           `mapstructure:"lockout_threshold"`
 	LockoutDuration   time.Duration `mapstructure:"lockout_duration"`
@@ -237,6 +238,7 @@ var Fields = []Field{
 	{Key: "s3.max_attempts", Default: 3, Description: "Attempts per S3 request, including the first, for errors that can be retried."},
 	{Key: "auth.admin_group", Default: "pkg-admins", Description: "Group whose members are platform administrators."},
 	{Key: "auth.session_idle", Default: 8 * time.Hour, Description: "Portal session idle timeout."},
+	{Key: "auth.session_max_age", Default: 7 * 24 * time.Hour, Description: "Absolute lifetime of a portal session. A session ends this long after login even while it stays active, and the user logs in again."},
 	{Key: "auth.password_min_length", Default: 12, Description: "Minimum length of local account passwords."},
 	{Key: "auth.lockout_threshold", Default: 5, Description: "Consecutive failed logins before an account is locked."},
 	{Key: "auth.lockout_duration", Default: 15 * time.Minute, Description: "How long a locked account stays locked."},
@@ -326,6 +328,9 @@ func (a Auth) validate(baseURL string) []error {
 	var errs []error
 	if !a.Local.Enabled && !a.OIDC.Enabled {
 		errs = append(errs, errors.New("at least one of auth.local.enabled and auth.oidc.enabled must be true"))
+	}
+	if a.SessionIdle <= 0 || a.SessionMaxAge <= 0 {
+		errs = append(errs, errors.New("auth.session_idle and auth.session_max_age must be positive"))
 	}
 	if a.EmergencyAdmin != "" && len(a.EmergencyNetworks) == 0 {
 		errs = append(errs, errors.New("auth.emergency_networks must be set when auth.emergency_admin is set"))

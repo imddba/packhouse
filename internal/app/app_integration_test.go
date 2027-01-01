@@ -60,7 +60,7 @@ func newApp(t *testing.T, listen string, migrate bool) *app.App {
 		HTTP:     config.HTTP{Listen: listen, ShutdownTimeout: 5 * time.Second, BaseURL: "http://localhost"},
 		Database: config.Database{Driver: string(testkit.Driver()), DSN: testkit.Database(t), MaxOpenConns: 4, QueryTimeout: 5 * time.Second},
 		S3:       config.S3{Endpoint: s3env.Endpoint, Region: "us-east-1", AccessKey: s3env.AccessKey, SecretKey: s3env.SecretKey, BucketPrefix: s3env.Prefix},
-		Auth:     config.Auth{AdminGroup: "pkg-admins", SessionIdle: time.Hour, PasswordMinLength: 12, LockoutThreshold: 5, LockoutDuration: time.Minute, Local: config.Local{Enabled: true}},
+		Auth:     config.Auth{AdminGroup: "pkg-admins", SessionIdle: time.Hour, SessionMaxAge: 7 * 24 * time.Hour, PasswordMinLength: 12, LockoutThreshold: 5, LockoutDuration: time.Minute, Local: config.Local{Enabled: true}},
 		Log:      config.Log{Level: "error", Format: "json"},
 	}
 	a, err := app.New(app.Options{Config: cfg, Logger: testkit.Logger(t)})

@@ -42,7 +42,7 @@
 | 条目 | 结论 | 依据 |
 | --- | --- | --- |
 | 3.2 会话绑定 | 通过 | 会话 ID 32 字节随机数，数据库只存 SHA-256（`internal/auth/secret.go`）。登录时新建会话，不复用旧 ID。 |
-| 3.3 会话超时 | 部分通过 | 有空闲超时（`auth.session_idle`），没有绝对有效期（R4）。 |
+| 3.3 会话超时 | 通过（修复 R4） | 有空闲超时（`auth.session_idle`，8 小时）和绝对有效期（`auth.session_max_age`，7 天，ADR 0061）。 |
 | 3.3 注销 | 通过 | `DELETE /api/v1/session` 删除服务端会话并清 Cookie；改密码、禁用账号会撤销该用户的全部会话。 |
 | 3.4 Cookie 属性 | 通过 | `internal/api/server.go`：HttpOnly、SameSite=Strict、`http.secure_cookies` 控制 Secure。没有用 `__Host-` 前缀（R5）。 |
 | 3.5 Token | 通过（修复 R2） | 个人 Token 有 `pkg_` 前缀、只在创建时显示一次，数据库只存 SHA-256；不接受查询参数里的 Token；Token 可以限定仓库和动作（`internal/auth/authorizer.go` 的 `tokenAllows`），管理接口也按 Token 的范围判断（ADR 0061）。 |
@@ -81,7 +81,7 @@
 | R1 | Token 校验结果缓存 30 秒（`internal/auth/service.go` 的 `tokenCacheTTL`），授权规则缓存 5 秒，都是每个副本各自缓存。撤销 Token、删除授权后，其他副本最多 30 秒或 5 秒内仍然放行。 | 可接受。紧急情况下禁用账号会同时撤销会话；需要立即生效时可以滚动重启。 |
 | R2 | Token 的动作范围只约束读、写、删除：`tokenAllows` 对 `admin` 动作直接放行，管理接口的 `requireAdmin` 只看账号是否平台管理员。平台管理员创建的“只读”Token 泄露后仍能调用管理接口。 | **已修复**（ADR 0061）：`/api/v1` 上的 Token 请求按方法检查范围（写要 `write`，删除要 `delete`）；只有同时带 `write`、`delete` 且不限定仓库的 Token 才算平台管理员，仓库管理员的操作同样要求 `write` 和 `delete`（`internal/auth/authorizer.go` 的 `ActsAsAdmin`、`TokenPermitsMethod`）。 |
 | R3 | 账号锁定可以被用来拒绝服务：知道用户名的人连续输错密码就能把账号锁 15 分钟。 | 按来源地址的限流降低了单个来源的速度；单点登录用户不受影响。 |
-| R4 | 会话没有绝对有效期，持续活动的会话不会过期。 | 后续增加 `auth.session_max_age`。 |
+| R4 | 会话没有绝对有效期，持续活动的会话不会过期。 | **已修复**（ADR 0061）：`auth.session_max_age`（默认 7 天）限制会话从登录起的最长时间，与 8 小时空闲超时同时生效（`internal/auth/service.go` 的 `sessionExpiry`）。 |
 | R5 | 会话 Cookie 没有 `__Host-` 前缀，同一父域下的其他子站可以覆盖（无法读取）它。 | SameSite=Strict 和 `X-Pkg-Client` 仍然有效；可在确定全部部署都用 https 后改名。 |
 | R6 | 上游认证、Nexus 账号、Webhook 密钥明文存放在数据库。 | 数据库访问已受控、备份加密；接口只返回给平台管理员且不回显密钥。后续可用配置里的主密钥加密。 |
 | R7 | Nexus 透传期间授权由 Nexus 判断，本平台只做路由和头部清理。 | 透传只在迁移窗口期使用，切换完成后关闭（runbook 的迁移一节）。 |

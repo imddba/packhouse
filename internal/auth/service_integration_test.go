@@ -460,6 +460,29 @@ func TestSessionTouchIdleExpiryAndLogout(t *testing.T) {
 	wantCode(t, err, apperr.Unauthenticated)
 }
 
+func TestSessionAbsoluteLifetime(t *testing.T) {
+	f := newFixtureWith(t, func(c *auth.Config) { c.SessionMaxAge = 3 * time.Hour })
+	f.user(t, "maxine")
+	res := f.login(t, "maxine")
+	for range 5 {
+		f.clk.Advance(35 * time.Minute)
+		if _, _, err := f.svc.SessionUser(f.ctx, res.SessionID); err != nil {
+			t.Fatalf("active session ended before its maximum age: %v", err)
+		}
+	}
+	stored, err := f.store.Store.GetSession(f.ctx, auth.HashSecret(res.SessionID))
+	testkit.NoErr(t, err, "get session")
+	if want := stored.CreatedAt.Add(3 * time.Hour); !stored.ExpiresAt.Equal(want) {
+		t.Fatalf("expiry = %v, want capped at %v", stored.ExpiresAt, want)
+	}
+	f.clk.Advance(30 * time.Minute)
+	_, _, err = f.svc.SessionUser(f.ctx, res.SessionID)
+	wantCode(t, err, apperr.Unauthenticated)
+	if _, err := f.store.Store.GetSession(f.ctx, auth.HashSecret(res.SessionID)); !apperr.Is(err, apperr.NotFound) {
+		t.Fatalf("expired session kept: %v", err)
+	}
+}
+
 func TestSessionOfDisabledUserIsRejected(t *testing.T) {
 	f := newFixture(t)
 	u := f.user(t, "erin")

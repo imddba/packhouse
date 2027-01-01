@@ -16,6 +16,7 @@ auth:
   admin_group: pkg-admins
   secure_cookies: true
   session_idle: 8h
+  session_max_age: 168h
   emergency_admin: rescue-admin
   emergency_networks: ["CHANGE_ME/24"]
   local:
