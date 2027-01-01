@@ -14,9 +14,11 @@
 - **结构化前缀**：`g:<group>` 按命名空间精确过滤，`a:<artifact>` 按简单名称过滤，`@scope/<名称>` 按 npm 作用域过滤，其余部分仍作子串匹配。
 - **可选索引**：PostgreSQL 在迁移里尝试 `CREATE EXTENSION pg_trgm` 并在 `package.name_lower` 上建 GIN 三元组索引，没有权限或扩展不存在时跳过，`LIKE '%词%'` 自动使用索引。MySQL 建 ngram 全文索引（建索引时关闭停用词，否则 `a`、`to` 这类片段会被丢掉）；运行时检测索引是否存在和 `ngram_token_size`，存在时在 `LIKE` 之外加 `MATCH ... AGAINST`（布尔模式，取搜索词里不短于 token 长度的字母数字片段），用于缩小候选集，`LIKE` 保证结果精确。索引不可用或搜索词太短时只用 `LIKE`。
 - **包级下载统计**：`package` 表新增 `download_count` 和 `last_downloaded_at`，在已有的下载计数批量写入里一起更新，不增加请求路径上的写入。
+- **仓库统计**：新表 `repository_stats`（包数、文件数、总大小、计算时间），`engine.SummarizeRepositories` 分批计算所有 hosted 仓库并更新指标 `pkg_repository_contents{repo,kind}`。它是给后台任务调度（工作流 A）调用的入口，本工作流不自建定时器；管理接口和门户暂不展示。
 
 ## 后果
 
 - 搜索 SQL 变成带排序键的派生表加一次按 ID 取摘要的查询，单次查询只返回一页。
 - 没有 `pg_trgm` 的 PostgreSQL 上，子串搜索仍是全表扫描；包数到几十万时需要 DBA 安装扩展后重新执行索引创建（可以手工执行迁移里的语句）。
 - MySQL 的 ngram 索引会增加写包时的开销，包表写入频率很低，可以忽略。
+- 仓库统计在调度接入前不会自动更新。

@@ -48,4 +48,10 @@ func TestRecordDetailsAndSummaries(t *testing.T) {
 	if d := must(h.raw.GetVersionDetails(h.ctx, *a.VersionID))(t); d.Description != "described" {
 		t.Fatalf("failed extraction overwrote details: %+v", d)
 	}
+
+	testkit.NoErr(t, h.eng.SummarizeRepositories(h.ctx), "summarize")
+	stats := must(h.raw.ListRepositoryStats(h.ctx))(t)
+	if len(stats) != 2 || stats[repo.ID].Files != 1 || stats[repo.ID].Packages != 1 {
+		t.Fatalf("stats = %+v", stats)
+	}
 }

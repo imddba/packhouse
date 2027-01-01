@@ -49,6 +49,11 @@ type PackageStore interface {
 	GetVersionDetails(ctx context.Context, versionID int64) (VersionDetails, error)
 }
 
+type StatsStore interface {
+	ComputeRepositoryStats(ctx context.Context, repoID int64, now time.Time) (RepositoryStats, error)
+	ListRepositoryStats(ctx context.Context) (map[int64]RepositoryStats, error)
+}
+
 type ProxyStore interface {
 	FindProxyEntry(ctx context.Context, repoID int64, path string) (ProxyEntry, error)
 	SaveProxyEntry(ctx context.Context, e ProxyEntry) (ProxyEntry, error)
@@ -64,6 +69,7 @@ type Store interface {
 	AssetStore
 	PackageStore
 	ProxyStore
+	StatsStore
 }
 
 type EventSink interface {
