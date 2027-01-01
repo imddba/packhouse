@@ -67,6 +67,7 @@ type Options struct {
 	OIDCTransport    http.RoundTripper
 	Directory        auth.Directory
 	NodeID           string
+	QueryTrace       sqlstore.QueryTrace
 }
 
 func New(o Options) (*App, error) {
@@ -85,7 +86,7 @@ func New(o Options) (*App, error) {
 	metrics.SetBuildInfo(buildinfo.Version, buildinfo.Commit)
 	store, err := sqlstore.Open(sqlstore.Options{
 		Driver: sqlstore.Driver(cfg.Database.Driver), DSN: cfg.Database.DSN, MaxOpenConns: cfg.Database.MaxOpenConns,
-		QueryTimeout: cfg.Database.QueryTimeout, Clock: o.Clock, LegacySettings: formats, Metrics: metrics,
+		QueryTimeout: cfg.Database.QueryTimeout, Clock: o.Clock, LegacySettings: formats, Metrics: metrics, Trace: o.QueryTrace,
 	})
 	if err != nil {
 		return nil, err

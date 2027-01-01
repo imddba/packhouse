@@ -78,19 +78,16 @@ func TestDecodeCursorRejectsGarbage(t *testing.T) {
 func TestLikeEscaping(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		in, prefix, contains string
+		in, contains string
 	}{
-		{"", "%", "%%"},
-		{"abc", "abc%", "%abc%"},
-		{"a_b", `a!_b%`, `%a!_b%`},
-		{"50%", `50!%%`, `%50!%%`},
-		{`a\b`, `a\b%`, `%a\b%`},
-		{"a!b", `a!!b%`, `%a!!b%`},
+		{"", "%%"},
+		{"abc", "%abc%"},
+		{"a_b", `%a!_b%`},
+		{"50%", `%50!%%`},
+		{`a\b`, `%a\b%`},
+		{"a!b", `%a!!b%`},
 	}
 	for _, c := range cases {
-		if got := likePrefix(c.in); got != c.prefix {
-			t.Errorf("likePrefix(%q) = %q, want %q", c.in, got, c.prefix)
-		}
 		if got := likeContains(c.in); got != c.contains {
 			t.Errorf("likeContains(%q) = %q, want %q", c.in, got, c.contains)
 		}

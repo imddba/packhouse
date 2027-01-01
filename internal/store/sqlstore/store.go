@@ -52,6 +52,7 @@ type Options struct {
 	Clock          clock.Clock
 	LegacySettings LegacySettings
 	Metrics        *obs.Metrics
+	Trace          QueryTrace
 }
 
 func Open(o Options) (*Store, error) {
@@ -74,6 +75,11 @@ func Open(o Options) (*Store, error) {
 	sqlDB, err := db.DB()
 	if err != nil {
 		return nil, fmt.Errorf("database handle: %w", err)
+	}
+	if o.Trace != nil {
+		if err := registerTrace(db, o.Trace); err != nil {
+			return nil, err
+		}
 	}
 	if o.MaxOpenConns > 0 {
 		sqlDB.SetMaxOpenConns(o.MaxOpenConns)
@@ -247,10 +253,6 @@ func decodeCursor(c string) (string, error) {
 const likeEscape = ` ESCAPE '!'`
 
 var likeEscaper = strings.NewReplacer(`!`, `!!`, `%`, `!%`, `_`, `!_`)
-
-func likePrefix(s string) string {
-	return likeEscaper.Replace(s) + "%"
-}
 
 func likeContains(s string) string {
 	return "%" + likeEscaper.Replace(s) + "%"

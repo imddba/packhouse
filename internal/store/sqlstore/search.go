@@ -107,7 +107,7 @@ func (s *Store) SearchPackages(ctx context.Context, q model.SearchQuery) (model.
 	}
 	inner := s.db.Table("package p").
 		Select("p.id, p.updated_at, p.download_count, "+rank+" AS rnk", rankArgs...).
-		Where("EXISTS (SELECT 1 FROM asset a WHERE a.package_id = p.id AND a.status = 'visible')")
+		Where("EXISTS (SELECT " + s.driver.pick("", "/*+ NO_SEMIJOIN() */ ") + "1 FROM asset a WHERE a.package_id = p.id AND a.status = 'visible')")
 	if text != "" {
 		inner = inner.Where(`p.name_lower LIKE ?`+likeEscape, likeContains(text))
 		if ok, size := s.hasFulltext(ctx); ok {
