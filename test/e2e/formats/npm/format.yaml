@@ -18,6 +18,7 @@ scenarios:
   - resolve-internal-and-public-through-group-with-yarn
   - search-finds-published-package
   - unpublish-goes-to-recycle-bin
+  - unpublished-version-number-not-reused
   - publish-name-existing-upstream-rejected
   - internal-namespace-not-fetched-upstream
   - same-name-shield-hides-upstream-versions

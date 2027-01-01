@@ -177,6 +177,15 @@ if grep -q '^beta:' "$work/tags.txt"; then
   echo "beta tag still points at the unpublished version" >&2
   exit 1
 fi
+
+step "an unpublished version number cannot be published again"
+if (cd "$work/lib" && npm pkg set version="$beta" && npm publish --tag beta >"$work/reuse.log" 2>&1); then
+  echo "publishing the unpublished $beta again unexpectedly succeeded" >&2
+  exit 1
+fi
+grep -q 'E409' "$work/reuse.log"
+
+step "an unpublished version can be restored from the recycle bin"
 test "$(api -X POST "$base/api/v1/repositories/npm-hosted/assets/$asset/restore")" = 204
 has_version "$group$escaped" "$beta"
 

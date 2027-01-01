@@ -291,10 +291,12 @@ func TestUnpublish(t *testing.T) {
 	expectStatus(t, "unpublish unknown package", d.put("npm-hosted/@team%2fnone/-rev/1-x", []byte(`{"versions":{}}`)), http.StatusNotFound)
 	expectStatus(t, "PATCH revision", d.do(http.MethodPatch, "npm-hosted/"+escape(lib)+"/-rev/1-x", nil, nil), http.StatusMethodNotAllowed)
 
-	d.publish("npm-hosted", lib, "1.1.0", nil)
-	if doc := f.anon.document("npm-hosted", lib); doc.Versions["1.1.0"].Version != "1.1.0" {
-		t.Fatalf("republish after unpublish = %+v", doc.Versions)
+	expectStatus(t, "republish after unpublish", d.put("npm-hosted/"+escape(lib), publishBody(t, lib, "1.1.0", tarball(t, lib, "1.1.0", nil), nil)), http.StatusConflict)
+	expectStatus(t, "republish raw tarball after unpublish", d.put("npm-hosted/"+tarballPath(lib, "1.1.0"), tarball(t, lib, "1.1.0", nil)), http.StatusConflict)
+	if doc := f.anon.document("npm-hosted", lib); doc.Versions["1.1.0"].Version != "" {
+		t.Fatalf("unpublished version reappeared = %+v", doc.Versions["1.1.0"])
 	}
+	d.publish("npm-hosted", lib, "1.2.0", nil)
 	expectStatus(t, "delete tarball without delete", writer.do(http.MethodDelete, "npm-hosted/"+tarballPath(lib, "1.0.0")+"/-rev/5-x", nil, nil), http.StatusForbidden)
 	expectStatus(t, "delete tarball", d.do(http.MethodDelete, "npm-hosted/"+tarballPath(lib, "1.0.0")+"/-rev/5-x", nil, nil), http.StatusOK)
 	expectStatus(t, "delete tarball again", d.do(http.MethodDelete, "npm-hosted/"+tarballPath(lib, "1.0.0"), nil, nil), http.StatusNotFound)

@@ -313,6 +313,9 @@ func (a *Adapter) release(ctx context.Context, target engine.Repository, rel rel
 		if err := a.checkPackageName(ctx, target, n, p); err != nil {
 			return engine.Asset{}, err
 		}
+		if err := a.checkVersionReuse(ctx, target, n, rel.Version); err != nil {
+			return engine.Asset{}, err
+		}
 	}
 	manifest := maps.Clone(rel.Manifest)
 	if manifest == nil {
@@ -356,6 +359,29 @@ func (a *Adapter) release(ctx context.Context, target engine.Repository, rel rel
 		return asset, a.applyNexusStash(ctx, target, n, rel.Version, asset)
 	}
 	return asset, nil
+}
+
+func (a *Adapter) checkVersionReuse(ctx context.Context, target engine.Repository, n Name, version string) error {
+	st := a.eng.Store()
+	pkg, err := st.FindPackage(ctx, target.ID, n.Full)
+	if apperr.Is(err, apperr.NotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	v, err := st.FindVersion(ctx, pkg.ID, version)
+	if apperr.Is(err, apperr.NotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	visible, err := st.ListVersionAssets(ctx, v.ID)
+	if err != nil || len(visible) > 0 {
+		return err
+	}
+	return apperr.New(apperr.Conflict, n.Full+"@"+version+" was published before and then unpublished or purged; npm never reuses a version number, publish a new version")
 }
 
 func manifestJSON(manifest map[string]json.RawMessage, p string, sums engine.Checksums) json.RawMessage {
