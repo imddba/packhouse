@@ -51,6 +51,7 @@ Makefile 是唯一入口，`make help` 列出全部目标。
 | `make test` | 单元测试（不需要数据库） |
 | `make test-integration` | 集成测试，需要 PostgreSQL、MySQL 与 S3；默认两种数据库各跑一遍，`DB=postgres` 或 `DB=mysql` 只跑一种 |
 | `make test-e2e FORMAT=maven` | 用真实客户端对运行中的服务做协议端到端测试 |
+| `make try` | 在 Docker 容器里上传测试包并模拟应用下载，可反复执行；`FORMAT`、`COUNT`、`VERSIONS`、`PUBLIC=0`、`RUNNER=host` 见 README |
 | `make cover` | 合并覆盖率并按 `coverage.thresholds` 判断 |
 | `make check` | 推送前必须通过的全部检查 |
 | `make build` | 构建前端并嵌入，产出 `bin/packhouse` |

@@ -18,6 +18,7 @@
    - 适配器的单元测试和集成测试，覆盖率门槛在 `coverage.thresholds` 里加一行 `example.com/packhouse/internal/adapter/npm 85`。
    - 格式契约测试：在适配器包里加 `contract_integration_test.go`，实现 `internal/testkit/formattest.Fixture`（怎样构造包和版本、发布用哪些协议路径、下载和元数据路径、门户表单、导入文件、组件名、升序版本列表、命名空间前缀），调用 `formattest.Run`。它检查 hosted 发布下载、禁止覆盖、经 group 下载、门户上传、导入幂等、组件接口的版本顺序和命名空间规则一。
    - 协议端到端测试：`test/e2e/formats/npm/`（`format.yaml`、`run.sh`、夹具），用真实客户端跑；目录名同时是提交范围。
+   - 本地试用：`dev/try/formats/npm/`，包括 `Dockerfile`（带真实客户端的官方镜像）、`format.env`（`NAMESPACE`、`NEEDS_PACKHOUSE`）和 `try.sh`。`try.sh` 按 `COUNT`、`VERSIONS` 上传固定名称的测试包（已存在就跳过），用空的本地缓存构建并运行一个依赖这些包的应用，最后把 `包数 上传数 跳过数 下载文件数 ok|failed` 写进 `$TRY_OUT`。参考 `dev/try/formats/maven/`。
 6. **门户**：仓库表单的格式设置、上传页的表单、仓库页的使用说明，文案中英文都放在 `web/src/locales/`。
 7. **文档**：偏离设计的地方写 ADR；新指标、日志字段、配置项按 `AGENTS.md` 的完成标准处理。
 

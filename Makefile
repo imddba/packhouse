@@ -39,7 +39,7 @@ PACKHOUSE_ENV := $(if $(filter mysql,$(DEV_DB)),PKG_DATABASE_DRIVER=mysql PKG_DA
 PACKHOUSE := $(PACKHOUSE_ENV) go run ./cmd/packhouse --config $(DEV_CONFIG)
 
 .PHONY: help setup dev deps-up down reset gen fmt lint lint-go lint-web test test-go test-web \
-	test-integration test-e2e cover check build build-web build-go migrate-new list-formats \
+	test-integration test-e2e try cover check build build-web build-go migrate-new list-formats \
 	migrate bootstrap gen-check tidy-check
 
 help: ## List targets
@@ -124,6 +124,9 @@ test-integration: ## Integration tests against S3 and both databases (DB=postgre
 
 test-e2e: ## Protocol end-to-end tests against a running server (FORMAT=...)
 	@for f in $(FORMATS); do echo "== $$f"; test/e2e/formats/$$f/run.sh || exit 1; done
+
+try: ## Upload sample packages and resolve them like an application (FORMAT= COUNT= VERSIONS= PUBLIC= RUNNER= PKG_URL=)
+	@DOCKER="$(DOCKER)" FORMAT="$(FORMAT)" COUNT="$(COUNT)" VERSIONS="$(VERSIONS)" PUBLIC="$(PUBLIC)" RUNNER="$(RUNNER)" dev/try/run.sh
 
 cover: ## Merge unit and integration coverage and enforce thresholds
 	rm -rf coverage && mkdir -p coverage/unit

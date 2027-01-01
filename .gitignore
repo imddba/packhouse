@@ -1,6 +1,7 @@
 /bin/
 /dist/
 /coverage/
+/.cache/
 /web/dist/*
 !/web/dist/.gitkeep
 node_modules/

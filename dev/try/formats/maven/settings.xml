@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0">
+  <servers>
+    <server>
+      <id>packhouse</id>
+      <username>token</username>
+      <password>${env.PKG_TOKEN}</password>
+    </server>
+  </servers>
+  <mirrors>
+    <mirror>
+      <id>packhouse</id>
+      <mirrorOf>*</mirrorOf>
+      <url>${env.PKG_MAVEN_URL}</url>
+    </mirror>
+  </mirrors>
+</settings>
