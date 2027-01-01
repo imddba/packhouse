@@ -18,7 +18,7 @@ make setup   # 安装 mise 固定的工具和依赖
 make dev     # 启动依赖，迁移、初始化，启动后端和 Vite；make dev DB=mysql 改用 MySQL
 ```
 
-`make check` 和 `make test-integration` 默认在 PostgreSQL 和 MySQL 上各跑一遍集成测试，`DB=postgres` 或 `DB=mysql` 只跑一种。
+改完代码用 `make verify` 检查改动影响到的包，几分钟内出结果；完整的 `make check` 由 CI 在每次推送时运行。`make check` 和 `make test-integration` 默认在 PostgreSQL 和 MySQL 上各跑一遍集成测试，`DB=postgres` 或 `DB=mysql` 只跑一种。
 
 - 门户（开发）：http://localhost:5173 ，后端：http://localhost:8080
 - 管理员：`admin` / `admin-dev-password`，首次登录需要修改密码

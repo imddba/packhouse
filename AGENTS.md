@@ -53,7 +53,8 @@ Makefile 是唯一入口，`make help` 列出全部目标。
 | `make test-e2e FORMAT=maven` | 用真实客户端对运行中的服务做协议端到端测试 |
 | `make try` | 在 Docker 容器里用真实客户端发布测试包、安装、发布新版本、升级，可反复执行；`FORMAT`、`COUNT`、`PUBLIC=0`、`RUNNER=host` 见 README |
 | `make cover` | 合并覆盖率并按 `coverage.thresholds` 判断 |
-| `make check` | 推送前必须通过的全部检查 |
+| `make verify` | 只检查相对 `origin/main` 改动过的部分：改动文件的注释检查，受影响的包（含依赖它们的包）的 lint、单元测试和集成测试，改了规范就查生成代码，改了门户就跑门户检查；`DB` 默认 mysql，`DEPENDENTS=0` 只测改动的包本身，`BASE=<提交>` 换比较基准 |
+| `make check` | 全部检查，等于 CI 在每次推送时执行的内容；CI 把它拆成 lint、单元测试、两种数据库的集成测试几个并行任务，最后合并覆盖率 |
 | `make build` | 构建前端并嵌入，产出 `bin/packhouse` |
 
 工具版本由 `mise.toml` 固定，需要先安装 mise（`curl -fsSL https://mise.run | sh`，装到 `~/.local/bin/mise`）。make 和 Git 钩子会自动找到 mise 并使用它安装的工具；绕过 make 直接调用 go、golangci-lint 等命令时，先在 shell 里执行 `eval "$(mise env -s bash)"`。
@@ -83,11 +84,12 @@ Makefile 是唯一入口，`make help` 列出全部目标。
 
 - 约定式提交：`<类型>(<范围>): <说明>`。类型：feat、fix、perf、refactor、test、docs、build、ci、chore。范围：模块名（engine、store、auth、api、web、deploy、ci、docs、config、app、tools、test）或格式名（`make list-formats`）。
 - 每个提交保持 `make check` 可通过；破坏性变更加 `!`。
+- 验证分三层：开发中跑相关的包或 `make verify DEPENDENTS=0`；提交前 `make verify`；`make check` 由 CI（`.github/workflows/ci.yml`）在每次推送时执行，也可以在本机运行。只改文档或 `dev/` 下脚本时不需要跑 `make verify`。CI 失败时优先修复。
 - 不提交密钥、`.env`、本机配置；gitleaks 会检查。
 
 ## 完成标准
 
-1. `make check` 通过。
+1. `make verify` 通过，推送后 CI 的 `make check` 通过。
 2. 测试加在正确的层次；新的协议行为有端到端场景。
 3. 改表结构时迁移脚本齐全并兼容滚动升级。
 4. 改管理接口时规范和生成代码同步。

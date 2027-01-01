@@ -1,0 +1,72 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GOTOOLCHAIN: local
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: make tidy-check gen-check lint
+
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: make cover-unit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unit
+          path: coverage/unit
+          retention-days: 3
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [postgres, mysql]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --wait
+      - uses: ./.github/actions/setup
+      - run: make cover-integration DB=${{ matrix.db }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: integration-${{ matrix.db }}
+          path: coverage/integration-${{ matrix.db }}
+          retention-days: 3
+      - if: failure()
+        run: docker compose logs --tail=200
+
+  coverage:
+    needs: [unit, integration]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          web: "false"
+      - uses: actions/download-artifact@v4
+        with:
+          path: coverage
+      - run: make cover-report

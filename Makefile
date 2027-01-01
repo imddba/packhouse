@@ -39,7 +39,7 @@ PACKHOUSE_ENV := $(if $(filter mysql,$(DEV_DB)),PKG_DATABASE_DRIVER=mysql PKG_DA
 PACKHOUSE := $(PACKHOUSE_ENV) go run ./cmd/packhouse --config $(DEV_CONFIG)
 
 .PHONY: help setup dev deps-up down reset gen fmt lint lint-go lint-web test test-go test-web \
-	test-integration test-e2e try cover check build build-web build-go migrate-new list-formats \
+	test-integration test-e2e try cover cover-unit cover-integration cover-report verify check build build-web build-go migrate-new list-formats \
 	migrate bootstrap gen-check tidy-check
 
 help: ## List targets
@@ -128,16 +128,27 @@ test-e2e: ## Protocol end-to-end tests against a running server (FORMAT=...)
 try: ## Upload sample packages and resolve them like an application (FORMAT= COUNT= PUBLIC= RUNNER= PKG_URL=)
 	@DOCKER="$(DOCKER)" FORMAT="$(FORMAT)" COUNT="$(COUNT)" PUBLIC="$(PUBLIC)" RUNNER="$(RUNNER)" dev/try/run.sh
 
-cover: ## Merge unit and integration coverage and enforce thresholds
-	rm -rf coverage && mkdir -p coverage/unit
-	go test -cover -coverpkg=$(GO_COVERPKG) ./... -args -test.gocoverdir=$(CURDIR)/coverage/unit
-	@set -e; for db in $(INTEGRATION_DBS); do echo "== $$db"; mkdir -p coverage/integration-$$db; \
-		PKG_TEST_DB=$$db go test -count=1 -tags integration -cover -coverpkg=$(GO_COVERPKG) ./... -args -test.gocoverdir=$(CURDIR)/coverage/integration-$$db; done
-	go tool covdata textfmt -i=$$(ls -d coverage/unit coverage/integration-* | paste -sd, -) -o coverage/go.out
-	go run ./tools/covercheck coverage/go.out coverage.thresholds
+cover: ## Unit and integration tests with coverage, merged and checked against coverage.thresholds
+	rm -rf coverage
+	$(MAKE) cover-unit cover-integration cover-report
+
+cover-unit: ## Go unit tests with -race and coverage, then frontend tests with coverage
+	rm -rf coverage/unit && mkdir -p coverage/unit
+	go test -race -shuffle=on -cover -coverpkg=$(GO_COVERPKG) ./... -args -test.gocoverdir=$(CURDIR)/coverage/unit
 	pnpm --dir web test:cover
 
-check: tidy-check gen-check lint test cover ## Everything CI runs on push
+cover-integration: ## Integration tests with coverage (DB=postgres|mysql for one)
+	@set -e; for db in $(INTEGRATION_DBS); do echo "== $$db"; rm -rf coverage/integration-$$db && mkdir -p coverage/integration-$$db; \
+		PKG_TEST_DB=$$db go test -count=1 -tags integration -cover -covermode=atomic -coverpkg=$(GO_COVERPKG) ./... -args -test.gocoverdir=$(CURDIR)/coverage/integration-$$db; done
+
+cover-report: ## Merge the coverage directories under coverage/ and check coverage.thresholds
+	go tool covdata textfmt -i=$$(ls -d coverage/unit coverage/integration-* | paste -sd, -) -o coverage/go.out
+	go run ./tools/covercheck coverage/go.out coverage.thresholds
+
+verify: ## Check only what changed since origin/main: lint, unit and integration tests of affected packages (DB= BASE= DEPENDENTS=0)
+	@DB="$(or $(DB),mysql)" BASE="$(BASE)" DEPENDENTS="$(DEPENDENTS)" dev/verify.sh
+
+check: tidy-check gen-check lint cover ## Everything CI runs on push
 
 build: build-web build-go ## Build the single binary with the embedded portal
 

@@ -1,0 +1,36 @@
+name: setup
+description: Install the tools pinned in mise.toml and the Go and portal dependencies, with caches
+
+inputs:
+  web:
+    description: Install the portal dependencies
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - uses: jdx/mise-action@v2
+      with:
+        cache: true
+    - uses: actions/cache@v4
+      with:
+        path: |
+          ~/go/pkg/mod
+          ~/.cache/go-build
+        key: go-${{ runner.os }}-${{ github.job }}-${{ hashFiles('go.sum', 'mise.toml') }}
+        restore-keys: go-${{ runner.os }}-${{ github.job }}-
+    - run: go mod download
+      shell: bash
+    - if: inputs.web == 'true'
+      id: pnpm-store
+      run: echo "dir=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      shell: bash
+    - if: inputs.web == 'true'
+      uses: actions/cache@v4
+      with:
+        path: ${{ steps.pnpm-store.outputs.dir }}
+        key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-${{ runner.os }}-
+    - if: inputs.web == 'true'
+      run: pnpm install --frozen-lockfile
+      shell: bash
