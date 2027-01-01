@@ -19,6 +19,7 @@ publish_registry="$PKG_URL/repository/$hosted/"
   for r in "$registry" "$publish_registry"; do
     printf '%s:_authToken=%s\n' "$(sed -E 's#^https?:##' <<<"$r")" "$PKG_TOKEN"
   done
+  printf 'replace-registry-host=always\n'
   printf 'fund=false\naudit=false\nupdate-notifier=false\nloglevel=warn\n'
 } >"$work/npmrc"
 chmod 600 "$work/npmrc"
@@ -102,10 +103,11 @@ fi
 read -r downloaded foreign < <(cd "$app" && node -e '
 const lock = require("./package-lock.json");
 const resolved = Object.values(lock.packages).map((p) => p.resolved).filter(Boolean);
-console.log(resolved.length, resolved.filter((r) => !r.startsWith(process.argv[1])).length);
+const group = new URL(process.argv[1]).pathname;
+console.log(resolved.length, resolved.filter((r) => !new URL(r).pathname.startsWith(group)).length);
 ' "$registry")
 if [ "$foreign" -ne 0 ]; then
-  echo "$foreign package(s) were resolved from outside $registry" >&2
+  echo "$foreign package(s) were resolved from outside the $group repository" >&2
   app_status=failed
 fi
 echo "-- application ran: $internal_lines internal package(s), $downloaded tarball(s) downloaded"

@@ -14,6 +14,7 @@ registry=https://pkg.example.com/repository/npm-group/
 - `registry` 只填本平台的 group 地址。不要给内部 scope 单独配置公网地址，否则内部包名会被发往公网。
 - Token 在门户的“访问令牌”页面创建，读私有仓库需要 read，发布需要 write，撤销需要 delete。`_authToken` 行的地址必须与 `registry` 一致（含结尾的 `/`）。
 - 不支持 `npm login`、`npm adduser`、`npm token`，Token 只在门户管理。
+- 包描述里的 tarball 下载地址是绝对地址，由服务端配置的对外地址 `http.base_url` 生成，客户端必须能访问这个地址。客户端用别的地址访问平台时（例如开发时从容器里经 `host.docker.internal` 访问，而 `base_url` 是 `http://localhost:8080`），在 `.npmrc` 里加 `replace-registry-host=always`，npm 会把 tarball 地址的主机换成 `registry` 的主机。
 - pnpm 和 yarn 1 读取同一份 `.npmrc`。yarn 2 及以上在 `.yarnrc.yml` 里设置 `npmRegistryServer` 和 `npmAuthToken`。
 
 ## 发布
