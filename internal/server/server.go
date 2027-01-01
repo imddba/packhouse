@@ -53,6 +53,7 @@ type Deps struct {
 	Portal     fs.FS
 	ClientAddr clientaddr.Resolver
 	Limits     Limits
+	HSTS       bool
 }
 
 type Server struct {
@@ -74,7 +75,7 @@ func (s *Server) Draining() bool {
 
 func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
-	r.Use(s.requestID, s.clientAddress, s.recoverer, s.accessLog)
+	r.Use(s.requestID, s.securityHeaders, s.clientAddress, s.recoverer, s.accessLog)
 	r.Get("/healthz", s.healthz)
 	r.Get("/readyz", s.readyz)
 	r.Handle("/metrics", promhttp.HandlerFor(s.d.Metrics.Registry, promhttp.HandlerOpts{}))
@@ -220,8 +221,10 @@ func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
 	if err := s.d.DB.Ping(ctx); err != nil {
 		result["database"] = err.Error()
 		status = http.StatusServiceUnavailable
+		s.d.Metrics.Readiness.WithLabelValues("database").Set(0)
 	} else {
 		result["database"] = "ok"
+		s.d.Metrics.Readiness.WithLabelValues("database").Set(1)
 	}
 	buckets := map[string]string{}
 	if repos, err := s.d.Repos.List(ctx); err == nil {
@@ -236,10 +239,11 @@ func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
 			wg.Add(1)
 			go func(bucket string) {
 				defer wg.Done()
-				state := "ok"
+				state, up := "ok", 1.0
 				if err := s.d.Blobs.CheckBucket(ctx, bucket); err != nil {
-					state = apperr.MessageOf(err)
+					state, up = apperr.MessageOf(err), 0
 				}
+				s.d.Metrics.Readiness.WithLabelValues("bucket:" + bucket).Set(up)
 				mu.Lock()
 				buckets[bucket] = state
 				mu.Unlock()
@@ -298,8 +302,6 @@ func (s *Server) repository(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/repository/")
 	name, p, hasSlash := strings.Cut(rest, "/")
 	h := w.Header()
-	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Content-Security-Policy", "sandbox")
 	if name == "" {
 		http.NotFound(w, r)
 		return
@@ -363,6 +365,12 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, repo engine
 	for k, vs := range s.d.Nexus.PassthroughResponseHeader(repo, "/repository/"+url.PathEscape(repo.Name)+"/", resp.Header) {
 		h[k] = vs
 	}
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", RepositoryCSP)
+	h.Del("Strict-Transport-Security")
+	if s.d.HSTS {
+		h.Set("Strict-Transport-Security", hstsValue)
+	}
 	w.WriteHeader(resp.StatusCode)
 	if r.Method == http.MethodHead {
 		return
@@ -376,10 +384,6 @@ func (s *Server) portal() http.Handler {
 	files := http.FileServer(http.FS(s.d.Portal))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("X-Frame-Options", "DENY")
-		h.Set("Referrer-Policy", "same-origin")
-		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
 		clean := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 		if clean != "" {
 			if st, err := fs.Stat(s.d.Portal, clean); err == nil && !st.IsDir() {

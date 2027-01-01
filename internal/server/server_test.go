@@ -528,3 +528,46 @@ func TestWriteAPIErrorUsesStableCodeAndRequestID(t *testing.T) {
 		t.Errorf("body = %v", body)
 	}
 }
+
+func TestSecurityHeadersByRouteKind(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, fakePinger{}, testPortal())
+	cases := map[string]string{"/": PortalCSP, "/assets/app.js": PortalCSP, "/healthz": APICSP, "/api/v1/nothing": APICSP, "/repository/maven-releases/a.jar": RepositoryCSP}
+	for target, csp := range cases {
+		hdr := h.do(http.MethodGet, target).Header()
+		if hdr.Get("Content-Security-Policy") != csp || hdr.Get("X-Content-Type-Options") != "nosniff" || hdr.Get("Referrer-Policy") != "same-origin" {
+			t.Errorf("%s headers = %v", target, hdr)
+		}
+		if hdr.Get("Strict-Transport-Security") != "" {
+			t.Errorf("%s: HSTS without https base URL", target)
+		}
+	}
+	portal := h.do(http.MethodGet, "/").Header()
+	if portal.Get("Cross-Origin-Opener-Policy") != "same-origin" || portal.Get("X-Frame-Options") != "DENY" || portal.Get("Permissions-Policy") == "" {
+		t.Errorf("portal headers = %v", portal)
+	}
+	for _, directive := range []string{"script-src 'self'", "img-src 'self' data: https:", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'", "object-src 'none'"} {
+		if !strings.Contains(PortalCSP, directive) {
+			t.Errorf("portal CSP lacks %s", directive)
+		}
+	}
+	if strings.Contains(PortalCSP, "unsafe") {
+		t.Error("portal CSP must not allow unsafe sources")
+	}
+	h.srv.d.HSTS = true
+	if got := h.do(http.MethodGet, "/").Header().Get("Strict-Transport-Security"); got != "max-age=31536000" {
+		t.Errorf("HSTS = %q", got)
+	}
+}
+
+func TestReadyzSetsReadinessGauge(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, fakePinger{err: errors.New("down")}, testPortal())
+	h.blobs.missing["cache"] = true
+	h.do(http.MethodGet, "/readyz")
+	for target, want := range map[string]float64{"database": 0, "bucket:cache": 0, "bucket:hosted": 1} {
+		if got := testkit.MetricValue(t, h.metrics.Registry, "pkg_readiness", map[string]string{"target": target}); got != want {
+			t.Errorf("readiness %s = %v, want %v", target, got, want)
+		}
+	}
+}
