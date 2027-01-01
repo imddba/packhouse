@@ -176,8 +176,8 @@ status=0
 for f in "${formats[@]}"; do
   dir="$here/formats/$f"
   NAMESPACE=""
-  BASE_IMAGE=""
   . "$dir/format.env"
+  BASE_IMAGE="$(sed -n 's/^ARG BASE_IMAGE=//p' "$dir/Dockerfile" | head -n 1)"
   [ -n "$NAMESPACE" ] && register_namespace "$f" "$NAMESPACE"
   out="$cache/out/$f"
   work_cache="$cache/work/$f"
@@ -197,7 +197,7 @@ for f in "${formats[@]}"; do
       "$docker_bin" build --progress=plain --build-arg BASE_IMAGE="$base" -t "$image" "$dir" || image_failed "$f" "$base"
     fi
     echo "-- starting container $image"
-    "$docker_bin" run --rm --add-host=host.docker.internal:host-gateway \
+    "$docker_bin" run --rm --entrypoint "" --add-host=host.docker.internal:host-gateway \
       --user "$(id -u):$(id -g)" -e HOME=/tmp \
       -e PKG_URL="$container_url" -e PKG_TOKEN="$token" \
       -e COUNT="$count" -e VERSIONS="$versions" -e PUBLIC="$public" \

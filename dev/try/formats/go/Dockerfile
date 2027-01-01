@@ -1,4 +1,4 @@
-ARG BASE_IMAGE
+ARG BASE_IMAGE=golang:1.27-alpine
 FROM ${BASE_IMAGE}
 ARG BASE_IMAGE
 LABEL packhouse.try.base=${BASE_IMAGE}

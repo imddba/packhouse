@@ -9,10 +9,12 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -452,6 +454,62 @@ func TestProxyUpstreamFailures(t *testing.T) {
 		}
 	})
 
+	t.Run("interrupted transfers resume with range requests", func(t *testing.T) {
+		body := patterned(200 * 1024)
+		srv, requests := cuttingUpstream(t, body, 1, true)
+		repo := h.proxy(srv.URL, nil)
+		p := "g/rs/1/rs-1.jar"
+		sink := &bufferSink{}
+		expected := func(context.Context) (engine.Checksums, error) {
+			return engine.Checksums{SHA1: sha1Hex(body)}, nil
+		}
+		c := must(h.open(repo, p, engine.ProxyOptions{Sink: sink, Expected: expected}))(t)
+		if !c.Streamed || sink.aborted || !bytes.Equal(sink.buf.Bytes(), body) {
+			t.Fatalf("streamed=%v aborted=%v got %d of %d bytes", c.Streamed, sink.aborted, sink.buf.Len(), len(body))
+		}
+		if got := requests(); got != 2 {
+			t.Fatalf("upstream requests = %d, want 2", got)
+		}
+		if got := h.mustOpen(t, repo, p, engine.ProxyOptions{}); got != string(body) {
+			t.Fatal("resumed transfer was not cached completely")
+		}
+	})
+
+	t.Run("interrupted transfers are not resumed when upstream ignores the range", func(t *testing.T) {
+		srv, requests := cuttingUpstream(t, patterned(200*1024), 1, false)
+		repo := h.proxy(srv.URL, nil)
+		sink := &bufferSink{}
+		c, err := h.open(repo, "g/ri/1/ri-1.jar", engine.ProxyOptions{Sink: sink})
+		if err != nil || !c.Streamed || !sink.aborted {
+			t.Fatalf("streamed=%v aborted=%v err=%v", c.Streamed, sink.aborted, err)
+		}
+		if got := requests(); got != 2 {
+			t.Fatalf("upstream requests = %d, want 2", got)
+		}
+	})
+
+	t.Run("resuming gives up after three attempts", func(t *testing.T) {
+		srv, requests := cuttingUpstream(t, patterned(200*1024), 100, true)
+		repo := h.proxy(srv.URL, nil)
+		if _, err := h.open(repo, "g/rl/1/rl-1.jar", engine.ProxyOptions{}); !apperr.Is(err, apperr.Unavailable) {
+			t.Fatalf("error = %v, want unavailable", err)
+		}
+		if got := requests(); got != 4 {
+			t.Fatalf("upstream requests = %d, want 4", got)
+		}
+	})
+
+	t.Run("mutable content is not resumed", func(t *testing.T) {
+		srv, requests := cuttingUpstream(t, patterned(200*1024), 1, true)
+		repo := h.proxy(srv.URL, nil)
+		if _, err := h.open(repo, "g/rm/maven-metadata.xml", engine.ProxyOptions{Mutable: true}); !apperr.Is(err, apperr.Unavailable) {
+			t.Fatalf("error = %v, want unavailable", err)
+		}
+		if got := requests(); got != 1 {
+			t.Fatalf("upstream requests = %d, want 1", got)
+		}
+	})
+
 	t.Run("truncated upstream body is not cached", func(t *testing.T) {
 		truncating := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Length", "100")
@@ -697,4 +755,49 @@ func TestProxyStoreFailures(t *testing.T) {
 			t.Fatalf("error = %v, want invalid", err)
 		}
 	})
+}
+
+func cuttingUpstream(t *testing.T, body []byte, cuts int, honorRange bool) (*httptest.Server, func() int) {
+	t.Helper()
+	var mu sync.Mutex
+	requests := 0
+	const etag = `"resumable"`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		requests++
+		n := requests
+		mu.Unlock()
+		start := 0
+		if rng := r.Header.Get("Range"); honorRange && rng != "" && r.Header.Get("If-Range") == etag {
+			v, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(rng, "bytes="), "-"))
+			if err != nil {
+				http.Error(w, "bad range", http.StatusBadRequest)
+				return
+			}
+			start = v
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, len(body)-1, len(body)))
+		}
+		rest := body[start:]
+		w.Header().Set("ETag", etag)
+		w.Header().Set("Content-Length", strconv.Itoa(len(rest)))
+		if start > 0 {
+			w.WriteHeader(http.StatusPartialContent)
+		}
+		if n > cuts {
+			_, _ = w.Write(rest)
+			return
+		}
+		_, _ = w.Write(rest[:len(rest)/3])
+		w.(http.Flusher).Flush()
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err == nil {
+			_ = conn.Close()
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv, func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		return requests
+	}
 }

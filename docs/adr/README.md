@@ -23,3 +23,4 @@
 | [0015](0015-format-modules.md) | 格式模块注册表与按格式的仓库设置 | 已接受 |
 | [0016](0016-portal-format-directories.md) | 门户的格式目录与格式注册表 | 已接受 |
 | [0017](0017-npm.md) | npm 仓库的实现与同名屏蔽 | 已接受 |
+| [0018](0018-resume-upstream-transfers.md) | 代理回源中断时按范围续传 | 已接受 |

@@ -248,7 +248,13 @@ func (e *Engine) fetch(ctx context.Context, repo Repository, p string, entry Pro
 	if opt.Sink != nil && opt.Range == nil {
 		hs = &heldSink{sink: opt.Sink}
 	}
-	sums, size, err := e.copyToStore(ctx, repo, p, resp.Body, info, expected, hs)
+	var body io.Reader = resp.Body
+	if !opt.Mutable {
+		rb := newResumingBody(ctx, e, repo, p, resp)
+		defer func() { _ = rb.Close() }()
+		body = rb
+	}
+	sums, size, err := e.copyToStore(ctx, repo, p, body, info, expected, hs)
 	if err != nil {
 		return hs.started(), err
 	}

@@ -1,4 +1,4 @@
-ARG BASE_IMAGE
+ARG BASE_IMAGE=node:26-alpine
 FROM ${BASE_IMAGE}
 ARG BASE_IMAGE
 LABEL packhouse.try.base=${BASE_IMAGE}

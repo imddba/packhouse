@@ -29,6 +29,7 @@ const (
 	FieldEventID    = "event_id"
 	FieldDelivery   = "delivery"
 	FieldAttempt    = "attempt"
+	FieldOffset     = "offset"
 	FieldVersion    = "version"
 	FieldCount      = "count"
 	FieldDeny       = "deny"

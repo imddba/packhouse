@@ -1,4 +1,4 @@
-ARG BASE_IMAGE
+ARG BASE_IMAGE=maven:3.9-amazoncorretto-21-alpine
 FROM ${BASE_IMAGE}
 ARG BASE_IMAGE
 LABEL packhouse.try.base=${BASE_IMAGE}
