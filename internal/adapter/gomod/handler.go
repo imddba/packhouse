@@ -130,7 +130,7 @@ func (a *Adapter) deny(w http.ResponseWriter, r *http.Request, who engine.Princi
 	a.fail(w, r, apperr.New(apperr.Forbidden, "permission denied"))
 }
 
-func (a *Adapter) sources(ctx context.Context, who engine.Principal, repo engine.Repository) ([]engine.Repository, error) {
+func (a *Adapter) sources(ctx context.Context, who engine.Principal, repo engine.Repository, p string) ([]engine.Repository, error) {
 	if repo.Type != engine.TypeGroup {
 		return []engine.Repository{repo}, nil
 	}
@@ -140,7 +140,7 @@ func (a *Adapter) sources(ctx context.Context, who engine.Principal, repo engine
 	}
 	out := members[:0:0]
 	for _, m := range members {
-		if m.Type != engine.TypeGroup && a.authz.Can(ctx, who, m, "", engine.ActionRead) {
+		if m.Type != engine.TypeGroup && a.authz.Can(ctx, who, m, p, engine.ActionRead) {
 			out = append(out, m)
 		}
 	}
@@ -173,7 +173,7 @@ func (a *Adapter) get(w http.ResponseWriter, r *http.Request, repo engine.Reposi
 		a.fail(w, r, err)
 		return
 	}
-	srcs, err := a.sources(ctx, who, repo)
+	srcs, err := a.sources(ctx, who, repo, p)
 	if err == nil && gp.Kind != KindSumDB {
 		srcs, err = a.shield(ctx, repo, srcs, gp.Module)
 	}

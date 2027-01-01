@@ -954,6 +954,11 @@ func TestAuthorizerGrants(t *testing.T) {
 	if f.authz.Can(f.ctx, bob, priv, "com/acme/x", engine.ActionWrite) {
 		t.Fatal("delete grant must not imply write")
 	}
+	carol := engine.Principal{UserID: 3, Username: "carol"}
+	mustGrant(auth.CreateGrantRequest{SubjectType: auth.SubjectUser, Subject: "carol", Repository: "priv", PathPrefix: "com/carol/", Action: engine.ActionAdmin})
+	if f.authz.IsRepoAdmin(f.ctx, carol, priv) || !f.authz.Can(f.ctx, carol, priv, "com/carol/x", engine.ActionAdmin) {
+		t.Fatal("a path-limited admin grant must not make a repository administrator")
+	}
 	tokenAlice := alice
 	tokenAlice.ViaToken = true
 	tokenAlice.TokenScopes = []engine.Action{engine.ActionRead}
@@ -961,7 +966,7 @@ func TestAuthorizerGrants(t *testing.T) {
 		t.Fatal("token scope not applied on top of grants")
 	}
 	grants, err := f.authz.ListGrants(f.ctx)
-	if err != nil || len(grants) != 2 || grants[1].Subject != "bob" {
+	if err != nil || len(grants) != 3 || grants[1].Subject != "bob" {
 		t.Fatalf("grants = %+v %v", grants, err)
 	}
 	if err := f.authz.DeleteGrant(f.ctx, "root", grants[0].ID); err != nil {

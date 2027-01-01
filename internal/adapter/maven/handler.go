@@ -87,7 +87,7 @@ func (a *Adapter) deny(w http.ResponseWriter, r *http.Request, who engine.Princi
 	a.fail(w, r, apperr.New(apperr.Forbidden, "permission denied"))
 }
 
-func (a *Adapter) readable(ctx context.Context, who engine.Principal, repo engine.Repository) ([]engine.Repository, error) {
+func (a *Adapter) readable(ctx context.Context, who engine.Principal, repo engine.Repository, p string) ([]engine.Repository, error) {
 	if repo.Type != engine.TypeGroup {
 		return nil, nil
 	}
@@ -97,7 +97,7 @@ func (a *Adapter) readable(ctx context.Context, who engine.Principal, repo engin
 	}
 	out := members[:0:0]
 	for _, m := range members {
-		if a.authz.Can(ctx, who, m, "", engine.ActionRead) {
+		if a.authz.Can(ctx, who, m, p, engine.ActionRead) {
 			out = append(out, m)
 		}
 	}
@@ -115,7 +115,7 @@ func (a *Adapter) get(w http.ResponseWriter, r *http.Request, repo engine.Reposi
 		a.fail(w, r, apperr.New(apperr.NotFound, "file not found"))
 		return
 	}
-	members, err := a.readable(ctx, who, repo)
+	members, err := a.readable(ctx, who, repo, p)
 	if err == nil {
 		members, err = a.shield(ctx, repo, members, packageOf(mp))
 	}

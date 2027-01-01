@@ -59,7 +59,7 @@ func (a *Adapter) search(ctx context.Context, r *http.Request, repo engine.Repos
 	if text == "" {
 		text = scope
 	}
-	src, err := a.sources(ctx, who, repo)
+	src, err := a.sources(ctx, who, repo, "")
 	if err != nil {
 		return nil, err
 	}
@@ -82,6 +82,9 @@ func (a *Adapter) search(ctx context.Context, r *http.Request, repo engine.Repos
 		}
 		for _, p := range page.Items {
 			if seen[p.Name] || (scope != "" && !strings.HasPrefix(p.Name, scope+"/")) {
+				continue
+			}
+			if !a.authz.Can(ctx, who, byID[p.RepositoryID], p.Name, engine.ActionRead) {
 				continue
 			}
 			seen[p.Name] = true
@@ -156,7 +159,7 @@ func (a *Adapter) audit(w http.ResponseWriter, r *http.Request, repo engine.Repo
 		a.deny(w, r, who)
 		return
 	}
-	src, err := a.sources(ctx, who, repo)
+	src, err := a.sources(ctx, who, repo, "")
 	if err != nil {
 		a.fail(w, r, err)
 		return

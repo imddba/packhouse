@@ -386,3 +386,45 @@ func TestPrivateRepositoryNeedsAuthentication(t *testing.T) {
 	expectStatus(t, "anonymous group", f.anon.get("npm-group/"+escape(lib)), http.StatusNotFound)
 	expectStatus(t, "anonymous write document", f.anon.get("npm-group/"+escape(lib)+"?write=true"), http.StatusUnauthorized)
 }
+
+func TestPathGrantOnPrivateMemberLimitsGroupReadsAndSearch(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.dev.publish("npm-hosted", lib, "1.0.0", nil)
+	f.dev.publish("npm-hosted", "@other/greeter-secret", "1.0.0", nil)
+	f.configure("npm-hosted", map[string]any{"visibility": "private"})
+	user := map[string]any{"username": "pat", "password": "pat-initial-password", "groups": []string{}}
+	if status := f.admin.JSON(http.MethodPost, "/api/v1/users", user, nil); status != http.StatusCreated {
+		t.Fatalf("create user: %d", status)
+	}
+	grant := map[string]any{"subject_type": "user", "subject": "pat", "repository": "npm-hosted", "path_prefix": "@team/", "action": "read"}
+	if status := f.admin.JSON(http.MethodPost, "/api/v1/grants", grant, nil); status != http.StatusCreated {
+		t.Fatalf("grant: %d", status)
+	}
+	pat := f.env.Client(t)
+	if status := pat.JSON(http.MethodPost, "/api/v1/session", map[string]string{"username": "pat", "password": "pat-initial-password"}, nil); status != http.StatusOK {
+		t.Fatalf("login: %d", status)
+	}
+	if status := pat.JSON(http.MethodPut, "/api/v1/session/password", map[string]string{"current_password": "pat-initial-password", "new_password": "pat-changed-password"}, nil); status != http.StatusNoContent {
+		t.Fatalf("change password: %d", status)
+	}
+	reader := &client{t: t, base: f.env.URL, secret: pat.CreateToken("read", []string{"read"}, nil)}
+	reader.mustGet("npm-group/" + escape(lib))
+	reader.mustGet("npm-group/" + tarballPath(lib, "1.0.0"))
+	expectStatus(t, "group document outside the prefix", reader.get("npm-group/"+escape("@other/greeter-secret")), http.StatusNotFound)
+	expectStatus(t, "group tarball outside the prefix", reader.get("npm-group/"+tarballPath("@other/greeter-secret", "1.0.0")), http.StatusNotFound)
+	var res struct {
+		Objects []struct {
+			Package struct {
+				Name string `json:"name"`
+			} `json:"package"`
+		} `json:"objects"`
+		Total int `json:"total"`
+	}
+	for _, repo := range []string{"npm-group", "npm-hosted"} {
+		reader.mustGet(repo+"/-/v1/search?text=greeter&size=10").json(t, &res)
+		if res.Total != 1 || len(res.Objects) != 1 || res.Objects[0].Package.Name != lib {
+			t.Fatalf("%s search = %+v", repo, res)
+		}
+	}
+}

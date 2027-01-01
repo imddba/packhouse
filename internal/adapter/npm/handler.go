@@ -144,7 +144,7 @@ type sources struct {
 	readable []engine.Repository
 }
 
-func (a *Adapter) sources(ctx context.Context, who engine.Principal, repo engine.Repository) (sources, error) {
+func (a *Adapter) sources(ctx context.Context, who engine.Principal, repo engine.Repository, p string) (sources, error) {
 	if repo.Type != engine.TypeGroup {
 		return sources{all: []engine.Repository{repo}, readable: []engine.Repository{repo}}, nil
 	}
@@ -154,7 +154,7 @@ func (a *Adapter) sources(ctx context.Context, who engine.Principal, repo engine
 	}
 	out := sources{all: members}
 	for _, m := range members {
-		if m.Type != engine.TypeGroup && a.authz.Can(ctx, who, m, "", engine.ActionRead) {
+		if m.Type != engine.TypeGroup && a.authz.Can(ctx, who, m, p, engine.ActionRead) {
 			out.readable = append(out.readable, m)
 		}
 	}
@@ -203,7 +203,7 @@ func (a *Adapter) document(ctx context.Context, who engine.Principal, repo engin
 		d, err := a.hostedDocument(ctx, target, n)
 		return resolved{doc: d}, err
 	}
-	src, err := a.sources(ctx, who, repo)
+	src, err := a.sources(ctx, who, repo, n.Full)
 	if err != nil {
 		return resolved{}, err
 	}
@@ -356,7 +356,7 @@ func (a *Adapter) tarball(w http.ResponseWriter, r *http.Request, repo engine.Re
 		a.deny(w, r, who)
 		return
 	}
-	src, err := a.sources(ctx, who, repo)
+	src, err := a.sources(ctx, who, repo, p)
 	if err != nil {
 		a.fail(w, r, err)
 		return
