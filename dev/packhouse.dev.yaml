@@ -1,6 +1,7 @@
 http:
   listen: ":8080"
   base_url: "http://localhost:8080"
+  drain_delay: 0s
 database:
   driver: postgres
   dsn: "postgres://packhouse:packhouse@127.0.0.1:5432/packhouse?sslmode=disable"

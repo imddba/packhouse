@@ -14,6 +14,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -52,11 +53,20 @@ type Deps struct {
 }
 
 type Server struct {
-	d Deps
+	d        Deps
+	draining atomic.Bool
 }
 
 func New(d Deps) *Server {
 	return &Server{d: d}
+}
+
+func (s *Server) Drain() {
+	s.draining.Store(true)
+}
+
+func (s *Server) Draining() bool {
+	return s.draining.Load()
 }
 
 func (s *Server) Handler() http.Handler {
@@ -193,6 +203,13 @@ func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
+	if s.Draining() {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Connection", "close")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": "draining"})
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
 	result := map[string]any{}

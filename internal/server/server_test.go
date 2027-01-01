@@ -231,6 +231,42 @@ func TestReadyzReportsDatabaseAndDistinctBuckets(t *testing.T) {
 	}
 }
 
+type countingPinger struct{ calls *int }
+
+func (p countingPinger) Ping(context.Context) error {
+	*p.calls++
+	return nil
+}
+
+func TestReadyzFailsWhileDrainingButRequestsAreStillServed(t *testing.T) {
+	t.Parallel()
+	pings := 0
+	h := newHarness(t, countingPinger{calls: &pings}, testPortal())
+	if h.srv.Draining() {
+		t.Fatal("a new server must not be draining")
+	}
+	if w := h.do(http.MethodGet, "/readyz"); w.Code != http.StatusOK || pings != 1 {
+		t.Fatalf("readyz before drain = %d, pings = %d", w.Code, pings)
+	}
+	h.srv.Drain()
+	w := h.do(http.MethodGet, "/readyz")
+	if w.Code != http.StatusServiceUnavailable || w.Header().Get("Connection") != "close" {
+		t.Fatalf("readyz while draining = %d %v", w.Code, w.Header())
+	}
+	if !strings.Contains(w.Body.String(), `"status":"draining"`) {
+		t.Errorf("readyz body = %s", w.Body.String())
+	}
+	if pings != 1 {
+		t.Errorf("draining readyz must not touch the database, pings = %d", pings)
+	}
+	if w := h.do(http.MethodGet, "/healthz"); w.Code != http.StatusOK {
+		t.Errorf("healthz while draining = %d", w.Code)
+	}
+	if w := h.do(http.MethodGet, "/repository/maven-releases/g/a/1/a-1.jar"); w.Code != http.StatusTeapot || h.adapter.calls != 1 {
+		t.Errorf("repository request while draining = %d, adapter calls = %d", w.Code, h.adapter.calls)
+	}
+}
+
 func TestReadyzFailsWhenDatabaseIsDown(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, fakePinger{err: errors.New("connection refused")}, testPortal())

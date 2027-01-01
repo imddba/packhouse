@@ -34,7 +34,7 @@ func TestLoadAppliesDefaultsAndRequiredEnvironment(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 	want := Config{
-		HTTP:     HTTP{Listen: ":8080", BaseURL: "http://localhost:8080", ShutdownTimeout: 30 * time.Second},
+		HTTP:     HTTP{Listen: ":8080", BaseURL: "http://localhost:8080", ShutdownTimeout: 30 * time.Second, DrainDelay: 10 * time.Second},
 		Database: Database{Driver: "postgres", DSN: "postgres://db/packhouse", MaxOpenConns: 20, QueryTimeout: 5 * time.Second},
 		S3:       S3{Endpoint: "http://s3:8333", Region: "us-east-1", BucketPrefix: "pkg-"},
 		Auth: Auth{
@@ -68,6 +68,7 @@ http:
   listen: "127.0.0.1:9090"
   base_url: "https://pkg.example.com"
   shutdown_timeout: 10s
+  drain_delay: 0s
 database:
   dsn: "postgres://file/packhouse"
   max_open_conns: 50
@@ -97,7 +98,7 @@ log:
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if c.HTTP.Listen != "127.0.0.1:9090" || c.HTTP.BaseURL != "https://pkg.example.com" || c.HTTP.ShutdownTimeout != 10*time.Second {
+	if c.HTTP.Listen != "127.0.0.1:9090" || c.HTTP.BaseURL != "https://pkg.example.com" || c.HTTP.ShutdownTimeout != 10*time.Second || c.HTTP.DrainDelay != 0 {
 		t.Errorf("http = %+v", c.HTTP)
 	}
 	if c.Database.DSN != "postgres://file/packhouse" || c.Database.MaxOpenConns != 50 || c.Database.QueryTimeout != 2*time.Second {
@@ -151,12 +152,13 @@ func TestLoadRunsValidation(t *testing.T) {
 
 func TestValidateReportsEveryProblem(t *testing.T) {
 	t.Parallel()
-	err := Config{HTTP: HTTP{BaseURL: "/relative"}, Auth: Auth{PasswordMinLength: 4}}.Validate()
+	err := Config{HTTP: HTTP{BaseURL: "/relative", DrainDelay: -time.Second}, Auth: Auth{PasswordMinLength: 4}}.Validate()
 	if err == nil {
 		t.Fatal("empty config validated")
 	}
 	for _, want := range []string{
 		"http.listen must not be empty",
+		"http.shutdown_timeout and http.drain_delay must not be negative",
 		`http.base_url must be an absolute URL, got "/relative"`,
 		`database.driver must be postgres or mysql, got ""`,
 		"database.dsn must be set",
