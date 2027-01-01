@@ -8,7 +8,6 @@ cache="$root/.cache/try"
 url="${PKG_URL:-http://localhost:8080}"
 url="${url%/}"
 count="${COUNT:-1}"
-versions="${VERSIONS:-1}"
 public="${PUBLIC:-1}"
 runner="${RUNNER:-}"
 docker_bin="${DOCKER:-$(command -v docker || true)}"
@@ -25,7 +24,7 @@ positive() {
 }
 
 positive COUNT "$count"
-positive VERSIONS "$versions"
+[ -z "${VERSIONS:-}" ] || fail "VERSIONS was removed: every run now installs the current version, publishes the next patch version and upgrades the application to it"
 case "$public" in 0 | 1) ;; *) fail "PUBLIC must be 0 or 1, got \"$public\"" ;; esac
 
 if [ -z "$runner" ]; then
@@ -183,7 +182,7 @@ for f in "${formats[@]}"; do
   work_cache="$cache/work/$f"
   rm -rf "$out"
   mkdir -p "$out" "$work_cache"
-  echo "== $f: COUNT=$count VERSIONS=$versions PUBLIC=$public RUNNER=$runner URL=$container_url"
+  echo "== $f: COUNT=$count PUBLIC=$public RUNNER=$runner URL=$container_url"
   started=$SECONDS
   ok=1
   if [ "$runner" = docker ]; then
@@ -200,12 +199,12 @@ for f in "${formats[@]}"; do
     "$docker_bin" run --rm --entrypoint "" --add-host=host.docker.internal:host-gateway \
       --user "$(id -u):$(id -g)" -e HOME=/tmp \
       -e PKG_URL="$container_url" -e PKG_TOKEN="$token" \
-      -e COUNT="$count" -e VERSIONS="$versions" -e PUBLIC="$public" \
+      -e COUNT="$count" -e PUBLIC="$public" \
       -e TRY_OUT=/out/result -e TRY_CACHE=/cache -e TRY_PACKHOUSE=/opt/packhouse/packhouse \
       -v "$dir:/try:ro" -v "$bin_dir:/opt/packhouse:ro" -v "$out:/out" -v "$work_cache:/cache" \
       "$image" /try/try.sh || ok=0
   else
-    PKG_URL="$container_url" PKG_TOKEN="$token" COUNT="$count" VERSIONS="$versions" PUBLIC="$public" \
+    PKG_URL="$container_url" PKG_TOKEN="$token" COUNT="$count" PUBLIC="$public" \
       TRY_OUT="$out/result" TRY_CACHE="$work_cache" TRY_PACKHOUSE="$bin_dir/packhouse" \
       "$dir/try.sh" || ok=0
   fi
@@ -213,14 +212,14 @@ for f in "${formats[@]}"; do
   if [ "$ok" = 1 ] && [ -f "$out/result" ]; then
     results+=("$f $(cat "$out/result") ${elapsed}s")
   else
-    results+=("$f - - - - failed ${elapsed}s")
+    results+=("$f - - - - - failed ${elapsed}s")
     status=1
   fi
 done
 
 echo
-for row in "format packages uploaded skipped downloaded app time" "${results[@]}"; do
+for row in "format packages published existing upgrade downloaded app time" "${results[@]}"; do
   read -r -a cells <<<"$row"
-  printf '%-8s %-9s %-9s %-8s %-11s %-7s %s\n' "${cells[@]}"
+  printf '%-8s %-9s %-10s %-9s %-16s %-11s %-7s %s\n' "${cells[@]}"
 done
 exit "$status"

@@ -66,14 +66,21 @@ registry=http://localhost:8080/repository/npm-group/
 
 内部包用登记过的 scope（如 `@company/ui`），`npm publish` 发布到 npm-group 即写入 npm-hosted。客户端配置和支持的命令见 [npm](docs/npm.md)。
 
-## 本地试用：上传测试包并模拟应用下载
+## 本地试用：发布、安装、再发布、升级
 
-`make dev` 起来后执行 `make try`：在 Docker 容器里用真实客户端（`mvn`、`go`、`npm`）向每种已实现的格式上传固定的测试包，再构建并运行一个依赖这些包的应用。每次都用空的本地缓存，所以每次都真的从 Packhouse 下载。可以反复执行，已存在的包会跳过。
+`make dev` 起来后执行 `make try`：在 Docker 容器里用真实客户端（`mvn`、`go`、`npm`），每种已实现的格式按使用者的角度走一遍完整流程：
+
+1. 测试包不存在时发布基础版本 `1.0.0`，已存在就跳过；
+2. 应用锁定在测试包当前的最新版本，用空的本地缓存安装（构建）并运行，确认输出的是这个版本；
+3. 给每个测试包发布下一个补丁版本，比如 `1.0.0` → `1.0.1`；
+4. 应用用客户端原生的升级命令升到最新版本（`mvn versions:use-latest-releases`、`go get <模块>@latest`、`npm install <包>@latest`），重新构建运行，确认用上了新版本。
+
+可以反复执行，每次每个测试包多一个版本。结果表里 `upgrade` 一列是第一个测试包这次从哪个版本升到哪个版本。
 
 ```sh
 make try                                  # 每种格式一个测试包
 make try FORMAT=maven                     # 只处理一种格式
-make try COUNT=50 VERSIONS=3              # 每种格式 50 个包，每个包 3 个版本，缺的才上传
+make try COUNT=50                         # 每种格式 50 个测试包，一起安装、一起升级
 make try PUBLIC=0                         # 应用不依赖公网的包（Maven 插件仍经 maven-public 下载）
 make try RUNNER=host                      # 不用 Docker，直接用本机的 mvn、go、npm
 make try PKG_URL=http://10.0.0.5:8080     # 对其他服务执行
