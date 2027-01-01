@@ -11,6 +11,8 @@ import (
 
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/model"
+	"example.com/packhouse/internal/obs"
+	"example.com/packhouse/internal/store/s3store"
 	"example.com/packhouse/internal/testkit"
 )
 
@@ -184,4 +186,28 @@ func TestCopy(t *testing.T) {
 		t.Fatalf("copied content %q", data)
 	}
 	wantCode(t, blobs.Copy(ctx, bucket, "missing.jar", "c.jar"), apperr.NotFound)
+}
+
+func TestOperationsAreMeasured(t *testing.T) {
+	t.Parallel()
+	env := testkit.S3(t)
+	metrics := obs.NewMetrics()
+	blobs := s3store.New(s3store.Options{Endpoint: env.Endpoint, Region: "us-east-1", AccessKey: env.AccessKey, SecretKey: env.SecretKey, Metrics: metrics})
+	bucket := env.Bucket(t, "measured")
+	ctx := t.Context()
+	testkit.NoErr(t, blobs.Put(ctx, bucket, "a", strings.NewReader("a"), ""), "put")
+	if _, err := blobs.Head(ctx, bucket, "missing"); !apperr.Is(err, apperr.NotFound) {
+		t.Fatalf("head missing = %v", err)
+	}
+	testkit.NoErr(t, blobs.Delete(ctx, bucket, "missing"), "delete missing")
+	for _, c := range []struct {
+		op, result string
+	}{{"put", obs.ResultOK}, {"head", obs.ResultNotFound}, {"delete", obs.ResultOK}} {
+		if got := testkit.MetricValue(t, metrics.Registry, "pkg_s3_requests_total", map[string]string{"operation": c.op, "bucket": bucket, "result": c.result}); got != 1 {
+			t.Errorf("%s %s count = %v, want 1", c.op, c.result, got)
+		}
+	}
+	if n := testkit.MetricValue(t, metrics.Registry, "pkg_s3_request_duration_seconds", nil); n != 3 {
+		t.Errorf("duration samples = %v, want 3", n)
+	}
 }

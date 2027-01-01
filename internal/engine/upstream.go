@@ -16,6 +16,7 @@ import (
 
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/clock"
+	"example.com/packhouse/internal/obs"
 )
 
 const (
@@ -63,6 +64,12 @@ func (b *breaker) failure(now time.Time) {
 	b.mu.Unlock()
 }
 
+func (b *breaker) tripped() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.failures >= breakerThreshold
+}
+
 func (b *breaker) open(now time.Time) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -70,6 +77,7 @@ func (b *breaker) open(now time.Time) bool {
 }
 
 type upstream struct {
+	repo    string
 	cfg     ProxyConfig
 	base    *url.URL
 	client  *http.Client
@@ -98,7 +106,7 @@ func (u *Upstreams) get(repo Repository) (*upstream, error) {
 	if cfg == nil || cfg.UpstreamURL == "" {
 		return nil, apperr.New(apperr.Invalid, "proxy repository has no upstream configured")
 	}
-	return u.lookup(upstreamKey{repo: repo.ID}, *cfg)
+	return u.lookup(upstreamKey{repo: repo.ID}, repo.Name, *cfg)
 }
 
 func (u *Upstreams) getFor(repo Repository, baseURL string) (*upstream, error) {
@@ -109,13 +117,14 @@ func (u *Upstreams) getFor(repo Repository, baseURL string) (*upstream, error) {
 	alt := *cfg
 	alt.UpstreamURL = baseURL
 	alt.Auth = UpstreamAuth{}
-	return u.lookup(upstreamKey{repo: repo.ID, base: baseURL}, alt)
+	return u.lookup(upstreamKey{repo: repo.ID, base: baseURL}, repo.Name, alt)
 }
 
-func (u *Upstreams) lookup(key upstreamKey, cfg ProxyConfig) (*upstream, error) {
+func (u *Upstreams) lookup(key upstreamKey, name string, cfg ProxyConfig) (*upstream, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if existing, ok := u.byRepo[key]; ok && sameConnection(existing.cfg, cfg) {
+		existing.repo = name
 		return existing, nil
 	}
 	base, err := url.Parse(strings.TrimSuffix(cfg.UpstreamURL, "/") + "/")
@@ -123,6 +132,7 @@ func (u *Upstreams) lookup(key upstreamKey, cfg ProxyConfig) (*upstream, error) 
 		return nil, apperr.New(apperr.Invalid, "proxy upstream URL is invalid")
 	}
 	up := &upstream{
+		repo:    name,
 		cfg:     cfg,
 		base:    base,
 		sem:     make(chan struct{}, positiveOr(cfg.MaxConcurrency, defaultMaxConcurrency)),
@@ -167,6 +177,24 @@ func (u *Upstreams) BreakerOpen(repoID int64) bool {
 	up, ok := u.byRepo[upstreamKey{repo: repoID}]
 	u.mu.Unlock()
 	return ok && up.breaker.open(u.clock.Now())
+}
+
+func (u *Upstreams) Breakers() []obs.BreakerState {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	index := map[[2]string]int{}
+	var out []obs.BreakerState
+	for _, up := range u.byRepo {
+		k := [2]string{up.repo, up.base.Host}
+		open := up.breaker.tripped()
+		if i, ok := index[k]; ok {
+			out[i].Open = out[i].Open || open
+			continue
+		}
+		index[k] = len(out)
+		out = append(out, obs.BreakerState{Repo: up.repo, Upstream: up.base.Host, Open: open})
+	}
+	return out
 }
 
 func followRedirects(base *url.URL, auth UpstreamAuth) func(*http.Request, []*http.Request) error {

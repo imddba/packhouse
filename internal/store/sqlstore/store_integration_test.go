@@ -14,6 +14,7 @@ import (
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/clock"
 	"example.com/packhouse/internal/model"
+	"example.com/packhouse/internal/obs"
 	"example.com/packhouse/internal/store/sqlstore"
 	"example.com/packhouse/internal/testkit"
 )
@@ -263,5 +264,34 @@ func TestClosedStoreReturnsInternalErrors(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			wantCode(t, call(ctx), apperr.Internal)
 		})
+	}
+}
+
+func TestStatementsAreMeasured(t *testing.T) {
+	t.Parallel()
+	clk := clock.NewFake(testkit.Epoch)
+	_, dsn := testkit.Store(t, clk)
+	metrics := obs.NewMetrics()
+	st, err := sqlstore.Open(sqlstore.Options{Driver: testkit.Driver(), DSN: dsn, Clock: clk, Metrics: metrics})
+	testkit.NoErr(t, err, "open with metrics")
+	t.Cleanup(func() { _ = st.Close() })
+	_, err = st.ListRepositories(t.Context())
+	testkit.NoErr(t, err, "list repositories")
+	if _, err := st.GetRepository(t.Context(), "missing"); err == nil {
+		t.Fatal("missing repository found")
+	}
+	if n := testkit.MetricValue(t, metrics.Registry, "pkg_db_query_duration_seconds", map[string]string{"operation": "query", "table": "repository"}); n < 2 {
+		t.Errorf("query samples on repository = %v, want at least 2", n)
+	}
+	if n := testkit.MetricValue(t, metrics.Registry, "pkg_db_query_errors_total", nil); n != 0 {
+		t.Errorf("errors = %v, want 0", n)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := st.ListRepositories(ctx); err == nil {
+		t.Fatal("query with canceled context succeeded")
+	}
+	if n := testkit.MetricValue(t, metrics.Registry, "pkg_db_query_errors_total", map[string]string{"operation": "query"}); n != 1 {
+		t.Errorf("errors after canceled query = %v, want 1", n)
 	}
 }

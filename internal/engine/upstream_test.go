@@ -278,6 +278,14 @@ func TestUpstreamServerErrorsTripBreaker(t *testing.T) {
 	if !u.BreakerOpen(repo.ID) {
 		t.Fatal("breaker must be open after repeated failures")
 	}
+	if _, err := u.getFor(repo, srv.URL+"/other/"); err != nil {
+		t.Fatal(err)
+	}
+	states := u.Breakers()
+	host := strings.TrimPrefix(srv.URL, "http://")
+	if len(states) != 1 || states[0].Repo != repo.Name || states[0].Upstream != host || !states[0].Open {
+		t.Fatalf("breaker states = %+v", states)
+	}
 	err := doErr(context.Background(), u, repo, upstreamRequest{path: "x"})
 	if !errors.Is(err, errUpstreamDown) || !strings.Contains(err.Error(), "circuit open") {
 		t.Fatalf("error = %v, want circuit open", err)
@@ -290,6 +298,9 @@ func TestUpstreamServerErrorsTripBreaker(t *testing.T) {
 	doBody(t, u, repo, upstreamRequest{path: "x"})
 	if u.BreakerOpen(repo.ID) {
 		t.Fatal("successful probe must close the breaker")
+	}
+	if states := u.Breakers(); len(states) != 1 || states[0].Open {
+		t.Fatalf("breaker states after recovery = %+v", states)
 	}
 }
 
