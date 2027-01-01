@@ -24,6 +24,8 @@ tags:
   - name: webhooks
   - name: migrations
   - name: audit
+  - name: jobs
+  - name: cleanup
 paths:
   /session:
     get:
@@ -892,6 +894,213 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AuditPage" }
         default: { $ref: "#/components/responses/Error" }
+  /jobs:
+    get:
+      tags: [jobs]
+      operationId: listJobs
+      summary: |
+        Background jobs with their schedule, lease and the result of the last run. Every job runs
+        on one replica at a time. Requires the platform administrator role.
+      responses:
+        "200":
+          description: Jobs ordered by name.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JobList" }
+        default: { $ref: "#/components/responses/Error" }
+  /jobs/{job}/run:
+    parameters:
+      - name: job
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [jobs]
+      operationId: runJob
+      summary: |
+        Ask for a run of a job as soon as a replica picks it up, regardless of its schedule.
+        Fails with conflict while the job is running. Requires the platform administrator role.
+      responses:
+        "202":
+          description: Requested.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+  /reindex:
+    post:
+      tags: [jobs]
+      operationId: reindexRepositories
+      summary: |
+        Rebuild the package, version and file index of hosted repositories from the objects in
+        their buckets, then restore dist-tags, version states and publish times from the latest
+        metadata export. Files already in the index are kept. Runs in the background as the
+        `reindex` job. Requires the platform administrator role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReindexInput" }
+      responses:
+        "202":
+          description: Requested.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+  /orphans:
+    get:
+      tags: [jobs]
+      operationId: getOrphanReport
+      summary: |
+        The latest orphan scan report: objects in repository buckets that no index row refers
+        to. Requires the platform administrator role.
+      responses:
+        "200":
+          description: Report.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrphanReport" }
+        default: { $ref: "#/components/responses/Error" }
+  /orphans/delete:
+    post:
+      tags: [jobs]
+      operationId: deleteOrphans
+      summary: |
+        Delete the objects listed in the latest orphan scan report. Each object is checked again
+        first and kept when an index row refers to it by now. Requires the platform administrator
+        role.
+      responses:
+        "200":
+          description: Result.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrphanDeletion" }
+        default: { $ref: "#/components/responses/Error" }
+  /repositories/{name}/cleanup-policies:
+    parameters:
+      - $ref: "#/components/parameters/RepositoryName"
+    get:
+      tags: [cleanup]
+      operationId: listCleanupPolicies
+      summary: |
+        Cleanup policies of a hosted or proxy repository. When a proxy repository has none, the
+        platform default applies and is returned as `default_rules`. Requires the repository
+        administrator or platform administrator role.
+      responses:
+        "200":
+          description: Policies ordered by id.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CleanupPolicyList" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [cleanup]
+      operationId: createCleanupPolicy
+      summary: |
+        Create a cleanup policy. New policies are disabled; preview the files they delete, then
+        enable them. Requires the repository administrator or platform administrator role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CleanupPolicyInput" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CleanupPolicy" }
+        default: { $ref: "#/components/responses/Error" }
+  /cleanup-policies/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      tags: [cleanup]
+      operationId: getCleanupPolicy
+      summary: A cleanup policy. Requires the repository administrator or platform administrator role.
+      responses:
+        "200":
+          description: Policy.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CleanupPolicy" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      tags: [cleanup]
+      operationId: updateCleanupPolicy
+      summary: |
+        Replace the name and rules of a cleanup policy. The policy is disabled and has to be
+        previewed again before it can be enabled. Requires the repository administrator or
+        platform administrator role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CleanupPolicyInput" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CleanupPolicy" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [cleanup]
+      operationId: deleteCleanupPolicy
+      summary: Delete a cleanup policy. Requires the repository administrator or platform administrator role.
+      responses:
+        "204": { description: Deleted. }
+        default: { $ref: "#/components/responses/Error" }
+  /cleanup-policies/{id}/preview:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      tags: [cleanup]
+      operationId: previewCleanupPolicy
+      summary: |
+        List what the policy would delete if it ran now, without deleting anything. Hosted
+        repositories list versions, whose files go to the recycle bin; proxy repositories list
+        cached files, which are deleted and fetched again on the next request. Requires the
+        repository administrator or platform administrator role.
+      responses:
+        "200":
+          description: Preview.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CleanupPreview" }
+        default: { $ref: "#/components/responses/Error" }
+  /cleanup-policies/{id}/enable:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      tags: [cleanup]
+      operationId: enableCleanupPolicy
+      summary: |
+        Enable a policy; the daily cleanup job applies it from the next run on. Fails with
+        conflict when the policy has not been previewed since its last change. Requires the
+        repository administrator or platform administrator role.
+      responses:
+        "200":
+          description: Enabled.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CleanupPolicy" }
+        default: { $ref: "#/components/responses/Error" }
+  /cleanup-policies/{id}/disable:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      tags: [cleanup]
+      operationId: disableCleanupPolicy
+      summary: Disable a policy. Requires the repository administrator or platform administrator role.
+      responses:
+        "200":
+          description: Disabled.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CleanupPolicy" }
+        default: { $ref: "#/components/responses/Error" }
 components:
   securitySchemes:
     sessionCookie:
@@ -1537,6 +1746,131 @@ components:
         payload: { type: string }
         completed_at: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
+    Job:
+      type: object
+      required: [name, schedule, running, last_items, last_duration_ms, last_summary]
+      properties:
+        name: { type: string }
+        schedule: { type: string, description: "When the job runs, such as `every 1h0m0s`, `daily at 03:00 Local` or `on demand`." }
+        running: { type: boolean }
+        owner: { type: string, description: Replica holding the lease while the job runs. }
+        lease_until: { type: string, format: date-time }
+        requested_at: { type: string, format: date-time, description: Set when a run was requested and has not started yet. }
+        next_run_at: { type: string, format: date-time }
+        last_started_at: { type: string, format: date-time }
+        last_finished_at: { type: string, format: date-time }
+        last_result: { type: string, enum: [succeeded, failed, stopped] }
+        last_error: { type: string }
+        last_items: { type: integer, format: int64 }
+        last_duration_ms: { type: integer, format: int64 }
+        last_summary:
+          type: object
+          additionalProperties: { type: integer, format: int64 }
+          description: Counters of the last run, such as deleted, failed, bytes or mismatch.
+        last_report: { type: string, description: "Bucket and key of the report or export written by the last run." }
+    JobList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Job" } }
+    ReindexInput:
+      type: object
+      properties:
+        repositories: { type: array, items: { type: string }, description: Hosted repositories to rebuild. }
+        format: { type: string, description: Rebuild every hosted repository of this format. }
+        restore_metadata:
+          type: boolean
+          default: true
+          description: Restore dist-tags, version states and publish times from the latest metadata export.
+    OrphanObject:
+      type: object
+      required: [bucket, key, size, last_modified, reason]
+      properties:
+        bucket: { type: string }
+        key: { type: string }
+        size: { type: integer, format: int64 }
+        last_modified: { type: string, format: date-time }
+        reason: { type: string, enum: [unknown_repository, not_indexed] }
+    OrphanReport:
+      type: object
+      required: [key, generated_at, buckets, scanned, orphans, orphan_bytes, truncated, items]
+      properties:
+        key: { type: string, description: Key of the report in the pkg-meta bucket. }
+        generated_at: { type: string, format: date-time }
+        buckets: { type: array, items: { type: string } }
+        scanned: { type: integer, format: int64 }
+        orphans: { type: integer, format: int64 }
+        orphan_bytes: { type: integer, format: int64 }
+        truncated: { type: boolean, description: More orphans were found than the report lists. }
+        items: { type: array, items: { $ref: "#/components/schemas/OrphanObject" } }
+    OrphanDeletion:
+      type: object
+      required: [report, deleted, bytes, kept]
+      properties:
+        report: { type: string }
+        deleted: { type: integer, format: int64 }
+        bytes: { type: integer, format: int64 }
+        kept: { type: integer, format: int64, description: Listed objects that are indexed by now and were kept. }
+    CleanupRules:
+      type: object
+      description: |
+        Every rule that is set must match. Hosted repositories evaluate versions, newest first by
+        publish time; proxy repositories evaluate cached files.
+      properties:
+        older_than_days: { type: integer, minimum: 0, description: Published or cached more than this many days ago. }
+        not_downloaded_days: { type: integer, minimum: 0, description: Not downloaded for this many days; files never downloaded count from their publish or cache time. }
+        keep_latest: { type: integer, minimum: 0, description: "Hosted: only versions beyond the newest N of each package." }
+        release_type: { type: string, description: "Hosted: only `snapshot` or `prerelease` versions; empty matches every version." }
+        max_cache_bytes: { type: integer, format: int64, minimum: 0, description: "Proxy: while the cache is larger, delete the files downloaded longest ago." }
+        min_keep: { type: integer, minimum: 0, description: "Hosted: always keep the newest N versions of each package." }
+        exclude_versions: { type: array, items: { type: string }, description: "Hosted: versions matching these glob patterns are kept." }
+    CleanupPolicyInput:
+      type: object
+      required: [name, rules]
+      properties:
+        name: { type: string }
+        rules: { $ref: "#/components/schemas/CleanupRules" }
+    CleanupPolicy:
+      type: object
+      required: [id, repository, name, enabled, rules, created_by, last_run_deleted, last_run_bytes, created_at, updated_at]
+      properties:
+        id: { type: integer, format: int64 }
+        repository: { type: string }
+        name: { type: string }
+        enabled: { type: boolean }
+        rules: { $ref: "#/components/schemas/CleanupRules" }
+        created_by: { type: string }
+        previewed_at: { type: string, format: date-time, description: Last preview since the last change; enabling requires one. }
+        last_run_at: { type: string, format: date-time }
+        last_run_deleted: { type: integer, format: int64 }
+        last_run_bytes: { type: integer, format: int64 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    CleanupPolicyList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/CleanupPolicy" } }
+        default_rules: { $ref: "#/components/schemas/CleanupRules" }
+    CleanupCandidate:
+      type: object
+      required: [files, size, since]
+      properties:
+        package: { type: string }
+        version: { type: string }
+        path: { type: string }
+        files: { type: integer }
+        size: { type: integer, format: int64 }
+        since: { type: string, format: date-time, description: Publish or cache time. }
+        last_downloaded_at: { type: string, format: date-time }
+    CleanupPreview:
+      type: object
+      required: [items, total, total_bytes, truncated]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/CleanupCandidate" } }
+        total: { type: integer, format: int64 }
+        total_bytes: { type: integer, format: int64 }
+        truncated: { type: boolean }
     WebhookDeliveryPage:
       type: object
       required: [items]
