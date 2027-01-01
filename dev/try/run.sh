@@ -146,11 +146,37 @@ if [ "${#users[@]}" -gt 0 ]; then
   (cd "$root" && CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -o "$bin_dir/packhouse" ./cmd/packhouse)
 fi
 
+base_image() {
+  local f="$1" base="$2" var override registry
+  var="TRY_$(tr '[:lower:]-' '[:upper:]_' <<<"$f")_IMAGE"
+  override="${!var:-}"
+  if [ -n "$override" ]; then
+    echo "$override"
+    return
+  fi
+  registry="${TRY_REGISTRY:-}"
+  registry="${registry%/}"
+  if [ -z "$registry" ]; then
+    echo "$base"
+  elif [[ "$base" == */* ]]; then
+    echo "$registry/$base"
+  else
+    echo "$registry/library/$base"
+  fi
+}
+
+image_failed() {
+  local var
+  var="TRY_$(tr '[:lower:]-' '[:upper:]_' <<<"$1")_IMAGE"
+  fail "building image packhouse-try-$1 from $2 failed. If Docker Hub is unreachable, pull through a registry mirror with TRY_REGISTRY=<mirror host> (for example your company registry), set $var=<full image reference>, configure a registry mirror in OrbStack or Docker Desktop, or use RUNNER=host with local clients"
+}
+
 results=()
 status=0
 for f in "${formats[@]}"; do
   dir="$here/formats/$f"
   NAMESPACE=""
+  BASE_IMAGE=""
   . "$dir/format.env"
   [ -n "$NAMESPACE" ] && register_namespace "$f" "$NAMESPACE"
   out="$cache/out/$f"
@@ -162,11 +188,13 @@ for f in "${formats[@]}"; do
   ok=1
   if [ "$runner" = docker ]; then
     image="packhouse-try-$f"
-    if "$docker_bin" image inspect "$image" >/dev/null 2>&1; then
-      "$docker_bin" build -q -t "$image" "$dir" >/dev/null || fail "building image $image failed"
+    base="$(base_image "$f" "$BASE_IMAGE")"
+    built_from="$("$docker_bin" image inspect --format '{{index .Config.Labels "packhouse.try.base"}}' "$image" 2>/dev/null || true)"
+    if [ "$built_from" = "$base" ]; then
+      "$docker_bin" build -q --build-arg BASE_IMAGE="$base" -t "$image" "$dir" >/dev/null || image_failed "$f" "$base"
     else
-      echo "-- building image $image; the first run downloads its base image from Docker Hub"
-      "$docker_bin" build --progress=plain -t "$image" "$dir" || fail "building image $image failed"
+      echo "-- building image $image from $base; the first run downloads the base image"
+      "$docker_bin" build --progress=plain --build-arg BASE_IMAGE="$base" -t "$image" "$dir" || image_failed "$f" "$base"
     fi
     echo "-- starting container $image"
     "$docker_bin" run --rm --add-host=host.docker.internal:host-gateway \
