@@ -66,6 +66,11 @@ type NexusFormats interface {
 	NexusSettings(repository json.RawMessage) json.RawMessage
 }
 
+type GroupRules interface {
+	Module
+	SameNameShieldDefault() bool
+}
+
 type Param struct {
 	Format model.Format
 	Name   string

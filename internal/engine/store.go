@@ -39,6 +39,8 @@ type PackageStore interface {
 	ListAssetsUnder(ctx context.Context, repoID int64, dirPath string, limit int) ([]Asset, error)
 	SearchPackages(ctx context.Context, q SearchQuery) (Page[PackageSummary], error)
 	ListDirectory(ctx context.Context, repoID int64, dirPath, cursor string, limit int) (Page[DirEntry], error)
+	UpdateVersion(ctx context.Context, u VersionUpdate) (Version, error)
+	UpdatePackageMetadata(ctx context.Context, packageID, revision int64, metadata []byte, now time.Time) (Package, error)
 }
 
 type ProxyStore interface {

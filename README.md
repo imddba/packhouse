@@ -57,6 +57,15 @@ PKG_TOKEN=pkg_xxx packhouse go-publish --repository http://localhost:8080/reposi
 
 客户端配置、发布工具和 CI 模板见 [Go 模块](docs/go-modules.md)。
 
+npm（`npm-hosted`、`npm-proxy`、`npm-group`），`.npmrc`：
+
+```ini
+registry=http://localhost:8080/repository/npm-group/
+//localhost:8080/repository/npm-group/:_authToken=${PKG_TOKEN}
+```
+
+内部包用登记过的 scope（如 `@company/ui`），`npm publish` 发布到 npm-group 即写入 npm-hosted。客户端配置和支持的命令见 [npm](docs/npm.md)。
+
 ## 本地试用：上传测试包并模拟应用下载
 
 `make dev` 起来后执行 `make try`：在 Docker 容器里用真实客户端（`mvn`、`go`）向每种已实现的格式上传固定的测试包，再构建并运行一个依赖这些包的应用。每次都用空的本地缓存，所以每次都真的从 Packhouse 下载。可以反复执行，已存在的包会跳过。
@@ -82,4 +91,5 @@ make try PKG_URL=http://10.0.0.5:8080     # 对其他服务执行
 - [AGENTS.md](AGENTS.md)：仓库结构、命令和工程规则（编码代理与新成员共用）
 - [功能设计](docs/pkg-platform-functional-design.md)、[技术选型](docs/pkg-platform-tech-selection.md)、[决策记录](docs/adr/README.md)
 - [Go 模块：客户端配置与发布](docs/go-modules.md)
+- [npm：客户端配置与发布](docs/npm.md)
 - [部署](deploy/README.md)

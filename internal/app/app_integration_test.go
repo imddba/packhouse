@@ -32,7 +32,7 @@ func TestBootstrapAndHealth(t *testing.T) {
 			Name string `json:"name"`
 		} `json:"items"`
 	}
-	if status := admin.JSON(http.MethodGet, "/api/v1/repositories", nil, &repos); status != http.StatusOK || len(repos.Items) != 7 {
+	if status := admin.JSON(http.MethodGet, "/api/v1/repositories", nil, &repos); status != http.StatusOK || len(repos.Items) != 10 {
 		t.Fatalf("repositories: %d %+v", status, repos)
 	}
 	err := env.App.Bootstrap(t.Context(), app.BootstrapOptions{AdminUsername: "admin", AdminPassword: "another-password-1", CreateBuckets: true, SampleRepos: true})

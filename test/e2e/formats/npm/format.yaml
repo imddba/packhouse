@@ -1,0 +1,23 @@
+format: npm
+clients:
+  - name: npm
+    versions: ["11"]
+  - name: pnpm
+    versions: ["12"]
+  - name: yarn
+    versions: ["1.22"]
+scenarios:
+  - register-internal-namespace
+  - publish-through-group
+  - republish-version-rejected
+  - dist-tag-add-ls-rm
+  - deprecate-version
+  - abbreviated-package-document
+  - resolve-internal-and-public-through-group-with-npm
+  - resolve-internal-and-public-through-group-with-pnpm
+  - resolve-internal-and-public-through-group-with-yarn
+  - search-finds-published-package
+  - unpublish-goes-to-recycle-bin
+  - publish-name-existing-upstream-rejected
+  - internal-namespace-not-fetched-upstream
+  - same-name-shield-hides-upstream-versions

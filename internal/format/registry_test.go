@@ -30,6 +30,10 @@ func (withNamespaces) NormalizeNamespacePrefix(p string) (string, error) {
 
 func (withNamespaces) NamespacePathPrefix(p string) string { return p + "/" }
 
+type withShield struct{ bare }
+
+func (withShield) SameNameShieldDefault() bool { return true }
+
 type withSettings struct{ bare }
 
 func (withSettings) NormalizeSettings(model.RepoType, json.RawMessage, json.RawMessage) (json.RawMessage, error) {
@@ -85,6 +89,13 @@ func TestRegistryLookups(t *testing.T) {
 	}
 	if string(r.LegacySettings("c", json.RawMessage(`{}`))) != `{}` || r.LegacySettings("a", json.RawMessage(`{}`)) != nil {
 		t.Fatal("legacy settings")
+	}
+	if r.SameNameShieldDefault("a") || r.SameNameShieldDefault("zz") {
+		t.Fatal("formats without group rules keep the shield off")
+	}
+	shielded, err := NewRegistry(withShield{bare{"s"}})
+	if err != nil || !shielded.SameNameShieldDefault("s") {
+		t.Fatalf("shield default = %v", err)
 	}
 	var nilRegistry *Registry
 	if _, ok := nilRegistry.Module("a"); ok {

@@ -34,7 +34,7 @@ func TestListAndGetRepositoriesRespectRoles(t *testing.T) {
 			t.Fatalf("anonymous view leaks privileges: %+v", r)
 		}
 	}
-	if strings.Join(names, ",") != "go-group,go-hosted,go-proxy,maven-central,maven-public,maven-releases,maven-snapshots" {
+	if strings.Join(names, ",") != "go-group,go-hosted,go-proxy,maven-central,maven-public,maven-releases,maven-snapshots,npm-group,npm-hosted,npm-proxy" {
 		t.Fatalf("repositories = %v", names)
 	}
 	admin := env.Admin(t)
@@ -76,7 +76,7 @@ func TestCreateRepositoryValidation(t *testing.T) {
 	expectError(t, admin, http.MethodPost, "/api/v1/repositories", map[string]any{"name": "x", "bogus": 1}, http.StatusBadRequest, apperr.Invalid)
 	cases := map[string]map[string]any{
 		"bad name":           {"name": "-bad", "format": "maven", "type": "hosted"},
-		"bad format":         {"name": "n1", "format": "npm", "type": "hosted"},
+		"bad format":         {"name": "n1", "format": "cargo", "type": "hosted"},
 		"bad type":           {"name": "n1", "format": "maven", "type": "virtual"},
 		"bad visibility":     {"name": "n1", "format": "maven", "type": "hosted", "visibility": "secret"},
 		"bad write policy":   {"name": "n1", "format": "maven", "type": "hosted", "write_policy": "sometimes"},
@@ -156,7 +156,7 @@ func TestHostedRepositoryLifecycle(t *testing.T) {
 	}
 	list = repoList{}
 	admin.JSON(http.MethodGet, "/api/v1/repositories", nil, &list)
-	if len(list.Items) != 9 {
+	if len(list.Items) != 12 {
 		t.Fatalf("admin sees %d repositories", len(list.Items))
 	}
 	expectError(t, admin, http.MethodPut, "/api/v1/repositories/team-libs", map[string]any{"visibility": "nope"}, http.StatusBadRequest, apperr.Invalid)
@@ -225,14 +225,22 @@ func TestProxyAndGroupRepositoryLifecycle(t *testing.T) {
 	if status := admin.JSON(http.MethodPost, "/api/v1/repositories", gbody, &group); status != http.StatusCreated {
 		t.Fatalf("create group: %d", status)
 	}
-	if strings.Join(group.Members, ",") != "maven-releases,upstream-a" || group.WriteMember == nil || group.Bucket != nil {
+	if strings.Join(group.Members, ",") != "maven-releases,upstream-a" || group.WriteMember == nil || group.Bucket != nil || group.Shield == nil || *group.Shield {
 		t.Fatalf("group = %+v", group)
 	}
+	group = repoView{}
+	if status := admin.JSON(http.MethodPut, "/api/v1/repositories/team-group", map[string]any{"same_name_shield": true, "same_name_shield_exceptions": []string{" org.example:* ", ""}}, &group); status != http.StatusOK {
+		t.Fatalf("enable shield: %d", status)
+	}
+	if group.Shield == nil || !*group.Shield || strings.Join(group.Exceptions, ",") != "org.example:*" || group.WriteMember == nil {
+		t.Fatalf("shielded group = %+v", group)
+	}
+	expectError(t, admin, http.MethodPut, "/api/v1/repositories/team-group", map[string]any{"same_name_shield_exceptions": []string{"[bad"}}, http.StatusBadRequest, apperr.Invalid)
 	group = repoView{}
 	if status := admin.JSON(http.MethodPut, "/api/v1/repositories/team-group", map[string]any{"members": []string{"upstream-a", "maven-snapshots"}, "write_member": ""}, &group); status != http.StatusOK {
 		t.Fatalf("update group: %d", status)
 	}
-	if strings.Join(group.Members, ",") != "maven-snapshots,upstream-a" || group.WriteMember != nil || *group.CanWrite {
+	if strings.Join(group.Members, ",") != "maven-snapshots,upstream-a" || group.WriteMember != nil || *group.CanWrite || !*group.Shield {
 		t.Fatalf("updated group = %+v", group)
 	}
 	expectError(t, admin, http.MethodPut, "/api/v1/repositories/team-group", map[string]any{"write_member": "maven-releases"}, http.StatusBadRequest, apperr.Invalid)

@@ -57,6 +57,7 @@ type packageRow struct {
 	NameLower    string
 	Namespace    string
 	Revision     int64
+	Metadata     []byte
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }
@@ -64,7 +65,10 @@ type packageRow struct {
 func (packageRow) TableName() string { return "package" }
 
 func (r packageRow) toEngine() model.Package {
-	return model.Package{ID: r.ID, RepositoryID: r.RepositoryID, Name: r.Name, Namespace: r.Namespace, Revision: r.Revision, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+	return model.Package{
+		ID: r.ID, RepositoryID: r.RepositoryID, Name: r.Name, Namespace: r.Namespace, Revision: r.Revision,
+		Metadata: json.RawMessage(r.Metadata), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+	}
 }
 
 type versionRow struct {
@@ -185,6 +189,63 @@ func upsertCoordinates(tx *gorm.DB, d Driver, repoID int64, co model.Coordinates
 		return 0, 0, translate(err, "version")
 	}
 	return pkgID, verID, nil
+}
+
+func (s *Store) UpdateVersion(ctx context.Context, u model.VersionUpdate) (model.Version, error) {
+	ctx, cancel := s.ctx(ctx)
+	defer cancel()
+	var out model.Version
+	err := s.transaction(ctx, func(tx *gorm.DB) error {
+		var row versionRow
+		if err := tx.Where("id = ?", u.ID).Take(&row).Error; err != nil {
+			return translate(err, "version")
+		}
+		if row.Status == string(model.VersionPurged) {
+			return apperr.New(apperr.Conflict, "version "+row.Version+" was purged")
+		}
+		changes := map[string]any{"updated_at": u.Now}
+		if u.Status != "" {
+			if u.Status == model.VersionPurged {
+				return apperr.New(apperr.Invalid, "versions are purged through the purge operation")
+			}
+			changes["status"], row.Status = string(u.Status), string(u.Status)
+		}
+		if u.Metadata != nil {
+			changes["metadata"], row.Metadata = []byte(u.Metadata), []byte(u.Metadata)
+		}
+		if u.PublishedAt != nil {
+			changes["published_at"], row.PublishedAt = u.PublishedAt.UTC(), u.PublishedAt.UTC()
+		}
+		if err := tx.Model(&versionRow{}).Where("id = ?", u.ID).Updates(changes).Error; err != nil {
+			return translate(err, "version")
+		}
+		if err := tx.Exec(`UPDATE package SET revision = revision + 1, updated_at = ? WHERE id = ?`, u.Now, row.PackageID).Error; err != nil {
+			return translate(err, "package")
+		}
+		out = row.toEngine()
+		return nil
+	})
+	return out, err
+}
+
+func (s *Store) UpdatePackageMetadata(ctx context.Context, packageID, revision int64, metadata []byte, now time.Time) (model.Package, error) {
+	ctx, cancel := s.ctx(ctx)
+	defer cancel()
+	if len(metadata) == 0 {
+		metadata = []byte("{}")
+	}
+	res := s.db.WithContext(ctx).Exec(`UPDATE package SET metadata = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ?`,
+		metadata, now, packageID, revision)
+	if res.Error != nil {
+		return model.Package{}, translate(res.Error, "package")
+	}
+	if res.RowsAffected == 0 {
+		if _, err := s.GetPackage(ctx, packageID); err != nil {
+			return model.Package{}, err
+		}
+		return model.Package{}, apperr.New(apperr.Conflict, "the package changed concurrently; retry")
+	}
+	return s.GetPackage(ctx, packageID)
 }
 
 func reusePurgedVersion(tx *gorm.DB, versionID int64, allowed bool, now time.Time) error {

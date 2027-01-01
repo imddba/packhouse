@@ -24,7 +24,7 @@ func fakeNexus(t *testing.T) *testkit.Nexus {
 	n.AddRepository(testkit.NexusRepo{Name: "maven-releases", Format: "maven2", Type: "hosted", WritePolicy: "ALLOW_ONCE", VersionPolicy: "RELEASE"})
 	n.AddRepository(testkit.NexusRepo{Name: "maven-central", Format: "maven2", Type: "proxy", RemoteURL: "https://repo1.maven.org/maven2/"})
 	n.AddRepository(testkit.NexusRepo{Name: "maven-public", Format: "maven2", Type: "group", Members: []string{"maven-releases", "maven-central"}})
-	n.AddRepository(testkit.NexusRepo{Name: "npm-hosted", Format: "npm", Type: "hosted"})
+	n.AddRepository(testkit.NexusRepo{Name: "pypi-hosted", Format: "pypi", Type: "hosted"})
 	return n
 }
 
@@ -60,7 +60,7 @@ func TestClientListsRepositoriesFromSettings(t *testing.T) {
 	if r := byName["maven-public"]; strings.Join(r.Members, ",") != "maven-releases,maven-central" {
 		t.Fatalf("group = %+v", r)
 	}
-	if r := byName["npm-hosted"]; r.Supported || r.PackhouseFormat != "" {
+	if r := byName["pypi-hosted"]; r.Supported || r.PackhouseFormat != "" {
 		t.Fatalf("the client does not decide support: %+v", r)
 	}
 }

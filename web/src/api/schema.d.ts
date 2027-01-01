@@ -214,6 +214,9 @@ export interface paths {
          *       Snapshot versions are rejected. See `MavenUploadForm`.
          *     - `go`: `module`, `version`, optional `mod` (the go.mod file, derived from the zip when
          *       omitted), and `zip` as the last part. See `GoUploadForm`.
+         *     - `npm`: optional `tag` (dist-tag to point at the version, defaults to `latest`), then
+         *       `tarball` as the last part: the `.tgz` produced by `npm pack`. Name and version are read
+         *       from `package/package.json` inside it. See `NpmUploadForm`.
          */
         post: operations["uploadToRepository"];
         delete?: never;
@@ -831,6 +834,15 @@ export interface components {
             /** @description Proxy repositories only. Checksum database URL requests are forwarded to; defaults to https://sum.golang.org. */
             sumdb_url?: string;
         };
+        NpmSettings: {
+            /**
+             * @description Hosted repositories only. Scopes such as `@company` that packages may be published
+             *     under; empty allows every scope.
+             */
+            allowed_scopes?: string[];
+            /** @description Hosted repositories only. Whether packages without a scope are accepted. Defaults to true. */
+            allow_unscoped?: boolean;
+        };
         /**
          * @description Settings owned by the format of the repository. Only the member named after the
          *     repository format is accepted; omit it to keep the current values, omit a field
@@ -839,6 +851,7 @@ export interface components {
         FormatSettings: {
             maven?: components["schemas"]["MavenSettings"];
             go?: components["schemas"]["GoSettings"];
+            npm?: components["schemas"]["NpmSettings"];
         };
         /** @enum {string} */
         Visibility: "public" | "hidden" | "private";
@@ -879,6 +892,18 @@ export interface components {
             /** @description Ordered member repository names for group repositories. */
             members?: string[];
             write_member?: string;
+            /**
+             * @description Group repositories only. When a hosted member has a package, the versions of the
+             *     package with the same name from proxy members are left out of the merged metadata and
+             *     not downloaded through the group. Defaults to the format default (on for npm, off for
+             *     maven and go); omit to keep the current value.
+             */
+            same_name_shield?: boolean;
+            /**
+             * @description Group repositories only. Package name patterns (`*` and `?` wildcards, as in
+             *     `allowed_names`) the same-name shield does not apply to. Omit to keep the current list.
+             */
+            same_name_shield_exceptions?: string[];
         };
         RepositoryInput: components["schemas"]["RepositorySettings"] & {
             name: string;
@@ -901,6 +926,9 @@ export interface components {
             proxy?: components["schemas"]["ProxySettings"];
             members?: string[];
             write_member?: string;
+            /** @description Group repositories only. Whether the same-name shield is in effect, including the format default. */
+            same_name_shield?: boolean;
+            same_name_shield_exceptions?: string[];
             migration_state: components["schemas"]["MigrationState"];
             nexus?: components["schemas"]["NexusSource"];
             bucket?: string;
@@ -955,7 +983,13 @@ export interface components {
             extensions?: string[];
         };
         /** @description Form fields of the portal upload; which variant applies follows the repository format. */
-        UploadForm: components["schemas"]["MavenUploadForm"] | components["schemas"]["GoUploadForm"];
+        UploadForm: components["schemas"]["MavenUploadForm"] | components["schemas"]["GoUploadForm"] | components["schemas"]["NpmUploadForm"];
+        NpmUploadForm: {
+            /** @description Dist-tag pointed at the uploaded version; defaults to latest. */
+            tag?: string;
+            /** Format: binary */
+            tarball: string;
+        };
         GoUploadForm: {
             module: string;
             version: string;

@@ -135,6 +135,11 @@ func (r *Registry) NamespacePathPrefix(f model.Format, prefix string) string {
 	return ns.NamespacePathPrefix(prefix)
 }
 
+func (r *Registry) SameNameShieldDefault(f model.Format) bool {
+	g, ok := Capability[GroupRules](r, f)
+	return ok && g.SameNameShieldDefault()
+}
+
 func (r *Registry) LegacySettings(f model.Format, config json.RawMessage) json.RawMessage {
 	s, ok := Capability[Settings](r, f)
 	if !ok {

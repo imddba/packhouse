@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"example.com/packhouse/internal/apperr"
@@ -72,5 +73,53 @@ func TestForwardRejectsUnsuitableRepositories(t *testing.T) {
 	}
 	if _, err := e.upstreams.getFor(Repository{ID: 4, Type: TypeProxy}, "http://x"); !apperr.Is(err, apperr.Invalid) {
 		t.Errorf("missing proxy config: %v", err)
+	}
+}
+
+func TestForwardUpstreamRelaysRequestBodiesWithoutCredentials(t *testing.T) {
+	t.Parallel()
+	var gotAuth, gotMethod, gotType, gotEncoding, gotBody string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		gotAuth, gotMethod, gotType, gotEncoding, gotBody = r.Header.Get("Authorization"), r.Method, r.Header.Get("Content-Type"), r.Header.Get("Content-Encoding"), string(b)
+		switch r.URL.Path {
+		case "/audit":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"ok":true}`)
+		case "/gone":
+			w.WriteHeader(http.StatusGone)
+		case "/bad":
+			w.WriteHeader(http.StatusBadRequest)
+		case "/broken":
+			w.WriteHeader(http.StatusBadGateway)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	e := bareEngine()
+	ctx := context.Background()
+	repo := proxyRepo(8, ProxyConfig{UpstreamURL: srv.URL, Auth: UpstreamAuth{Type: "bearer", Token: "secret"}})
+	fw, err := e.ForwardUpstream(ctx, repo, ForwardRequest{Method: http.MethodPost, Path: "audit", ContentType: "application/json", ContentEncoding: "gzip", Body: strings.NewReader("{}"), ContentLength: 2})
+	if err != nil {
+		t.Fatalf("ForwardUpstream: %v", err)
+	}
+	body, _ := io.ReadAll(fw.Body)
+	_ = fw.Body.Close()
+	if string(body) != `{"ok":true}` || fw.ContentType != "application/json" || gotAuth != "" || gotMethod != http.MethodPost || gotType != "application/json" || gotEncoding != "gzip" || gotBody != "{}" {
+		t.Fatalf("forwarded %q %+v auth %q method %s type %s encoding %s body %q", body, fw, gotAuth, gotMethod, gotType, gotEncoding, gotBody)
+	}
+	for p, code := range map[string]apperr.Code{"gone": apperr.NotFound, "bad": apperr.BadGateway, "broken": apperr.Unavailable} {
+		if _, err := e.ForwardUpstream(ctx, repo, ForwardRequest{Method: http.MethodPost, Path: p}); !apperr.Is(err, code) {
+			t.Errorf("%s: error %v, want %s", p, err, code)
+		}
+	}
+	if _, err := e.ForwardUpstream(ctx, Repository{Type: TypeHosted}, ForwardRequest{}); !apperr.Is(err, apperr.Invalid) {
+		t.Errorf("hosted: %v", err)
+	}
+	cacheOnly := proxyRepo(9, ProxyConfig{UpstreamURL: srv.URL, Mode: ProxyCacheOnly})
+	if _, err := e.ForwardUpstream(ctx, cacheOnly, ForwardRequest{Path: "audit"}); !apperr.Is(err, apperr.Unavailable) {
+		t.Errorf("cache-only: %v", err)
+	}
+	if _, err := e.ForwardUpstream(ctx, proxyRepo(10, ProxyConfig{UpstreamURL: "relative"}), ForwardRequest{}); !apperr.Is(err, apperr.Invalid) {
+		t.Errorf("invalid upstream: %v", err)
 	}
 }

@@ -20,6 +20,7 @@ type (
 	VersionStatus   = model.VersionStatus
 	Package         = model.Package
 	Version         = model.Version
+	VersionUpdate   = model.VersionUpdate
 	Coordinates     = model.Coordinates
 	DirEntry        = model.DirEntry
 	PackageSummary  = model.PackageSummary

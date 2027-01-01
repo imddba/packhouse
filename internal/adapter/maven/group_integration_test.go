@@ -206,3 +206,33 @@ func TestPrivateMembersAreHiddenFromAnonymousGroupReaders(t *testing.T) {
 	}
 	expectStatus(t, "PUT to group without write member", f.deployer.put("mixed/org/example/x/1.0/x-1.0.jar", []byte("x")), http.StatusMethodNotAllowed)
 }
+
+func TestSameNameShieldIsOptInForMaven(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	up := f.upstream
+	f.deployer.deployFile("maven-releases/"+releaseJar, []byte("hosted-1.0"))
+	up.Put(libMeta, clientMetadata("org.example", "lib", "0.9"))
+	up.PutWithSHA1("org/example/lib/0.9/lib-0.9.jar", []byte("upstream-jar-0.9"))
+	apptest.Contains(t, f.anon.mustGet("maven-public/"+libMeta).body, "<version>0.9</version>")
+
+	if status := f.admin.JSON(http.MethodPut, "/api/v1/repositories/maven-public", map[string]any{"same_name_shield": true}, nil); status != http.StatusOK {
+		t.Fatalf("enable shield: %d", status)
+	}
+	shielded := f.anon.mustGet("maven-public/" + libMeta)
+	if strings.Contains(string(shielded.body), "<version>0.9</version>") {
+		t.Fatalf("shielded metadata lists upstream versions: %s", shielded.body)
+	}
+	expectStatus(t, "shielded upstream jar", f.anon.get("maven-public/org/example/lib/0.9/lib-0.9.jar").status, http.StatusNotFound)
+	expectStatus(t, "shielded upstream checksum", f.anon.get("maven-public/org/example/lib/0.9/lib-0.9.jar.sha1").status, http.StatusNotFound)
+	if got := f.anon.mustGet("maven-central/org/example/lib/0.9/lib-0.9.jar"); string(got.body) != "upstream-jar-0.9" {
+		t.Fatalf("proxy itself = %q", got.body)
+	}
+
+	if status := f.admin.JSON(http.MethodPut, "/api/v1/repositories/maven-public", map[string]any{"same_name_shield_exceptions": []string{"org.example:*"}}, nil); status != http.StatusOK {
+		t.Fatalf("add exception: %d", status)
+	}
+	if got := f.anon.mustGet("maven-public/org/example/lib/0.9/lib-0.9.jar"); string(got.body) != "upstream-jar-0.9" {
+		t.Fatalf("jar with a shield exception = %q", got.body)
+	}
+}

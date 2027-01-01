@@ -116,6 +116,9 @@ func (a *Adapter) get(w http.ResponseWriter, r *http.Request, repo engine.Reposi
 		return
 	}
 	members, err := a.readable(ctx, who, repo)
+	if err == nil {
+		members, err = a.shield(ctx, repo, members, packageOf(mp))
+	}
 	if err != nil {
 		a.fail(w, r, err)
 		return
@@ -140,6 +143,37 @@ func (a *Adapter) get(w http.ResponseWriter, r *http.Request, repo engine.Reposi
 	case KindArtifact:
 		a.file(w, r, repo, members, mp)
 	}
+}
+
+func packageOf(mp Path) string {
+	switch mp.Kind {
+	case KindArtifact:
+		return mp.Coord.PackageName()
+	case KindChecksum:
+		if mp.Base != nil {
+			return packageOf(*mp.Base)
+		}
+	case KindMetadata:
+		if mp.MetaGroup != "" && mp.MetaArt != "" {
+			return mp.MetaGroup + ":" + mp.MetaArt
+		}
+	}
+	return ""
+}
+
+func (a *Adapter) shield(ctx context.Context, repo engine.Repository, members []engine.Repository, pkg string) ([]engine.Repository, error) {
+	if repo.Type != engine.TypeGroup || pkg == "" || !repo.Config.Group.ShieldEnabled(false) {
+		return members, nil
+	}
+	all, err := a.repos.Members(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+	on, err := a.eng.Shielded(ctx, engine.ShieldCheck{Group: repo, Members: all, Package: pkg})
+	if err != nil || !on {
+		return members, err
+	}
+	return engine.WithoutProxies(members), nil
 }
 
 func cacheControl(mp Path) string {

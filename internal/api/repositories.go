@@ -6,6 +6,7 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/http"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -67,6 +68,12 @@ func (s *Server) toRepository(ctx context.Context, r engine.Repository, p engine
 		if c.Group != nil && c.Group.WriteMember != "" {
 			wm := c.Group.WriteMember
 			out.WriteMember = &wm
+		}
+		shield := c.Group.ShieldEnabled(s.formats.SameNameShieldDefault(r.Format))
+		out.SameNameShield = &shield
+		if c.Group != nil && len(c.Group.ShieldExceptions) > 0 {
+			exceptions := slices.Clone(c.Group.ShieldExceptions)
+			out.SameNameShieldExceptions = &exceptions
 		}
 	}
 	if p.Admin {
@@ -354,6 +361,10 @@ func (s *Server) applyGroup(ctx context.Context, repo *engine.Repository, in gen
 		}
 		repo.Members = members
 	}
+	group := engine.GroupConfig{}
+	if c.Group != nil {
+		group = *c.Group
+	}
 	if in.WriteMember != nil {
 		wm := *in.WriteMember
 		if wm != "" {
@@ -367,11 +378,41 @@ func (s *Server) applyGroup(ctx context.Context, repo *engine.Repository, in gen
 				return apperr.New(apperr.Invalid, "write_member must be a hosted member of the group")
 			}
 		}
-		c.Group = &engine.GroupConfig{WriteMember: wm}
+		group.WriteMember = wm
+	}
+	if in.SameNameShield != nil {
+		on := *in.SameNameShield
+		group.SameNameShield = &on
+	}
+	if in.SameNameShieldExceptions != nil {
+		exceptions, err := shieldExceptions(*in.SameNameShieldExceptions)
+		if err != nil {
+			return err
+		}
+		group.ShieldExceptions = exceptions
+	}
+	c.Group = nil
+	if group.WriteMember != "" || group.SameNameShield != nil || len(group.ShieldExceptions) > 0 {
+		c.Group = &group
 	}
 	c.Proxy = nil
 	c.WritePolicy, c.NameCheck = "", nil
 	return nil
+}
+
+func shieldExceptions(in []string) ([]string, error) {
+	out := make([]string, 0, len(in))
+	for _, p := range in {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if _, err := path.Match(p, ""); err != nil {
+			return nil, apperr.New(apperr.Invalid, "same_name_shield_exceptions contains an invalid pattern: "+p)
+		}
+		out = append(out, p)
+	}
+	return out, nil
 }
 
 func ensureBucket(ctx context.Context, blobs engine.Blobs, autoCreate bool, bucket string) error {
@@ -412,6 +453,7 @@ func (s *Server) CreateRepository(w http.ResponseWriter, r *http.Request) {
 	settings := gen.RepositorySettings{
 		AllowedNames: in.AllowedNames, MaxFileSize: in.MaxFileSize, Members: in.Members, Proxy: in.Proxy, UpstreamNameCheck: in.UpstreamNameCheck,
 		Settings: in.Settings, Visibility: in.Visibility, WriteMember: in.WriteMember, WritePolicy: in.WritePolicy,
+		SameNameShield: in.SameNameShield, SameNameShieldExceptions: in.SameNameShieldExceptions,
 	}
 	if err := s.applySettings(r.Context(), &repo, settings); err != nil {
 		s.fail(w, r, err)

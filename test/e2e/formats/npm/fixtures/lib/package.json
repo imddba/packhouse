@@ -1,0 +1,7 @@
+{
+  "name": "@packhouse-e2e/greeter",
+  "version": "0.0.0",
+  "description": "greeter published by the packhouse npm e2e test",
+  "main": "index.js",
+  "license": "MIT"
+}

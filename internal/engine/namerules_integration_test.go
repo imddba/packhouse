@@ -175,3 +175,44 @@ func TestCheckPackageName(t *testing.T) {
 		t.Fatalf("store error = %v", err)
 	}
 }
+
+func TestSameNameShield(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	hosted := h.hosted(engine.WriteDenyRedeploy, nil)
+	proxy := h.proxy(testkit.NewUpstream(t).URL, nil)
+	must(h.eng.Put(h.ctx, engine.PutRequest{Repo: hosted, Path: "lib/-/lib-1.0.0.tgz", Body: bytes.NewReader([]byte("x")), Coordinates: &engine.Coordinates{Package: "lib", Version: "1.0.0"}, Actor: "tester"}))(t)
+	group := h.group(hosted, proxy)
+	members := []engine.Repository{hosted, proxy}
+	check := func(g engine.Repository, pkg string, def bool) bool {
+		t.Helper()
+		return must(h.eng.Shielded(h.ctx, engine.ShieldCheck{Group: g, Members: members, Package: pkg, FormatDefault: def}))(t)
+	}
+	if !check(group, "lib", true) {
+		t.Fatal("a hosted package name must shield the upstream when the format default is on")
+	}
+	if check(group, "lib", false) || check(group, "other", true) || check(hosted, "lib", true) || check(group, "", true) {
+		t.Fatal("shield applied outside its conditions")
+	}
+	on := true
+	group.Config.Group = &engine.GroupConfig{SameNameShield: &on}
+	if !check(group, "lib", false) {
+		t.Fatal("an explicit shield must override a format default that is off")
+	}
+	group.Config.Group.ShieldExceptions = []string{"li*"}
+	if check(group, "lib", true) {
+		t.Fatal("an exception pattern must disable the shield for matching names")
+	}
+	if got := engine.WithoutProxies(members); len(got) != 1 || got[0].ID != hosted.ID {
+		t.Fatalf("WithoutProxies = %+v", got)
+	}
+	must(h.eng.DeleteAsset(h.ctx, hosted, "lib/-/lib-1.0.0.tgz", "tester"))(t)
+	group.Config.Group = nil
+	if check(group, "lib", true) {
+		t.Fatal("a package without visible versions must not shield the upstream")
+	}
+	h.store.fail("FindPackage", apperr.New(apperr.Unavailable, "db down"))
+	if _, err := h.eng.Shielded(h.ctx, engine.ShieldCheck{Group: h.group(hosted), Members: members, Package: "lib", FormatDefault: true}); err == nil {
+		t.Fatal("store errors must be reported")
+	}
+}

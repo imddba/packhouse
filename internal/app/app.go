@@ -104,7 +104,7 @@ func New(o Options) (*App, error) {
 		return nil, err
 	}
 	authz := auth.NewAuthorizer(authSvc, namespaces)
-	if err := registerFormats(formats, formatDeps{engine: eng, repos: repos, authz: authz, logger: o.Logger, metrics: metrics, sumdb: o.SumDBPolicy}); err != nil {
+	if err := registerFormats(formats, formatDeps{engine: eng, repos: repos, authz: authz, logger: o.Logger, metrics: metrics, sumdb: o.SumDBPolicy, baseURL: cfg.HTTP.BaseURL}); err != nil {
 		_ = store.Close()
 		return nil, err
 	}

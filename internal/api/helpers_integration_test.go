@@ -31,6 +31,8 @@ type repoView struct {
 	MaxFileSize  *int64    `json:"max_file_size"`
 	Members      []string  `json:"members"`
 	WriteMember  *string   `json:"write_member"`
+	Shield       *bool     `json:"same_name_shield"`
+	Exceptions   []string  `json:"same_name_shield_exceptions"`
 	Bucket       *string   `json:"bucket"`
 	CanWrite     *bool     `json:"can_write"`
 	CanAdmin     *bool     `json:"can_admin"`

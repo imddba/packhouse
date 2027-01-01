@@ -147,6 +147,21 @@ func (a *Adapter) sources(ctx context.Context, who engine.Principal, repo engine
 	return out, nil
 }
 
+func (a *Adapter) shield(ctx context.Context, repo engine.Repository, srcs []engine.Repository, mod string) ([]engine.Repository, error) {
+	if repo.Type != engine.TypeGroup || mod == "" || !repo.Config.Group.ShieldEnabled(false) {
+		return srcs, nil
+	}
+	all, err := a.repos.Members(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+	on, err := a.eng.Shielded(ctx, engine.ShieldCheck{Group: repo, Members: all, Package: mod})
+	if err != nil || !on {
+		return srcs, err
+	}
+	return engine.WithoutProxies(srcs), nil
+}
+
 func (a *Adapter) get(w http.ResponseWriter, r *http.Request, repo engine.Repository, p string, who engine.Principal) {
 	ctx := r.Context()
 	if !a.authz.Can(ctx, who, repo, p, engine.ActionRead) {
@@ -159,6 +174,9 @@ func (a *Adapter) get(w http.ResponseWriter, r *http.Request, repo engine.Reposi
 		return
 	}
 	srcs, err := a.sources(ctx, who, repo)
+	if err == nil && gp.Kind != KindSumDB {
+		srcs, err = a.shield(ctx, repo, srcs, gp.Module)
+	}
 	if err != nil {
 		a.fail(w, r, err)
 		return

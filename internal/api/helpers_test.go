@@ -109,7 +109,7 @@ func TestRepoURLTrimsTrailingSlash(t *testing.T) {
 
 func TestFormatSettingsRoundTrip(t *testing.T) {
 	t.Parallel()
-	if settingsOut(model.FormatMaven, nil) != nil || settingsOut("npm", json.RawMessage(`{"a":1}`)) != nil {
+	if settingsOut(model.FormatMaven, nil) != nil || settingsOut("cargo", json.RawMessage(`{"a":1}`)) != nil {
 		t.Fatal("empty or unknown settings must be omitted")
 	}
 	out := settingsOut(model.FormatMaven, json.RawMessage(`{"version_policy":"release"}`))

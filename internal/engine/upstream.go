@@ -181,10 +181,14 @@ func sameHostRedirects(host string) func(*http.Request, []*http.Request) error {
 }
 
 type upstreamRequest struct {
+	method       string
 	path         string
 	etag         string
 	lastModified string
 	rng          *ByteRange
+	header       http.Header
+	body         io.Reader
+	length       int64
 }
 
 var errUpstreamDown = errors.New("upstream unavailable")
@@ -199,9 +203,19 @@ func (u *Upstreams) do(ctx context.Context, repo Repository, r upstreamRequest) 
 
 func (u *Upstreams) send(ctx context.Context, up *upstream, r upstreamRequest) (*http.Response, error) {
 	target := up.base.ResolveReference(&url.URL{Path: r.path})
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
+	method := r.method
+	if method == "" {
+		method = http.MethodGet
+	}
+	req, err := http.NewRequestWithContext(ctx, method, target.String(), r.body)
 	if err != nil {
 		return nil, apperr.Wrap(apperr.Invalid, "build upstream request", err)
+	}
+	if r.body != nil {
+		req.ContentLength = r.length
+	}
+	for k, vs := range r.header {
+		req.Header[k] = vs
 	}
 	applyUpstreamAuth(req, up.cfg.Auth)
 	if r.etag != "" {

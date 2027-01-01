@@ -187,3 +187,30 @@ func TestChecksumDatabaseForwarding(t *testing.T) {
 	expectStatus(t, "renamed database", f.anon.get("go-group/sumdb/sum.example.org/supported"), http.StatusOK)
 	expectStatus(t, "cache-only proxies do not forward", f.anon.get("go-group/sumdb/sum.example.org/latest"), http.StatusNotFound)
 }
+
+func TestSameNameShieldIsOptInForGo(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	up := f.upstream
+	hostedMod, hostedEsc := "github.com/up/Shared", "github.com/up/!shared"
+	up.Put(hostedEsc+"/@v/list", []byte("v0.9.0\n"))
+	up.Put(hostedEsc+"/@v/v0.9.0.info", []byte(`{"Version":"v0.9.0","Time":"2025-01-01T00:00:00Z"}`))
+	up.Put(hostedEsc+"/@v/v0.9.0.mod", modFor(hostedMod))
+	if status := f.admin.JSON(http.MethodPut, "/api/v1/repositories/go-hosted", map[string]any{"upstream_name_check": false}, nil); status != http.StatusOK {
+		t.Fatalf("disable name check: %d", status)
+	}
+	f.dev.publish("go-hosted", hostedEsc, hostedMod, "v1.0.0")
+	if list := f.anon.mustGet("go-group/" + hostedEsc + "/@v/list"); string(list.body) != "v0.9.0\nv1.0.0\n" {
+		t.Fatalf("merged list = %q", list.body)
+	}
+	if status := f.admin.JSON(http.MethodPut, "/api/v1/repositories/go-group", map[string]any{"same_name_shield": true}, nil); status != http.StatusOK {
+		t.Fatalf("enable shield: %d", status)
+	}
+	if list := f.anon.mustGet("go-group/" + hostedEsc + "/@v/list"); string(list.body) != "v1.0.0\n" {
+		t.Fatalf("shielded list = %q", list.body)
+	}
+	expectStatus(t, "shielded upstream mod", f.anon.get("go-group/"+hostedEsc+"/@v/v0.9.0.mod"), http.StatusNotFound)
+	if got := f.anon.mustGet("go-proxy/" + hostedEsc + "/@v/v0.9.0.mod"); !bytes.Equal(got.body, modFor(hostedMod)) {
+		t.Fatalf("proxy itself = %q", got.body)
+	}
+}

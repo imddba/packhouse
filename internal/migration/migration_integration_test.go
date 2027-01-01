@@ -24,7 +24,7 @@ func (e *env) seedNexusLayout() {
 	e.nexus.AddRepository(testkit.NexusRepo{Name: "nx-releases", Format: "maven2", Type: "hosted", WritePolicy: "ALLOW_ONCE", VersionPolicy: "RELEASE"})
 	e.nexus.AddRepository(testkit.NexusRepo{Name: "nx-central", Format: "maven2", Type: "proxy", RemoteURL: e.upstream.URL})
 	e.nexus.AddRepository(testkit.NexusRepo{Name: "nx-public", Format: "maven2", Type: "group", Members: []string{"nx-releases", "nx-central", "nx-unknown"}})
-	e.nexus.AddRepository(testkit.NexusRepo{Name: "npm-hosted", Format: "npm", Type: "hosted"})
+	e.nexus.AddRepository(testkit.NexusRepo{Name: "pypi-hosted", Format: "pypi", Type: "hosted"})
 }
 
 func (e *env) webhookDeliveries(repo string) func() int {
@@ -69,7 +69,7 @@ func TestMigrationJobImportsHostedAndMapsProxyAndGroup(t *testing.T) {
 		t.Fatalf("connect: %d %+v", status, assessed)
 	}
 	for _, r := range assessed.Items {
-		if (r.Name == "npm-hosted") == r.Supported || r.PackhouseExists {
+		if (r.Name == "pypi-hosted") == r.Supported || r.PackhouseExists {
 			t.Fatalf("assessment entry %+v", r)
 		}
 	}
@@ -90,13 +90,13 @@ func TestMigrationJobImportsHostedAndMapsProxyAndGroup(t *testing.T) {
 
 	j := e.createJob(map[string]any{
 		"name":         "maven",
-		"repositories": []map[string]any{{"source": "nx-public"}, {"source": "npm-hosted"}, {"source": "nx-central"}, {"source": "nx-releases"}},
+		"repositories": []map[string]any{{"source": "nx-public"}, {"source": "pypi-hosted"}, {"source": "nx-central"}, {"source": "nx-releases"}},
 	})
 	if j.Status != "queued" || len(j.Repositories) != 4 || j.Repositories[2].Source != "nx-central" || j.Repositories[3].Source != "nx-public" {
 		t.Fatalf("created job = %+v", j)
 	}
-	if r := j.repo("npm-hosted"); r.Action != "skip" || !strings.Contains(r.Message, "npm") {
-		t.Fatalf("npm repo = %+v", r)
+	if r := j.repo("pypi-hosted"); r.Action != "skip" || !strings.Contains(r.Message, "pypi") {
+		t.Fatalf("pypi repo = %+v", r)
 	}
 	if r := j.repo("nx-public"); r.Action != "configure" || !strings.Contains(r.Message, "nx-unknown") {
 		t.Fatalf("group repo = %+v", r)

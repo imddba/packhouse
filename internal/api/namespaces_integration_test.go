@@ -35,7 +35,7 @@ func TestNamespaceRequestApprovalFlow(t *testing.T) {
 	expectError(t, anon, http.MethodPost, "/api/v1/namespaces", map[string]string{"format": "maven", "prefix": "com.a", "owner_group": "team-a"}, http.StatusUnauthorized, apperr.Unauthenticated)
 	expectError(t, dev, http.MethodPost, "/api/v1/namespaces", map[string]string{"format": "maven", "prefix": "com.a", "owner_group": "team-b"}, http.StatusForbidden, apperr.Forbidden)
 	expectError(t, dev, http.MethodPost, "/api/v1/namespaces", map[string]string{"format": "maven", "prefix": "com..a", "owner_group": "team-a"}, http.StatusBadRequest, apperr.Invalid)
-	expectError(t, dev, http.MethodPost, "/api/v1/namespaces", map[string]string{"format": "npm", "prefix": "@a", "owner_group": "team-a"}, http.StatusBadRequest, apperr.Invalid)
+	expectError(t, dev, http.MethodPost, "/api/v1/namespaces", map[string]string{"format": "cargo", "prefix": "@a", "owner_group": "team-a"}, http.StatusBadRequest, apperr.Invalid)
 	expectError(t, dev, http.MethodPost, "/api/v1/namespaces", map[string]any{"format": "maven"}, http.StatusForbidden, apperr.Forbidden)
 
 	var pending namespaceView

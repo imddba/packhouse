@@ -12,6 +12,7 @@ import (
 const (
 	RuleInternalNamespace  = "internal_namespace"
 	RuleUpstreamNameExists = "upstream_name_exists"
+	RuleSameNameShield     = "same_name_shield"
 )
 
 func (e *Engine) Namespaces() *Namespaces {
@@ -114,4 +115,56 @@ func (e *Engine) countRule(repo Repository, rule string) {
 	if e.metrics != nil {
 		e.metrics.NamespaceRules.WithLabelValues(repo.Name, rule).Inc()
 	}
+}
+
+type ShieldCheck struct {
+	Group         Repository
+	Members       []Repository
+	Package       string
+	FormatDefault bool
+}
+
+func (e *Engine) Shielded(ctx context.Context, c ShieldCheck) (bool, error) {
+	group := c.Group
+	if group.Type != TypeGroup || c.Package == "" || !group.Config.Group.ShieldEnabled(c.FormatDefault) {
+		return false, nil
+	}
+	if group.Config.Group != nil && len(group.Config.Group.ShieldExceptions) > 0 && NameAllowed(group.Config.Group.ShieldExceptions, c.Package) {
+		return false, nil
+	}
+	for _, m := range c.Members {
+		if m.Type != TypeHosted {
+			continue
+		}
+		pkg, err := e.store.FindPackage(ctx, m.ID, c.Package)
+		if apperr.Is(err, apperr.NotFound) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		versions, err := e.store.ListVersions(ctx, pkg.ID)
+		if err != nil {
+			return false, err
+		}
+		if len(versions) == 0 {
+			continue
+		}
+		e.countRule(group, RuleSameNameShield)
+		e.log.InfoContext(ctx, "upstream versions hidden because a hosted member has the package",
+			obs.FieldRule, RuleSameNameShield, obs.FieldRepo, group.Name, obs.FieldFormat, string(group.Format),
+			obs.FieldPackage, c.Package, "hosted", m.Name)
+		return true, nil
+	}
+	return false, nil
+}
+
+func WithoutProxies(members []Repository) []Repository {
+	out := make([]Repository, 0, len(members))
+	for _, m := range members {
+		if m.Type != TypeProxy {
+			out = append(out, m)
+		}
+	}
+	return out
 }

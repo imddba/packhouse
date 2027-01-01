@@ -55,6 +55,10 @@ type Fixture interface {
 	InvalidNamespacePrefix() string
 }
 
+type UpstreamFiles interface {
+	UpstreamFiles(t *testing.T, p Package) []File
+}
+
 type suite struct {
 	t        *testing.T
 	fx       Fixture
@@ -369,6 +373,13 @@ func (s *suite) namespaces(t *testing.T) {
 	hidden, public := s.fx.Main(t, inside), s.fx.Main(t, outside)
 	s.upstream.PutWithSHA1(hidden.Path, hidden.Body)
 	s.upstream.PutWithSHA1(public.Path, public.Body)
+	if extra, ok := s.fx.(UpstreamFiles); ok {
+		for _, p := range []Package{inside, outside} {
+			for _, f := range extra.UpstreamFiles(t, p) {
+				s.upstream.Put(f.Path, f.Body)
+			}
+		}
+	}
 	if r := s.repo(t, http.MethodGet, s.proxy, hidden.Path, nil); r.status != http.StatusNotFound {
 		t.Fatalf("proxy fetched %s inside namespace %s: status %d", hidden.Path, prefix, r.status)
 	}

@@ -298,6 +298,9 @@ paths:
           Snapshot versions are rejected. See `MavenUploadForm`.
         - `go`: `module`, `version`, optional `mod` (the go.mod file, derived from the zip when
           omitted), and `zip` as the last part. See `GoUploadForm`.
+        - `npm`: optional `tag` (dist-tag to point at the version, defaults to `latest`), then
+          `tarball` as the last part: the `.tgz` produced by `npm pack`. Name and version are read
+          from `package/package.json` inside it. See `NpmUploadForm`.
       requestBody:
         required: true
         content:
@@ -986,6 +989,19 @@ components:
         sumdb_url:
           type: string
           description: Proxy repositories only. Checksum database URL requests are forwarded to; defaults to https://sum.golang.org.
+    NpmSettings:
+      type: object
+      additionalProperties: false
+      properties:
+        allowed_scopes:
+          type: array
+          description: |
+            Hosted repositories only. Scopes such as `@company` that packages may be published
+            under; empty allows every scope.
+          items: { type: string }
+        allow_unscoped:
+          type: boolean
+          description: Hosted repositories only. Whether packages without a scope are accepted. Defaults to true.
     FormatSettings:
       type: object
       additionalProperties: false
@@ -996,6 +1012,7 @@ components:
       properties:
         maven: { $ref: "#/components/schemas/MavenSettings" }
         go: { $ref: "#/components/schemas/GoSettings" }
+        npm: { $ref: "#/components/schemas/NpmSettings" }
     Visibility:
       type: string
       enum: [public, hidden, private]
@@ -1041,6 +1058,19 @@ components:
           description: Ordered member repository names for group repositories.
           items: { type: string }
         write_member: { type: string }
+        same_name_shield:
+          type: boolean
+          description: |
+            Group repositories only. When a hosted member has a package, the versions of the
+            package with the same name from proxy members are left out of the merged metadata and
+            not downloaded through the group. Defaults to the format default (on for npm, off for
+            maven and go); omit to keep the current value.
+        same_name_shield_exceptions:
+          type: array
+          description: |
+            Group repositories only. Package name patterns (`*` and `?` wildcards, as in
+            `allowed_names`) the same-name shield does not apply to. Omit to keep the current list.
+          items: { type: string }
     RepositoryInput:
       allOf:
         - $ref: "#/components/schemas/RepositorySettings"
@@ -1069,6 +1099,10 @@ components:
         proxy: { $ref: "#/components/schemas/ProxySettings" }
         members: { type: array, items: { type: string } }
         write_member: { type: string }
+        same_name_shield:
+          type: boolean
+          description: Group repositories only. Whether the same-name shield is in effect, including the format default.
+        same_name_shield_exceptions: { type: array, items: { type: string } }
         migration_state: { $ref: "#/components/schemas/MigrationState" }
         nexus: { $ref: "#/components/schemas/NexusSource" }
         bucket: { type: string }
@@ -1136,6 +1170,15 @@ components:
       oneOf:
         - $ref: "#/components/schemas/MavenUploadForm"
         - $ref: "#/components/schemas/GoUploadForm"
+        - $ref: "#/components/schemas/NpmUploadForm"
+    NpmUploadForm:
+      type: object
+      required: [tarball]
+      properties:
+        tag:
+          type: string
+          description: Dist-tag pointed at the uploaded version; defaults to latest.
+        tarball: { type: string, format: binary }
     GoUploadForm:
       type: object
       required: [module, version, zip]

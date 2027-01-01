@@ -11,10 +11,11 @@ type Format string
 const (
 	FormatMaven Format = "maven"
 	FormatGo    Format = "go"
+	FormatNpm   Format = "npm"
 )
 
 func Formats() []Format {
-	return []Format{FormatMaven, FormatGo}
+	return []Format{FormatMaven, FormatGo, FormatNpm}
 }
 
 type RepoType string
@@ -84,7 +85,16 @@ func (c *ProxyConfig) Denies(path string) (string, bool) {
 }
 
 type GroupConfig struct {
-	WriteMember string `json:"write_member,omitempty"`
+	WriteMember      string   `json:"write_member,omitempty"`
+	SameNameShield   *bool    `json:"same_name_shield,omitempty"`
+	ShieldExceptions []string `json:"same_name_shield_exceptions,omitempty"`
+}
+
+func (c *GroupConfig) ShieldEnabled(formatDefault bool) bool {
+	if c == nil || c.SameNameShield == nil {
+		return formatDefault
+	}
+	return *c.SameNameShield
 }
 
 type RepoConfig struct {
@@ -187,6 +197,7 @@ type Package struct {
 	Name         string
 	Namespace    string
 	Revision     int64
+	Metadata     json.RawMessage
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }
@@ -199,6 +210,14 @@ type Version struct {
 	Metadata    json.RawMessage
 	PublishedBy string
 	PublishedAt time.Time
+}
+
+type VersionUpdate struct {
+	ID          int64
+	Status      VersionStatus
+	Metadata    json.RawMessage
+	PublishedAt *time.Time
+	Now         time.Time
 }
 
 type Coordinates struct {

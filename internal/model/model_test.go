@@ -44,3 +44,15 @@ func TestUpstreamNameCheckDefaultsToEnabled(t *testing.T) {
 		t.Fatal("name check must default to enabled and honour an explicit false")
 	}
 }
+
+func TestSameNameShieldFollowsTheFormatDefault(t *testing.T) {
+	t.Parallel()
+	on, off := true, false
+	var none *GroupConfig
+	if !none.ShieldEnabled(true) || none.ShieldEnabled(false) || !(&GroupConfig{}).ShieldEnabled(true) {
+		t.Fatal("an unset shield must follow the format default")
+	}
+	if (&GroupConfig{SameNameShield: &off}).ShieldEnabled(true) || !(&GroupConfig{SameNameShield: &on}).ShieldEnabled(false) {
+		t.Fatal("an explicit shield setting must win over the format default")
+	}
+}
