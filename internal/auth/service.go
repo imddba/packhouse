@@ -452,7 +452,7 @@ func (s *Service) RevokeToken(ctx context.Context, who engine.Principal, id int6
 		return err
 	}
 	owns := (t.OwnerUserID != nil && *t.OwnerUserID == who.UserID) || (t.OwnerGroup != "" && slices.Contains(who.Groups, t.OwnerGroup))
-	if !owns && !who.Admin {
+	if !owns && !ActsAsAdmin(who) {
 		return apperr.New(apperr.NotFound, "token not found")
 	}
 	if err := s.store.RevokeToken(ctx, id, s.clock.Now()); err != nil {

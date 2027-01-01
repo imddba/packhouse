@@ -71,7 +71,7 @@ create_token() {
     -d "{\"username\":\"$admin_user\",\"password\":\"$admin_password\"}")"
   case "$status" in
     200) ;;
-    401) fail "login as $admin_user failed; set PKG_ADMIN_PASSWORD to the current password or PKG_TOKEN to a token with read and write scopes" ;;
+    401) fail "login as $admin_user failed; set PKG_ADMIN_PASSWORD to the current password or PKG_TOKEN to a token with read, write and delete scopes" ;;
     *) fail "login as $admin_user: status $status: $(cat "$cache/api.out")" ;;
   esac
   if grep -q '"must_change_password":true' "$cache/api.out"; then
@@ -80,7 +80,7 @@ create_token() {
   fi
   sed -n 's/.*"groups":\["\([^"]*\)".*/\1/p' "$cache/api.out" >"$cache/owner-group"
   status="$(api_status -H 'X-Pkg-Client: portal' -b "$jar" -X POST "$url/api/v1/tokens" \
-    -d '{"name":"make-try","scopes":["read","write"],"expires_in_days":7}')"
+    -d '{"name":"make-try","scopes":["read","write","delete"],"expires_in_days":7}')"
   rm -f "$jar"
   [ "$status" = 201 ] || fail "create token: status $status: $(cat "$cache/api.out")"
   json_string secret
@@ -90,12 +90,12 @@ token="${PKG_TOKEN:-}"
 if [ -n "$token" ]; then
   token_works "$token" || fail "PKG_TOKEN is not accepted by $url"
 else
-  token="$(cat "$cache/token" 2>/dev/null || true)"
+  token="$(cat "$cache/admin-token" 2>/dev/null || true)"
   if ! token_works "$token"; then
-    echo "== creating a 7-day token for $admin_user (cached in .cache/try/token)"
+    echo "== creating a 7-day token for $admin_user (cached in .cache/try/admin-token)"
     token="$(create_token)"
     [ -n "$token" ] || fail "token creation returned no secret"
-    (umask 077 && printf '%s' "$token" >"$cache/token")
+    (umask 077 && printf '%s' "$token" >"$cache/admin-token")
   fi
 fi
 

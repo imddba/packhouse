@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -52,16 +53,43 @@ func (a *Authorizer) current(ctx context.Context) []Grant {
 }
 
 func tokenAllows(p engine.Principal, repo engine.Repository, action engine.Action) bool {
-	if !p.ViaToken || action == engine.ActionAdmin {
+	if !p.ViaToken {
 		return true
 	}
 	if len(p.TokenRepos) > 0 && !slices.Contains(p.TokenRepos, repo.Name) {
 		return false
 	}
+	if action == engine.ActionAdmin {
+		return tokenAdministers(p)
+	}
 	if slices.Contains(p.TokenScopes, action) {
 		return true
 	}
 	return action == engine.ActionRead && len(p.TokenScopes) > 0
+}
+
+func tokenAdministers(p engine.Principal) bool {
+	return slices.Contains(p.TokenScopes, engine.ActionWrite) && slices.Contains(p.TokenScopes, engine.ActionDelete)
+}
+
+func ActsAsAdmin(p engine.Principal) bool {
+	if !p.Admin {
+		return false
+	}
+	return !p.ViaToken || (len(p.TokenRepos) == 0 && tokenAdministers(p))
+}
+
+func TokenPermitsMethod(p engine.Principal, method string) (engine.Action, bool) {
+	if !p.ViaToken {
+		return "", true
+	}
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return engine.ActionRead, len(p.TokenScopes) > 0
+	case http.MethodDelete:
+		return engine.ActionDelete, slices.Contains(p.TokenScopes, engine.ActionDelete)
+	}
+	return engine.ActionWrite, slices.Contains(p.TokenScopes, engine.ActionWrite)
 }
 
 func implies(granted, wanted engine.Action) bool {

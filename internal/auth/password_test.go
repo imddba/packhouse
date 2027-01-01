@@ -187,8 +187,12 @@ func TestTokenAllows(t *testing.T) {
 		t.Fatal("non token principal must pass")
 	}
 	tok := engine.Principal{Username: "u", ViaToken: true, TokenScopes: []engine.Action{engine.ActionWrite}}
-	if !tokenAllows(tok, repo, engine.ActionAdmin) {
-		t.Fatal("admin action is not limited by token scopes")
+	if tokenAllows(tok, repo, engine.ActionAdmin) {
+		t.Fatal("admin action needs the write and delete scopes")
+	}
+	full := engine.Principal{Username: "u", ViaToken: true, TokenScopes: []engine.Action{engine.ActionWrite, engine.ActionDelete}}
+	if !tokenAllows(full, repo, engine.ActionAdmin) {
+		t.Fatal("write and delete scopes allow admin actions")
 	}
 	if !tokenAllows(tok, repo, engine.ActionWrite) || !tokenAllows(tok, repo, engine.ActionRead) {
 		t.Fatal("write scope must allow write and read")
