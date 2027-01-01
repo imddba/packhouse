@@ -1,0 +1,85 @@
+version: 2
+
+project_name: packhouse
+dist: dist
+
+before:
+  hooks:
+    - pnpm --dir web build
+
+builds:
+  - id: packhouse
+    main: ./cmd/packhouse
+    binary: bin/packhouse
+    env:
+      - CGO_ENABLED=0
+    goos: [linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X example.com/packhouse/internal/buildinfo.Version={{ .Version }} -X example.com/packhouse/internal/buildinfo.Commit={{ .ShortCommit }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: packhouse
+    ids: [packhouse]
+    formats: [tar.gz]
+    name_template: "{{ .ProjectName }}-{{ .Version }}-{{ .Os }}-{{ .Arch }}"
+    wrap_in_directory: true
+    files:
+      - src: deploy/systemd/README.md
+        dst: README.md
+        info:
+          mode: 0644
+      - src: CHANGELOG.md
+        dst: CHANGELOG.md
+        info:
+          mode: 0644
+      - src: deploy/systemd/systemd/packhouse.service
+        dst: systemd/packhouse.service
+        info:
+          mode: 0644
+      - src: deploy/systemd/config/packhouse.yaml
+        dst: config/packhouse.yaml
+        info:
+          mode: 0644
+      - src: deploy/systemd/config/packhouse.env.example
+        dst: config/packhouse.env.example
+        info:
+          mode: 0600
+      - src: deploy/systemd/scripts/lib.sh
+        dst: scripts/lib.sh
+        info:
+          mode: 0644
+      - src: deploy/systemd/scripts/install.sh
+        dst: scripts/install.sh
+        info:
+          mode: 0755
+      - src: deploy/systemd/scripts/upgrade.sh
+        dst: scripts/upgrade.sh
+        info:
+          mode: 0755
+      - src: deploy/systemd/scripts/rollback.sh
+        dst: scripts/rollback.sh
+        info:
+          mode: 0755
+      - src: deploy/systemd/scripts/check.sh
+        dst: scripts/check.sh
+        info:
+          mode: 0755
+
+checksum:
+  name_template: "{{ .ProjectName }}-{{ .Version }}-checksums.txt"
+  algorithm: sha256
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-snapshot.{{ .ShortCommit }}"
+
+changelog:
+  disable: true
+
+release:
+  draft: false
+  prerelease: auto
+  name_template: "Packhouse {{ .Version }}"
+  mode: replace

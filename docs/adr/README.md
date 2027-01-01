@@ -35,3 +35,4 @@
 | [0032](0032-component-api-split.md) | 组件详情接口按包、版本列表和版本详情拆分 | 已接受 |
 | [0033](0033-search-ranking-and-index.md) | 搜索排序、可选的全文索引和包级统计 | 已接受 |
 | [0035](0035-graceful-shutdown-and-migration-lock.md) | 平滑退出和迁移锁 | 已接受 |
+| [0034](0034-deployment-package-and-release.md) | 部署包、安装目录和发布命令 | 已接受 |
