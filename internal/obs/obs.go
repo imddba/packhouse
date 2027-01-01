@@ -87,6 +87,7 @@ type Metrics struct {
 	MigrationJobs     *prometheus.CounterVec
 	MigrationFiles    *prometheus.CounterVec
 	VersionDetails    *prometheus.CounterVec
+	RepositoryStats   *prometheus.GaugeVec
 }
 
 func NewMetrics() *Metrics {
@@ -142,12 +143,16 @@ func NewMetrics() *Metrics {
 			Name: "pkg_version_details_total",
 			Help: "Extractions of package descriptions, licenses, links and READMEs by format and result: success or failure.",
 		}, []string{"format", "result"}),
+		RepositoryStats: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Name: "pkg_repository_contents",
+			Help: "Packages, files and bytes of hosted repositories from the last periodic summary, by repository and kind.",
+		}, []string{"repo", "kind"}),
 	}
 	reg.MustRegister(
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 		m.HTTPRequests, m.HTTPDuration, m.UpstreamFetches, m.CacheResults, m.Publishes, m.NamespaceRules, m.WebhookDeliveries, m.Logins,
-		m.NexusRequests, m.MigrationJobs, m.MigrationFiles, m.VersionDetails,
+		m.NexusRequests, m.MigrationJobs, m.MigrationFiles, m.VersionDetails, m.RepositoryStats,
 	)
 	return m
 }

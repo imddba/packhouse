@@ -163,3 +163,31 @@ func TestVersionDetailsAndSummaries(t *testing.T) {
 		t.Fatalf("files = %+v", files)
 	}
 }
+
+func TestRepositoryStats(t *testing.T) {
+	t.Parallel()
+	st, clk := newStore(t)
+	ctx := t.Context()
+	repo := hostedRepo(t, st, "stats")
+	empty := hostedRepo(t, st, "empty")
+	a := publish(t, st, repo.ID, "g/a/1.0/a-1.0.jar", coords("g:a", "1.0"), model.Checksums{}, clk.Now())
+	publish(t, st, repo.ID, "g/a/1.0/a-1.0.pom", coords("g:a", "1.0"), model.Checksums{}, clk.Now())
+	b := publish(t, st, repo.ID, "g/b/1.0/b-1.0.jar", coords("g:b", "1.0"), model.Checksums{}, clk.Now())
+	gone := publish(t, st, repo.ID, "g/c/1.0/c-1.0.jar", coords("g:c", "1.0"), model.Checksums{}, clk.Now())
+	testkit.NoErr(t, st.MarkAssetDeleted(ctx, repo.ID, gone.ID, clk.Now()), "delete")
+	stats, err := st.ComputeRepositoryStats(ctx, repo.ID, clk.Now())
+	testkit.NoErr(t, err, "compute")
+	if stats.Packages != 2 || stats.Files != 3 || stats.Bytes != a.Size+b.Size+int64(len("g/a/1.0/a-1.0.pom")) {
+		t.Fatalf("stats = %+v", stats)
+	}
+	clk.Advance(time.Hour)
+	_, err = st.ComputeRepositoryStats(ctx, empty.ID, clk.Now())
+	testkit.NoErr(t, err, "compute empty")
+	_, err = st.ComputeRepositoryStats(ctx, repo.ID, clk.Now())
+	testkit.NoErr(t, err, "recompute")
+	all, err := st.ListRepositoryStats(ctx)
+	testkit.NoErr(t, err, "list")
+	if len(all) != 2 || all[repo.ID].Files != 3 || !all[repo.ID].ComputedAt.Equal(clk.Now()) || all[empty.ID].Packages != 0 {
+		t.Fatalf("all stats = %+v", all)
+	}
+}

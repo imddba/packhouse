@@ -277,6 +277,14 @@ type PackageSummary struct {
 	UpdatedAt      time.Time
 }
 
+type RepositoryStats struct {
+	RepositoryID int64
+	Packages     int64
+	Files        int64
+	Bytes        int64
+	ComputedAt   time.Time
+}
+
 type Page[T any] struct {
 	Items      []T
 	NextCursor string

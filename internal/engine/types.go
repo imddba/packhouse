@@ -28,6 +28,7 @@ type (
 	VersionSummary  = model.VersionSummary
 	Dependency      = model.Dependency
 	Retraction      = model.Retraction
+	RepositoryStats = model.RepositoryStats
 	SearchSort      = model.SearchSort
 	Page[T any]     = model.Page[T]
 	ProxyEntry      = model.ProxyEntry

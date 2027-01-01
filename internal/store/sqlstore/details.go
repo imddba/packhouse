@@ -8,6 +8,11 @@ import (
 	"example.com/packhouse/internal/model"
 )
 
+const (
+	statsAssetBatch   = 10000
+	statsPackageBatch = 2000
+)
+
 type versionDetailsRow struct {
 	VersionID       int64 `gorm:"primaryKey"`
 	Description     string
@@ -139,4 +144,88 @@ func (s *Store) ListVersionFiles(ctx context.Context, versionID int64, limit int
 		out = append(out, r.toEngine())
 	}
 	return out, nil
+}
+
+func (s *Store) ComputeRepositoryStats(ctx context.Context, repoID int64, now time.Time) (model.RepositoryStats, error) {
+	stats := model.RepositoryStats{RepositoryID: repoID, ComputedAt: now}
+	type batch struct {
+		Last  *int64
+		Count int64
+		Bytes int64
+	}
+	for after := int64(0); ; {
+		var b batch
+		err := s.withTimeout(ctx, func(c context.Context) error {
+			return s.db.WithContext(c).Raw(`SELECT max(t.id) AS last, count(*) AS count, COALESCE(sum(t.size), 0) AS bytes FROM (
+				SELECT id, size FROM asset WHERE repository_id = ? AND status = 'visible' AND id > ? ORDER BY id LIMIT ?) t`,
+				repoID, after, statsAssetBatch).Scan(&b).Error
+		})
+		if err != nil {
+			return model.RepositoryStats{}, translate(err, "repository statistics")
+		}
+		if b.Last == nil {
+			break
+		}
+		stats.Files += b.Count
+		stats.Bytes += b.Bytes
+		after = *b.Last
+	}
+	for after := int64(0); ; {
+		var b batch
+		err := s.withTimeout(ctx, func(c context.Context) error {
+			return s.db.WithContext(c).Raw(`SELECT max(t.id) AS last, count(*) AS count FROM (
+				SELECT p.id FROM package p WHERE p.repository_id = ? AND p.id > ?
+				AND EXISTS (SELECT 1 FROM asset a WHERE a.package_id = p.id AND a.status = 'visible') ORDER BY p.id LIMIT ?) t`,
+				repoID, after, statsPackageBatch).Scan(&b).Error
+		})
+		if err != nil {
+			return model.RepositoryStats{}, translate(err, "repository statistics")
+		}
+		if b.Last == nil {
+			break
+		}
+		stats.Packages += b.Count
+		after = *b.Last
+	}
+	stmt := s.driver.pick(
+		`INSERT INTO repository_stats (repository_id, package_count, file_count, total_size, computed_at) VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT (repository_id) DO UPDATE SET package_count = EXCLUDED.package_count, file_count = EXCLUDED.file_count,
+			total_size = EXCLUDED.total_size, computed_at = EXCLUDED.computed_at`,
+		`INSERT INTO repository_stats (repository_id, package_count, file_count, total_size, computed_at) VALUES (?, ?, ?, ?, ?) AS excluded
+			ON DUPLICATE KEY UPDATE package_count = excluded.package_count, file_count = excluded.file_count,
+			total_size = excluded.total_size, computed_at = excluded.computed_at`)
+	err := s.withTimeout(ctx, func(c context.Context) error {
+		return s.db.WithContext(c).Exec(stmt, repoID, stats.Packages, stats.Files, stats.Bytes, now).Error
+	})
+	if err != nil {
+		return model.RepositoryStats{}, translate(err, "repository statistics")
+	}
+	return stats, nil
+}
+
+func (s *Store) ListRepositoryStats(ctx context.Context) (map[int64]model.RepositoryStats, error) {
+	ctx, cancel := s.ctx(ctx)
+	defer cancel()
+	type row struct {
+		RepositoryID int64
+		PackageCount int64
+		FileCount    int64
+		TotalSize    int64
+		ComputedAt   time.Time
+	}
+	var rows []row
+	if err := s.db.WithContext(ctx).Raw(`SELECT repository_id, package_count, file_count, total_size, computed_at FROM repository_stats`).Scan(&rows).Error; err != nil {
+		return nil, translate(err, "repository statistics")
+	}
+	out := make(map[int64]model.RepositoryStats, len(rows))
+	for _, r := range rows {
+		out[r.RepositoryID] = model.RepositoryStats{RepositoryID: r.RepositoryID, Packages: r.PackageCount, Files: r.FileCount, Bytes: r.TotalSize, ComputedAt: r.ComputedAt}
+	}
+	return out, nil
+}
+
+func (s *Store) withTimeout(ctx context.Context, fn func(context.Context) error) error {
+	c, cancel := s.ctx(ctx)
+	defer cancel()
+	return fn(c)
 }
