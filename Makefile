@@ -42,7 +42,7 @@ PACKHOUSE_ENV := $(if $(filter mysql,$(DEV_DB)),PKG_DATABASE_DRIVER=mysql PKG_DA
 PACKHOUSE := $(PACKHOUSE_ENV) go run ./cmd/packhouse --config $(DEV_CONFIG)
 
 .PHONY: help setup dev deps-up down reset gen fmt lint lint-go lint-web test test-go test-web \
-	test-integration test-e2e test-e2e-ci test-upgrade test-deploy try cover cover-unit cover-integration cover-report verify check build build-web build-go migrate-new list-formats \
+	test-integration test-e2e test-e2e-ci test-upgrade test-rolling-upgrade test-deploy test-plans test-faults test-nexus test-portal-e2e try cover cover-unit cover-integration cover-report verify check build build-web build-go migrate-new list-formats \
 	migrate bootstrap gen-check tidy-check api-compat lint-shell lint-workflows vulncheck release release-snapshot
 
 help: ## List targets
@@ -139,6 +139,21 @@ test-e2e-ci: ## Start bin/packhouse on a fresh database (DB=postgres|mysql) and 
 
 test-upgrade: ## Serve an older release, publish, migrate with bin/packhouse, switch binaries and verify (DB= FORMAT= UPGRADE_FROM=)
 	DB=$(DEV_DB) FORMAT="$(FORMAT)" UPGRADE_FROM="$(UPGRADE_FROM)" test/upgrade/run.sh
+
+test-rolling-upgrade: ## Two replicas of an older release, migrate, replace them one by one under download and publish traffic (DB= UPGRADE_FROM=)
+	DB=$(DEV_DB) UPGRADE_FROM="$(UPGRADE_FROM)" test/upgrade/rolling.sh
+
+test-plans: ## Fill about 100k rows and fail on request path queries that scan a large table (DB=postgres|mysql for one, FORMAT=...)
+	@set -e; for db in $(INTEGRATION_DBS); do echo "== $$db"; PKG_TEST_DB=$$db PKG_TEST_PLANS=1 go test -tags integration -count=1 -timeout 30m -run TestQueryPlans $(if $(FORMAT),$(foreach f,$(FORMAT),./internal/adapter/$(if $(filter go,$(f)),gomod,$(f))/),./internal/adapter/...); done
+
+test-faults: ## Database, S3, upstream, SSO and replica failures against in-process replicas (DB=postgres|mysql for one)
+	@set -e; for db in $(INTEGRATION_DBS); do echo "== $$db"; PKG_TEST_DB=$$db PKG_TEST_FAULTS=1 go test -race -tags integration -count=1 -run 'TestFault|TestReplicas' ./internal/app/; done
+
+test-nexus: ## Seed a real Nexus container, then check passthrough, migration jobs, dual read, local and rollback with bin/packhouse (DB= NEXUS_IMAGE= NEXUS_URL= NEXUS_KEEP=1)
+	DB=$(DEV_DB) test/nexus/run.sh
+
+test-portal-e2e: ## Start bin/packhouse on a fresh database and run the Playwright portal tests in Chromium (needs make build and playwright install chromium)
+	DB=$(DEV_DB) test/portal/run.sh
 
 test-deploy: ## Install, upgrade and roll back the dist/ package with systemd in a container (needs Docker and make release-snapshot)
 	DOCKER="$(DOCKER)" test/deploy/run.sh
