@@ -29,6 +29,12 @@ export type NamespaceRules = {
   hintKey: string;
 };
 
+export type UsageSnippet = {
+  id: string;
+  labelKey: string;
+  code: string;
+};
+
 export type FormatDescriptor = {
   name: string;
   label: string;
@@ -38,7 +44,7 @@ export type FormatDescriptor = {
   UploadForm?: ComponentType<UploadFormProps>;
   acceptsUpload?: (hosted: Repository) => boolean;
   policyKey?: (repo: Repository) => string | undefined;
-  usageSnippet?: (name: string, version: string) => string;
+  usageSnippets?: (name: string, version: string) => UsageSnippet[];
   namespace?: NamespaceRules;
   settings?: SettingsEditor;
   sameNameShield?: boolean;

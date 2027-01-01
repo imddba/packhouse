@@ -41,6 +41,12 @@ type PackageStore interface {
 	ListDirectory(ctx context.Context, repoID int64, dirPath, cursor string, limit int) (Page[DirEntry], error)
 	UpdateVersion(ctx context.Context, u VersionUpdate) (Version, error)
 	UpdatePackageMetadata(ctx context.Context, packageID, revision int64, metadata []byte, now time.Time) (Package, error)
+	GetPackageSummary(ctx context.Context, id int64) (PackageSummary, error)
+	ListVersionKeys(ctx context.Context, packageID int64) ([]Version, error)
+	VersionSummaries(ctx context.Context, ids []int64) ([]VersionSummary, error)
+	ListVersionFiles(ctx context.Context, versionID int64, limit int) ([]Asset, error)
+	SaveVersionDetails(ctx context.Context, versionID int64, d VersionDetails, now time.Time) error
+	GetVersionDetails(ctx context.Context, versionID int64) (VersionDetails, error)
 }
 
 type ProxyStore interface {

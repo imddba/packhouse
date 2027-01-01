@@ -1,97 +1,190 @@
-import { Flame, Trash2 } from "lucide-react";
+import { Flame } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
 
-import type { Asset } from "@/api/client";
-import { CodeBlock, CopyButton } from "@/components/copy-button";
+import type { Schemas } from "@/api/client";
 import { ErrorMessage } from "@/components/error-message";
-import { Loading, PageHeader } from "@/components/page";
-import { PurgeDialog, type Confirmation } from "@/components/purge-dialog";
+import {
+  DependenciesCard,
+  Fact,
+  MetadataCard,
+  NoticeBanner,
+  VersionBadges,
+  versionPurge,
+  type PurgeTarget,
+} from "@/components/package-parts";
+import { Empty, Loading, PageHeader } from "@/components/page";
+import { PurgeDialog } from "@/components/purge-dialog";
+import { Readme } from "@/components/readme";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useComponent, useDeleteAsset } from "@/features/components";
-import type { PurgeRequest, PurgeResult } from "@/features/purge";
+import { UsageSnippets } from "@/components/usage-snippets";
+import { useComponent, useComponentVersions } from "@/features/components";
+import type { PurgeResult } from "@/features/purge";
 import { useRepository } from "@/features/repositories";
 import { formatOf } from "@/formats";
-import { fileName, formatBytes, formatDate } from "@/lib/utils";
+import { formatBytes, formatDate } from "@/lib/utils";
 
-type PurgeTarget = {
-  title: string;
-  request: Omit<PurgeRequest, "reason" | "deny">;
-  confirmations: Confirmation[];
-};
+type ComponentDetail = Schemas["ComponentDetail"];
 
-function AssetRow({
-  asset,
-  canDelete,
-  onPurge,
-}: {
-  asset: Asset;
-  canDelete: boolean;
-  onPurge?: (target: PurgeTarget) => void;
-}) {
-  const { t, i18n } = useTranslation();
-  const del = useDeleteAsset();
+export function versionPath(id: number, version: string): string {
+  return `/components/${id}/versions/${encodeURIComponent(version)}`;
+}
+
+export function PurgedFiles({ result }: { result: PurgeResult }) {
+  const { t } = useTranslation();
   return (
-    <TableRow>
-      <TableCell>
-        <a
-          className="text-primary hover:underline"
-          href={asset.download_url ?? `/repository/${asset.repository}/${asset.path}`}
-        >
-          {fileName(asset.path)}
-        </a>
-      </TableCell>
-      <TableCell className="text-right tabular-nums">{formatBytes(asset.size)}</TableCell>
-      <TableCell>
-        <span className="flex items-center gap-1 font-mono text-xs" title={asset.sha256}>
-          {asset.sha256.slice(0, 12)}…
-          <CopyButton value={asset.sha256} />
+    <Alert variant="success">
+      {t("purge.done", { count: result.files.length })}
+      <ul className="mt-2 font-mono text-xs">
+        {result.files.map((f) => (
+          <li key={f.path}>
+            {f.path} {f.sha256}
+          </li>
+        ))}
+      </ul>
+    </Alert>
+  );
+}
+
+export function ComponentHeader({ data, title }: { data: ComponentDetail; title?: string }) {
+  return (
+    <PageHeader
+      title={title ?? data.name}
+      description={
+        <span className="flex flex-wrap items-center gap-2">
+          <Badge variant="secondary">{data.format}</Badge>
+          <Link
+            className="text-primary hover:underline"
+            to={`/repositories/${encodeURIComponent(data.repository)}`}
+          >
+            {data.repository}
+          </Link>
+          {title ? (
+            <Link className="text-primary hover:underline" to={`/components/${data.id}`}>
+              {data.name}
+            </Link>
+          ) : null}
         </span>
-      </TableCell>
-      <TableCell className="tabular-nums">{asset.download_count}</TableCell>
-      <TableCell className="text-muted-foreground">
-        {asset.uploaded_by} · {formatDate(asset.created_at, i18n.language)}
-      </TableCell>
-      <TableCell className="text-right">
-        {canDelete ? (
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={t("component.delete", { name: fileName(asset.path) })}
-            disabled={del.isPending}
-            onClick={() => {
-              if (window.confirm(t("component.confirmDelete", { name: fileName(asset.path) }))) {
-                del.mutate({ repository: asset.repository, id: asset.id });
-              }
-            }}
-          >
-            <Trash2 />
-          </Button>
+      }
+    />
+  );
+}
+
+function VersionList({ data, onPurge }: { data: ComponentDetail; onPurge?: (target: PurgeTarget) => void }) {
+  const { t, i18n } = useTranslation();
+  const versions = useComponentVersions(data.id);
+  const items = versions.data?.pages.flatMap((p) => p.items) ?? [];
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("component.versions", { count: data.version_count })}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ErrorMessage error={versions.error} />
+        {versions.isPending ? (
+          <Loading />
+        ) : items.length === 0 ? (
+          <Empty>{t("component.noVersions")}</Empty>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t("component.version")}</TableHead>
+                <TableHead>{t("component.published")}</TableHead>
+                <TableHead className="text-right">{t("component.files")}</TableHead>
+                <TableHead className="text-right">{t("browse.size")}</TableHead>
+                <TableHead className="text-right">{t("component.downloads")}</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {items.map((v) => (
+                <TableRow key={v.version}>
+                  <TableCell>
+                    <span className="flex flex-wrap items-center gap-2">
+                      <Link
+                        className="font-mono text-primary hover:underline"
+                        to={versionPath(data.id, v.version)}
+                      >
+                        {v.version}
+                      </Link>
+                      {v.tags.map((tag) => (
+                        <Badge key={tag} variant="secondary">
+                          {tag}
+                        </Badge>
+                      ))}
+                      <VersionBadges status={v.status} prerelease={v.prerelease} notice={v.notice} />
+                    </span>
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {v.published_by} · {formatDate(v.published_at, i18n.language)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{v.file_count}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatBytes(v.size)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{v.download_count}</TableCell>
+                  <TableCell className="text-right">
+                    {onPurge ? (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t("purge.versionTitle", { name: data.name, version: v.version })}
+                        onClick={() => onPurge(versionPurge(t, data.repository, data.name, v.version))}
+                      >
+                        <Flame className="text-destructive" />
+                      </Button>
+                    ) : null}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+        {versions.hasNextPage ? (
+          <div className="mt-3 text-center">
+            <Button
+              variant="outline"
+              onClick={() => versions.fetchNextPage()}
+              disabled={versions.isFetchingNextPage}
+            >
+              {t("common.loadMore")}
+            </Button>
+          </div>
         ) : null}
-        {onPurge ? (
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={t("purge.file", { name: fileName(asset.path) })}
-            onClick={() =>
-              onPurge({
-                title: t("purge.fileTitle", { name: fileName(asset.path) }),
-                request: { repository: asset.repository, target: "file", path: asset.path },
-                confirmations: [{ label: t("purge.path"), expected: asset.path }],
-              })
-            }
-          >
-            <Flame className="text-destructive" />
-          </Button>
-        ) : null}
-        {del.error ? <ErrorMessage error={del.error} /> : null}
-      </TableCell>
-    </TableRow>
+      </CardContent>
+    </Card>
+  );
+}
+
+function Tags({ data }: { data: ComponentDetail }) {
+  const { t } = useTranslation();
+  const entries = Object.entries(data.tags).sort(([a], [b]) => a.localeCompare(b));
+  if (entries.length === 0) return null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("component.tags")}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ul className="grid gap-1 text-sm">
+          {entries.map(([tag, version]) => (
+            <li key={tag} className="flex items-center justify-between gap-2">
+              <Badge variant="secondary">{tag}</Badge>
+              <Link
+                className="font-mono text-xs text-primary hover:underline"
+                to={versionPath(data.id, version)}
+              >
+                {version}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -105,37 +198,19 @@ export function ComponentPage() {
   if (isPending) return <Loading />;
   if (!data) return <ErrorMessage error={error} />;
   const onPurge = repo.data?.can_admin ? setTarget : undefined;
-  const usage = data.latest_version
-    ? formatOf(data.format).usageSnippet?.(data.name, data.latest_version)
-    : "";
+  const details = data.details;
+  const snippets = data.latest_version
+    ? (formatOf(data.format).usageSnippets?.(data.name, data.latest_version) ?? [])
+    : [];
+  const deprecated = details?.deprecated
+    ? { kind: "deprecated" as const, message: details.deprecated }
+    : undefined;
   return (
     <div className="grid gap-6">
-      <PageHeader
-        title={data.name}
-        description={
-          <span className="flex items-center gap-2">
-            <Badge variant="secondary">{data.format}</Badge>
-            <Link
-              className="text-primary hover:underline"
-              to={`/repositories/${encodeURIComponent(data.repository)}`}
-            >
-              {data.repository}
-            </Link>
-          </span>
-        }
-      />
-      {purged ? (
-        <Alert variant="success">
-          {t("purge.done", { count: purged.files.length })}
-          <ul className="mt-2 font-mono text-xs">
-            {purged.files.map((f) => (
-              <li key={f.path}>
-                {f.path} {f.sha256}
-              </li>
-            ))}
-          </ul>
-        </Alert>
-      ) : null}
+      <ComponentHeader data={data} />
+      {details?.description ? <p className="-mt-4 text-sm">{details.description}</p> : null}
+      <NoticeBanner notice={deprecated} />
+      {purged ? <PurgedFiles result={purged} /> : null}
       {target ? (
         <PurgeDialog
           title={target.title}
@@ -145,74 +220,56 @@ export function ComponentPage() {
           onPurged={setPurged}
         />
       ) : null}
-      {usage ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("component.usage")}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <CodeBlock code={usage} />
-          </CardContent>
-        </Card>
-      ) : null}
-      {data.versions.map((v) => (
-        <Card key={v.version}>
-          <CardHeader className="flex-row flex-wrap items-center gap-3">
-            <CardTitle className="font-mono">{v.version}</CardTitle>
-            {v.status !== "normal" ? <Badge variant="outline">{v.status}</Badge> : null}
-            <span className="text-sm text-muted-foreground">
-              {t("component.publishedBy", {
-                user: v.published_by,
-                date: formatDate(v.published_at, i18n.language),
-              })}
-            </span>
-            {onPurge ? (
-              <Button
-                className="ml-auto"
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  onPurge({
-                    title: t("purge.versionTitle", { name: data.name, version: v.version }),
-                    request: {
-                      repository: data.repository,
-                      target: "version",
-                      package: data.name,
-                      version: v.version,
-                    },
-                    confirmations: [
-                      { label: t("purge.packageName"), expected: data.name },
-                      { label: t("purge.version"), expected: v.version },
-                    ],
-                  })
-                }
-              >
-                <Flame className="text-destructive" />
-                {t("purge.action")}
-              </Button>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="grid min-w-0 content-start gap-6">
+          {details?.readme_html ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>{t("component.readme", { version: data.latest_version })}</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Readme html={details.readme_html} truncated={details.readme_truncated} />
+              </CardContent>
+            </Card>
+          ) : null}
+          <VersionList data={data} onPurge={onPurge} />
+        </div>
+        <div className="grid min-w-0 content-start gap-6">
+          {snippets.length > 0 ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>{t("component.usage")}</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <UsageSnippets snippets={snippets} />
+              </CardContent>
+            </Card>
+          ) : null}
+          <MetadataCard details={details}>
+            {data.latest_version ? (
+              <Fact label={t("component.latest")}>
+                <Link
+                  className="font-mono text-primary hover:underline"
+                  to={versionPath(data.id, data.latest_version)}
+                >
+                  {data.latest_version}
+                </Link>
+              </Fact>
             ) : null}
-          </CardHeader>
-          <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("component.file")}</TableHead>
-                  <TableHead className="text-right">{t("browse.size")}</TableHead>
-                  <TableHead>SHA-256</TableHead>
-                  <TableHead>{t("component.downloads")}</TableHead>
-                  <TableHead>{t("component.uploaded")}</TableHead>
-                  <TableHead />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {v.assets.map((a) => (
-                  <AssetRow key={a.id} asset={a} canDelete={data.can_delete} onPurge={onPurge} />
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-      ))}
+            <Fact label={t("component.totalDownloads")}>
+              <span className="tabular-nums">{data.download_count}</span>
+            </Fact>
+            {data.last_downloaded_at ? (
+              <Fact label={t("component.lastDownloaded")}>
+                {formatDate(data.last_downloaded_at, i18n.language)}
+              </Fact>
+            ) : null}
+            <Fact label={t("search.updated")}>{formatDate(data.updated_at, i18n.language)}</Fact>
+          </MetadataCard>
+          <Tags data={data} />
+          {details ? <DependenciesCard dependencies={details.dependencies} /> : null}
+        </div>
+      </div>
     </div>
   );
 }

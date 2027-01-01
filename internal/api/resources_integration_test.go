@@ -30,13 +30,46 @@ type componentPage struct {
 
 type componentDetail struct {
 	componentSummary
-	CanDelete bool `json:"can_delete"`
-	Versions  []struct {
-		Version     string      `json:"version"`
-		Status      string      `json:"status"`
-		PublishedBy string      `json:"published_by"`
-		Assets      []assetView `json:"assets"`
-	} `json:"versions"`
+	Description string            `json:"description"`
+	CanDelete   bool              `json:"can_delete"`
+	Tags        map[string]string `json:"tags"`
+	Details     *detailsView      `json:"details"`
+}
+
+type detailsView struct {
+	Description   string `json:"description"`
+	License       string `json:"license"`
+	Homepage      string `json:"homepage"`
+	RepositoryURL string `json:"repository_url"`
+	ReadmeHTML    string `json:"readme_html"`
+	Dependencies  []struct {
+		Name    string `json:"name"`
+		Version string `json:"version"`
+		Scope   string `json:"scope"`
+	} `json:"dependencies"`
+}
+
+type versionSummary struct {
+	Version     string   `json:"version"`
+	Status      string   `json:"status"`
+	PublishedBy string   `json:"published_by"`
+	Prerelease  bool     `json:"prerelease"`
+	Tags        []string `json:"tags"`
+	FileCount   int      `json:"file_count"`
+	Size        int64    `json:"size"`
+}
+
+type versionPage struct {
+	Items      []versionSummary `json:"items"`
+	NextCursor string           `json:"next_cursor"`
+}
+
+type versionDetail struct {
+	versionSummary
+	Details    detailsView `json:"details"`
+	Assets     []assetView `json:"assets"`
+	MoreAssets bool        `json:"more_assets"`
+	CanDelete  bool        `json:"can_delete"`
 }
 
 type tokenView struct {
@@ -120,17 +153,40 @@ func TestComponentSearchAndDetail(t *testing.T) {
 		t.Fatalf("page 2: %d %+v", status, page2)
 	}
 	expectError(t, admin, http.MethodGet, "/api/v1/components?cursor=%25%25", nil, http.StatusBadRequest, apperr.Invalid)
+	base := "/api/v1/components/" + strconv.FormatInt(lib.ID, 10)
 	var detail componentDetail
-	if status := anon.JSON(http.MethodGet, "/api/v1/components/"+strconv.FormatInt(lib.ID, 10), nil, &detail); status != http.StatusOK {
+	if status := anon.JSON(http.MethodGet, base, nil, &detail); status != http.StatusOK {
 		t.Fatalf("detail: %d", status)
 	}
-	versions := []string{}
-	for _, v := range detail.Versions {
-		versions = append(versions, v.Version)
-	}
-	if strings.Join(versions, ",") != "1.10,1.9,1.0" || detail.CanDelete || detail.LatestVersion == "" || len(detail.Versions[0].Assets) != 2 || detail.Versions[0].PublishedBy != "admin" {
+	if detail.CanDelete || detail.LatestVersion != "1.10" || detail.VersionCount != 3 || detail.Details == nil || detail.Tags == nil {
 		t.Fatalf("detail = %+v", detail)
 	}
+	versions := []string{}
+	cursor := ""
+	for range 5 {
+		var page versionPage
+		if status := anon.JSON(http.MethodGet, base+"/versions?limit=2&cursor="+cursor, nil, &page); status != http.StatusOK {
+			t.Fatalf("versions: %d", status)
+		}
+		for _, v := range page.Items {
+			if v.FileCount != 2 || v.PublishedBy != "admin" || v.Size == 0 || v.Status != "normal" {
+				t.Fatalf("version summary = %+v", v)
+			}
+			versions = append(versions, v.Version)
+		}
+		if cursor = page.NextCursor; cursor == "" {
+			break
+		}
+	}
+	if strings.Join(versions, ",") != "1.10,1.9,1.0" {
+		t.Fatalf("versions = %v", versions)
+	}
+	var ver versionDetail
+	if status := anon.JSON(http.MethodGet, base+"/versions/1.9", nil, &ver); status != http.StatusOK || ver.Version != "1.9" || len(ver.Assets) != 2 || ver.MoreAssets || ver.CanDelete {
+		t.Fatalf("version detail: %d %+v", status, ver)
+	}
+	expectError(t, anon, http.MethodGet, base+"/versions/9.9", nil, http.StatusNotFound, apperr.NotFound)
+	expectError(t, anon, http.MethodGet, base+"/versions?cursor=%25%25", nil, http.StatusBadRequest, apperr.Invalid)
 	var adminDetail componentDetail
 	if status := admin.JSON(http.MethodGet, "/api/v1/components/"+strconv.FormatInt(lib.ID, 10), nil, &adminDetail); status != http.StatusOK || !adminDetail.CanDelete {
 		t.Fatalf("admin detail: %d %+v", status, adminDetail.CanDelete)

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	mysqldriver "github.com/go-sql-driver/mysql"
@@ -29,6 +30,9 @@ type Store struct {
 	clock        clock.Clock
 	queryTimeout time.Duration
 	legacy       LegacySettings
+	fulltextOnce sync.Once
+	fulltext     bool
+	ngramSize    int
 }
 
 type LegacySettings interface {

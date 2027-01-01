@@ -2,7 +2,7 @@ import type { FormatDescriptor } from "@/formats/types";
 
 import { MavenRepositoryFields, policyKey, toSettings, toValues, versionPolicy } from "./settings";
 import { MavenSetup } from "./setup";
-import { dependencySnippet } from "./snippets";
+import { usageSnippets } from "./snippets";
 import { MavenUploadForm } from "./upload-form";
 
 export const maven: FormatDescriptor = {
@@ -14,7 +14,7 @@ export const maven: FormatDescriptor = {
   UploadForm: MavenUploadForm,
   acceptsUpload: (hosted) => versionPolicy(hosted) !== "snapshot",
   policyKey,
-  usageSnippet: dependencySnippet,
+  usageSnippets,
   namespace: { placeholder: "com.company.team", hintKey: "maven:namespace.prefixHint" },
   settings: { toValues, toSettings, Fields: MavenRepositoryFields },
 };

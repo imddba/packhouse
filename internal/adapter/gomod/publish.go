@@ -246,6 +246,14 @@ func (a *Adapter) publish(ctx context.Context, repo engine.Repository, pub Publi
 	if err != nil {
 		return nil, err
 	}
+	goMod := pub.Mod
+	if goMod == nil && hasMod {
+		goMod = zipMod
+	}
+	if goMod == nil {
+		goMod = modBody
+	}
+	a.recordZipDetails(ctx, repo, as, tmp.Name(), pub, goMod)
 	return append(out, as), nil
 }
 

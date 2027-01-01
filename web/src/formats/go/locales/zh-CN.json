@@ -29,5 +29,8 @@
   },
   "namespace": {
     "prefixHint": "模块路径前缀，例如 git.example.com/"
+  },
+  "usage": {
+    "goGet": "go get"
   }
 }

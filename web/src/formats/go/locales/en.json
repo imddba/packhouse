@@ -29,5 +29,8 @@
   },
   "namespace": {
     "prefixHint": "Module path prefix, e.g. git.example.com/"
+  },
+  "usage": {
+    "goGet": "go get"
   }
 }

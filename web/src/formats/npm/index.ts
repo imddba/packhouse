@@ -2,7 +2,7 @@ import type { FormatDescriptor } from "@/formats/types";
 
 import { NpmRepositoryFields, toSettings, toValues } from "./settings";
 import { NpmSetup } from "./setup";
-import { installSnippet } from "./snippets";
+import { usageSnippets } from "./snippets";
 import { NpmUploadForm } from "./upload-form";
 
 export const npm: FormatDescriptor = {
@@ -12,7 +12,7 @@ export const npm: FormatDescriptor = {
   allowedNamesHintKey: "npm:allowedNamesHint",
   SetupPanel: NpmSetup,
   UploadForm: NpmUploadForm,
-  usageSnippet: installSnippet,
+  usageSnippets,
   namespace: { placeholder: "@company", hintKey: "npm:namespace.prefixHint" },
   settings: { toValues, toSettings, Fields: NpmRepositoryFields },
   sameNameShield: true,

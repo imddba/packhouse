@@ -12,7 +12,7 @@ function purgeRequests() {
 
 describe("immediate purge", () => {
   it("purges a version after the reason, package name and version are typed", async () => {
-    renderAt("/components/11");
+    renderAt("/components/11/versions/1.0.0");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Purge now" }));
     const dialog = screen.getByRole("dialog", {
@@ -42,8 +42,21 @@ describe("immediate purge", () => {
     expect(req?.headers.get("X-Pkg-Client")).toBe("portal");
   });
 
-  it("purges a single file from the component page and reports failures", async () => {
+  it("purges a version from the version list", async () => {
     renderAt("/components/11");
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Purge com.company.demo:demo-lib version 1.0.0 immediately",
+      }),
+    );
+    expect(
+      screen.getByRole("dialog", { name: "Purge com.company.demo:demo-lib version 1.0.0 immediately" }),
+    ).toBeInTheDocument();
+  });
+
+  it("purges a single file from the version page and reports failures", async () => {
+    renderAt("/components/11/versions/1.0.0");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Purge demo-lib-1.0.0.jar now" }));
     const dialog = screen.getByRole("dialog");
@@ -66,7 +79,7 @@ describe("immediate purge", () => {
   });
 
   it("can be cancelled", async () => {
-    renderAt("/components/11");
+    renderAt("/components/11/versions/1.0.0");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Purge now" }));
     await user.click(screen.getByRole("button", { name: "Cancel" }));
@@ -76,8 +89,8 @@ describe("immediate purge", () => {
 
   it("is hidden from users who do not administer the repository", async () => {
     db.repositories[0]!.can_admin = false;
-    renderAt("/components/11");
-    expect(await screen.findByText("1.0.0")).toBeInTheDocument();
+    renderAt("/components/11/versions/1.0.0");
+    expect(await screen.findByRole("link", { name: "demo-lib-1.0.0.jar" })).toBeInTheDocument();
     await waitFor(() =>
       expect(db.requests.some((r) => r.path === "/api/v1/repositories/maven-releases")).toBe(true),
     );

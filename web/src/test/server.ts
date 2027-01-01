@@ -12,6 +12,8 @@ type Db = {
   audit: Schemas["AuditEntry"][];
   components: Schemas["ComponentSummary"][];
   component: Schemas["ComponentDetail"];
+  versions: Schemas["ComponentVersionSummary"][];
+  versionDetails: Record<string, Schemas["VersionDetails"]>;
   browse: Record<string, Schemas["BrowseEntry"][]>;
   namespaces: Schemas["Namespace"][];
   webhooks: Schemas["Webhook"][];
@@ -64,6 +66,20 @@ export const adminSession: Schemas["SessionInfo"] = {
   source: "local",
   personal_token_max_days: 365,
 };
+
+const details = (version: string): Schemas["VersionDetails"] => ({
+  description: "Demo library",
+  license: "Apache-2.0",
+  homepage: "https://demo.example.com",
+  repository_url: "https://git.example.com/demo/lib",
+  readme_html: `<h1 id="readme-demo">Demo ${version}</h1><p>See <a href="https://git.example.com/demo/lib/blob/HEAD/docs.md" rel="nofollow noreferrer noopener" target="_blank">docs</a></p>`,
+  readme_truncated: version === "1.0.0",
+  deprecated: "",
+  dependencies: [
+    { name: "org.slf4j:slf4j-api", version: "2.0.9" },
+    { name: "junit:junit", version: "4.13.2", scope: "test" },
+  ],
+});
 
 export const asset = (path: string, id = 1): Schemas["Asset"] => ({
   id,
@@ -241,7 +257,9 @@ function initial(): Db {
         name: "com.company.demo:demo-lib",
         namespace: "com.company.demo",
         latest_version: "1.0.0",
+        description: "Demo library",
         version_count: 1,
+        download_count: 7,
         updated_at: now,
       },
     ],
@@ -252,19 +270,41 @@ function initial(): Db {
       name: "com.company.demo:demo-lib",
       namespace: "com.company.demo",
       latest_version: "1.0.0",
-      version_count: 1,
+      description: "Demo library",
+      version_count: 2,
+      download_count: 7,
+      last_downloaded_at: now,
       updated_at: now,
       can_delete: true,
-      versions: [
-        {
-          version: "1.0.0",
-          status: "normal",
-          published_by: "admin",
-          published_at: now,
-          assets: [asset("com/company/demo/demo-lib/1.0.0/demo-lib-1.0.0.jar", 21)],
-        },
-      ],
+      tags: { latest: "1.0.0", next: "1.1.0-rc.1" },
+      details: details("1.0.0"),
     },
+    versions: [
+      {
+        version: "1.0.0",
+        status: "normal",
+        published_by: "admin",
+        published_at: now,
+        prerelease: false,
+        tags: ["latest"],
+        file_count: 1,
+        size: 1024,
+        download_count: 5,
+      },
+      {
+        version: "0.9.0",
+        status: "deprecated",
+        published_by: "alice",
+        published_at: now,
+        prerelease: false,
+        tags: [],
+        notice: { kind: "deprecated", message: "use 1.x" },
+        file_count: 1,
+        size: 512,
+        download_count: 2,
+      },
+    ],
+    versionDetails: { "1.0.0": details("1.0.0"), "0.9.0": { ...details("0.9.0"), readme_html: "" } },
     browse: {
       "": [{ name: "com", path: "com", is_dir: true }],
       com: [{ name: "demo.jar", path: "com/demo.jar", is_dir: false, asset: asset("com/demo.jar", 5) }],
@@ -684,6 +724,23 @@ const handlers = [
     if (q === "many")
       return HttpResponse.json({ items: [{ ...db.components[0]!, id: 91, name: "many:second" }] });
     return HttpResponse.json({ items });
+  }),
+  http.get("*/api/v1/components/:id/versions", ({ params, request }) => {
+    if (Number(params.id) !== db.component.id) return err(404, "not_found", "component not found");
+    const cursor = new URL(request.url).searchParams.get("cursor");
+    if (!cursor) return HttpResponse.json({ items: db.versions.slice(0, 1), next_cursor: "v2" });
+    return HttpResponse.json({ items: db.versions.slice(1) });
+  }),
+  http.get("*/api/v1/components/:id/versions/:version", ({ params }) => {
+    const v = db.versions.find((x) => x.version === params.version);
+    if (Number(params.id) !== db.component.id || !v) return err(404, "not_found", "version not found");
+    return HttpResponse.json({
+      ...v,
+      details: db.versionDetails[v.version]!,
+      assets: [asset(`com/company/demo/demo-lib/${v.version}/demo-lib-${v.version}.jar`, 21)],
+      more_assets: v.version === "0.9.0",
+      can_delete: true,
+    });
   }),
   http.get("*/api/v1/components/:id", ({ params }) =>
     Number(params.id) === db.component.id

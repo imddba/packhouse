@@ -123,10 +123,7 @@ func (s *UploadSession) Add(ctx context.Context, classifier, extension string, b
 	if err != nil {
 		return engine.Asset{}, err
 	}
-	if err := s.adapter.putArtifact(ctx, s.target, mp, body, s.who); err != nil {
-		return engine.Asset{}, err
-	}
-	as, err := s.adapter.eng.FindVisibleAsset(ctx, s.target, p)
+	as, err := s.adapter.putArtifact(ctx, s.target, mp, body, s.who)
 	if err != nil {
 		return engine.Asset{}, err
 	}

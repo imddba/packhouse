@@ -17,10 +17,20 @@ type DownloadCount struct {
 	At           time.Time
 }
 
+type SearchSort string
+
+const (
+	SortRelevance SearchSort = ""
+	SortDownloads SearchSort = "downloads"
+)
+
 type SearchQuery struct {
 	Text         string
 	Repositories []int64
 	Checksum     string
+	Namespace    string
+	Name         string
+	Sort         SearchSort
 	Cursor       string
 	Limit        int
 }

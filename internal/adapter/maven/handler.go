@@ -572,7 +572,7 @@ func (a *Adapter) put(w http.ResponseWriter, r *http.Request, repo engine.Reposi
 	case KindChecksum:
 		err = a.putChecksum(ctx, target, mp, r, who)
 	case KindArtifact:
-		err = a.putArtifact(ctx, target, mp, r.Body, who)
+		_, err = a.putArtifact(ctx, target, mp, r.Body, who)
 	}
 	if err != nil {
 		a.fail(w, r, err)
@@ -642,29 +642,36 @@ func checkVersionPolicy(repo engine.Repository, c Coord) error {
 	return nil
 }
 
-func (a *Adapter) putArtifact(ctx context.Context, repo engine.Repository, mp Path, body io.Reader, who engine.Principal) error {
+func (a *Adapter) putArtifact(ctx context.Context, repo engine.Repository, mp Path, body io.Reader, who engine.Principal) (engine.Asset, error) {
 	if err := checkVersionPolicy(repo, mp.Coord); err != nil {
-		return err
+		return engine.Asset{}, err
 	}
 	if err := a.checkPackageName(ctx, repo, mp); err != nil {
-		return err
+		return engine.Asset{}, err
 	}
+	return a.putCoordinates(ctx, engine.PutRequest{Repo: repo, Path: mp.Raw, Body: body, Actor: who.Name()}, mp)
+}
+
+func (a *Adapter) putCoordinates(ctx context.Context, req engine.PutRequest, mp Path) (engine.Asset, error) {
 	meta, _ := json.Marshal(map[string]string{"group_id": mp.Coord.GroupID, "artifact_id": mp.Coord.ArtifactID})
-	_, err := a.eng.Put(ctx, engine.PutRequest{
-		Repo:        repo,
-		Path:        mp.Raw,
-		Body:        body,
-		ContentType: contentType(mp.Raw),
-		Coordinates: &engine.Coordinates{
-			Package:   mp.Coord.PackageName(),
-			Namespace: mp.Coord.GroupID,
-			Version:   mp.Coord.Version,
-			Metadata:  meta,
-		},
-		Mutable: mp.Coord.Snapshot && mp.Coord.Timestamp == "",
-		Actor:   who.Name(),
-	})
-	return err
+	req.ContentType = contentType(mp.Raw)
+	req.Coordinates = &engine.Coordinates{
+		Package:   mp.Coord.PackageName(),
+		Namespace: mp.Coord.GroupID,
+		Version:   mp.Coord.Version,
+		Metadata:  meta,
+	}
+	req.Mutable = mp.Coord.Snapshot && mp.Coord.Timestamp == ""
+	var pom *capture
+	if isMainPOM(mp.Coord) {
+		pom = &capture{}
+		req.Body = io.TeeReader(req.Body, pom)
+	}
+	asset, err := a.eng.Put(ctx, req)
+	if err == nil && pom != nil {
+		a.recordPOM(ctx, req.Repo, asset, pom)
+	}
+	return asset, err
 }
 
 func upstreamProbePath(groupID, artifactID string) string {

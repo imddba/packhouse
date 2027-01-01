@@ -29,7 +29,7 @@ describe("format registry", () => {
     expect(cargo.name).toBe("cargo");
     expect(cargo.label).toBe("cargo");
     expect(cargo.UploadForm).toBeUndefined();
-    expect(cargo.usageSnippet).toBeUndefined();
+    expect(cargo.usageSnippets).toBeUndefined();
     expect(cargo.namespace).toBeUndefined();
     expect(cargo.settings).toBeUndefined();
     expect(cargo.policyKey).toBeUndefined();

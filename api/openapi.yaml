@@ -340,6 +340,11 @@ paths:
       tags: [components]
       operationId: searchComponents
       summary: Search packages by name or checksum in repositories readable by the caller.
+      description: |
+        Matches are ordered exact name first, then name prefix, then the rest, each by the most recent update;
+        `sort=downloads` orders by total downloads instead. `q` accepts the prefixes `g:<namespace>` (Maven groupId,
+        npm scope) and `a:<name>` (the name after the namespace), and `@scope/name` searches within an npm scope.
+        Without `repository` all readable hosted repositories are searched; a group searches its hosted members.
       security: [{}, sessionCookie: [], bearerToken: []]
       parameters:
         - name: q
@@ -348,9 +353,15 @@ paths:
         - name: repository
           in: query
           schema: { type: string }
+        - name: format
+          in: query
+          schema: { type: string }
         - name: checksum
           in: query
           schema: { type: string }
+        - name: sort
+          in: query
+          schema: { $ref: "#/components/schemas/ComponentSort" }
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
       responses:
@@ -366,7 +377,7 @@ paths:
     get:
       tags: [components]
       operationId: getComponent
-      summary: Package details with versions and files. Requires read access to its repository.
+      summary: Package summary with the details and README of its latest release. Requires read access to its repository.
       security: [{}, sessionCookie: [], bearerToken: []]
       responses:
         "200":
@@ -374,6 +385,43 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ComponentDetail" }
+        default: { $ref: "#/components/responses/Error" }
+  /components/{id}/versions:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      tags: [components]
+      operationId: listComponentVersions
+      summary: Versions of a package, highest first in the order of its format. Requires read access to its repository.
+      security: [{}, sessionCookie: [], bearerToken: []]
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of versions.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ComponentVersionPage" }
+        default: { $ref: "#/components/responses/Error" }
+  /components/{id}/versions/{version}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+      - name: version
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [components]
+      operationId: getComponentVersion
+      summary: One version of a package with its files, details and README. Requires read access to its repository.
+      security: [{}, sessionCookie: [], bearerToken: []]
+      responses:
+        "200":
+          description: Version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ComponentVersionDetail" }
         default: { $ref: "#/components/responses/Error" }
   /tokens:
     get:
@@ -1196,9 +1244,12 @@ components:
       properties:
         repository: { type: string }
         assets: { type: array, items: { $ref: "#/components/schemas/Asset" } }
+    ComponentSort:
+      type: string
+      enum: [relevance, downloads]
     ComponentSummary:
       type: object
-      required: [id, repository, format, name, namespace, version_count, updated_at]
+      required: [id, repository, format, name, namespace, version_count, download_count, updated_at]
       properties:
         id: { type: integer, format: int64 }
         repository: { type: string }
@@ -1206,7 +1257,10 @@ components:
         name: { type: string }
         namespace: { type: string }
         latest_version: { type: string }
+        description: { type: string }
         version_count: { type: integer }
+        download_count: { type: integer, format: int64 }
+        last_downloaded_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
     ComponentPage:
       type: object
@@ -1214,22 +1268,77 @@ components:
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/ComponentSummary" } }
         next_cursor: { type: string }
-    ComponentVersion:
+    Dependency:
       type: object
-      required: [version, status, published_by, published_at, assets]
+      required: [name]
+      properties:
+        name: { type: string }
+        version: { type: string }
+        scope:
+          type: string
+          description: Empty for a normal dependency; otherwise the scope declared by the format, such as test, provided, peer, optional or indirect.
+    VersionDetails:
+      type: object
+      description: Metadata extracted from the published files. Empty strings when the package does not declare them.
+      required: [description, license, homepage, repository_url, readme_html, readme_truncated, deprecated, dependencies]
+      properties:
+        description: { type: string }
+        license: { type: string }
+        homepage: { type: string, description: An http or https URL. }
+        repository_url: { type: string, description: An https URL of the source repository. }
+        readme_html:
+          type: string
+          description: README rendered to HTML when the version was published, with scripts, styles, event handlers, frames and forms removed.
+        readme_truncated: { type: boolean, description: The README was longer than 256 KiB and only its beginning was rendered. }
+        deprecated: { type: string, description: Deprecation message for the whole package declared by this version, such as a Go module deprecation comment. }
+        dependencies: { type: array, items: { $ref: "#/components/schemas/Dependency" } }
+    VersionNotice:
+      type: object
+      required: [kind, message]
+      properties:
+        kind: { type: string, enum: [deprecated, retracted] }
+        message: { type: string }
+    ComponentDetail:
+      allOf:
+        - $ref: "#/components/schemas/ComponentSummary"
+        - type: object
+          required: [can_delete, tags]
+          properties:
+            can_delete: { type: boolean }
+            tags:
+              type: object
+              description: Distribution tags such as npm dist-tags, tag name to version.
+              additionalProperties: { type: string }
+            details: { $ref: "#/components/schemas/VersionDetails" }
+    ComponentVersionSummary:
+      type: object
+      required: [version, status, published_by, published_at, prerelease, tags, file_count, size, download_count]
       properties:
         version: { type: string }
         status: { type: string }
         published_by: { type: string }
         published_at: { type: string, format: date-time }
-        assets: { type: array, items: { $ref: "#/components/schemas/Asset" } }
-    ComponentDetail:
+        prerelease: { type: boolean }
+        tags: { type: array, items: { type: string } }
+        notice: { $ref: "#/components/schemas/VersionNotice" }
+        file_count: { type: integer }
+        size: { type: integer, format: int64 }
+        download_count: { type: integer, format: int64 }
+    ComponentVersionPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ComponentVersionSummary" } }
+        next_cursor: { type: string }
+    ComponentVersionDetail:
       allOf:
-        - $ref: "#/components/schemas/ComponentSummary"
+        - $ref: "#/components/schemas/ComponentVersionSummary"
         - type: object
-          required: [versions, can_delete]
+          required: [details, assets, more_assets, can_delete]
           properties:
-            versions: { type: array, items: { $ref: "#/components/schemas/ComponentVersion" } }
+            details: { $ref: "#/components/schemas/VersionDetails" }
+            assets: { type: array, items: { $ref: "#/components/schemas/Asset" } }
+            more_assets: { type: boolean, description: The version has more files than listed; browse the repository for the rest. }
             can_delete: { type: boolean }
     TokenScope:
       type: string

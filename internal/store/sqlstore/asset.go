@@ -3,8 +3,6 @@ package sqlstore
 import (
 	"context"
 	"encoding/json"
-	"strconv"
-	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -51,15 +49,17 @@ func (r assetRow) toEngine() model.Asset {
 }
 
 type packageRow struct {
-	ID           int64
-	RepositoryID int64
-	Name         string
-	NameLower    string
-	Namespace    string
-	Revision     int64
-	Metadata     []byte
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	ID               int64
+	RepositoryID     int64
+	Name             string
+	NameLower        string
+	Namespace        string
+	Revision         int64
+	Metadata         []byte
+	DownloadCount    int64
+	LastDownloadedAt *time.Time
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 func (packageRow) TableName() string { return "package" }
@@ -67,7 +67,8 @@ func (packageRow) TableName() string { return "package" }
 func (r packageRow) toEngine() model.Package {
 	return model.Package{
 		ID: r.ID, RepositoryID: r.RepositoryID, Name: r.Name, Namespace: r.Namespace, Revision: r.Revision,
-		Metadata: json.RawMessage(r.Metadata), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		Metadata: json.RawMessage(r.Metadata), DownloadCount: r.DownloadCount, LastDownloadedAt: r.LastDownloadedAt,
+		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 }
 
@@ -426,6 +427,12 @@ func (s *Store) RecordDownloads(ctx context.Context, counts []model.DownloadCoun
 			if err != nil {
 				return translate(err, "download counts")
 			}
+			err = tx.Exec(`UPDATE package SET download_count = download_count + ?,
+				last_downloaded_at = CASE WHEN last_downloaded_at IS NULL OR last_downloaded_at < ? THEN ? ELSE last_downloaded_at END
+				WHERE id = (SELECT package_id FROM asset WHERE repository_id = ? AND id = ?)`, c.Count, c.At.Add(-24*time.Hour), c.At, c.RepositoryID, c.AssetID).Error
+			if err != nil {
+				return translate(err, "download counts")
+			}
 		}
 		return nil
 	})
@@ -538,77 +545,6 @@ func (s *Store) ListDirectory(ctx context.Context, repoID int64, dirPath, cursor
 	if len(entries) > limit {
 		page.Items = entries[:limit]
 		page.NextCursor = encodeCursor(entries[limit-1].Name)
-	}
-	return page, nil
-}
-
-func (s *Store) SearchPackages(ctx context.Context, q model.SearchQuery) (model.Page[model.PackageSummary], error) {
-	limit := clampLimit(q.Limit, 50, 200)
-	var afterID int64
-	if q.Cursor != "" {
-		raw, err := decodeCursor(q.Cursor)
-		if err != nil {
-			return model.Page[model.PackageSummary]{}, err
-		}
-		afterID, err = strconv.ParseInt(raw, 10, 64)
-		if err != nil {
-			return model.Page[model.PackageSummary]{}, apperr.New(apperr.Invalid, "invalid cursor")
-		}
-	}
-	ctx, cancel := s.ctx(ctx)
-	defer cancel()
-	db := s.db.WithContext(ctx).Table("package p").
-		Select(`p.id, p.repository_id, p.name, p.namespace, p.revision, p.created_at, p.updated_at,
-			r.name AS repository_name, r.format AS format,
-			(SELECT count(*) FROM version v WHERE v.package_id = p.id AND v.status <> 'purged') AS version_count,
-			(SELECT v.version FROM version v WHERE v.package_id = p.id AND v.status <> 'purged' ORDER BY v.published_at DESC, v.id DESC LIMIT 1) AS latest_version`).
-		Joins("JOIN repository r ON r.id = p.repository_id").
-		Where("p.id > ?", afterID).
-		Where("EXISTS (SELECT 1 FROM asset a WHERE a.package_id = p.id AND a.status = 'visible')")
-	if q.Text != "" {
-		db = db.Where(`p.name_lower LIKE ?`+likeEscape, likeContains(strings.ToLower(q.Text)))
-	}
-	if q.Checksum != "" {
-		db = db.Where("EXISTS (SELECT 1 FROM asset a WHERE a.package_id = p.id AND a.status = 'visible' AND (a.sha256 = ? OR a.sha1 = ?))", q.Checksum, q.Checksum)
-	}
-	if q.Repositories != nil {
-		if len(q.Repositories) == 0 {
-			return model.Page[model.PackageSummary]{}, nil
-		}
-		db = db.Where("p.repository_id IN ?", q.Repositories)
-	}
-	type row struct {
-		ID             int64
-		RepositoryID   int64
-		Name           string
-		Namespace      string
-		Revision       int64
-		CreatedAt      time.Time
-		UpdatedAt      time.Time
-		RepositoryName string
-		Format         string
-		VersionCount   int
-		LatestVersion  *string
-	}
-	var rows []row
-	if err := db.Order("p.id").Limit(limit + 1).Scan(&rows).Error; err != nil {
-		return model.Page[model.PackageSummary]{}, translate(err, "package")
-	}
-	page := model.Page[model.PackageSummary]{}
-	for i, r := range rows {
-		if i == limit {
-			page.NextCursor = encodeCursor(strconv.FormatInt(rows[limit-1].ID, 10))
-			break
-		}
-		latest := ""
-		if r.LatestVersion != nil {
-			latest = *r.LatestVersion
-		}
-		page.Items = append(page.Items, model.PackageSummary{
-			Package:        model.Package{ID: r.ID, RepositoryID: r.RepositoryID, Name: r.Name, Namespace: r.Namespace, Revision: r.Revision, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt},
-			RepositoryName: r.RepositoryName, Format: model.Format(r.Format),
-			LatestVersion: latest, VersionCount: r.VersionCount, UpdatedAt: r.UpdatedAt,
-		})
 	}
 	return page, nil
 }

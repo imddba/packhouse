@@ -272,7 +272,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search packages by name or checksum in repositories readable by the caller. */
+        /**
+         * Search packages by name or checksum in repositories readable by the caller.
+         * @description Matches are ordered exact name first, then name prefix, then the rest, each by the most recent update;
+         *     `sort=downloads` orders by total downloads instead. `q` accepts the prefixes `g:<namespace>` (Maven groupId,
+         *     npm scope) and `a:<name>` (the name after the namespace), and `@scope/name` searches within an npm scope.
+         *     Without `repository` all readable hosted repositories are searched; a group searches its hosted members.
+         */
         get: operations["searchComponents"];
         put?: never;
         post?: never;
@@ -291,8 +297,47 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Package details with versions and files. Requires read access to its repository. */
+        /** Package summary with the details and README of its latest release. Requires read access to its repository. */
         get: operations["getComponent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/components/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        /** Versions of a package, highest first in the order of its format. Requires read access to its repository. */
+        get: operations["listComponentVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/components/{id}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+                version: string;
+            };
+            cookie?: never;
+        };
+        /** One version of a package with its files, details and README. Requires read access to its repository. */
+        get: operations["getComponentVersion"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1005,6 +1050,8 @@ export interface components {
             repository: string;
             assets: components["schemas"]["Asset"][];
         };
+        /** @enum {string} */
+        ComponentSort: "relevance" | "downloads";
         ComponentSummary: {
             /** Format: int64 */
             id: number;
@@ -1013,7 +1060,12 @@ export interface components {
             name: string;
             namespace: string;
             latest_version?: string;
+            description?: string;
             version_count: number;
+            /** Format: int64 */
+            download_count: number;
+            /** Format: date-time */
+            last_downloaded_at?: string;
             /** Format: date-time */
             updated_at: string;
         };
@@ -1021,16 +1073,65 @@ export interface components {
             items: components["schemas"]["ComponentSummary"][];
             next_cursor?: string;
         };
-        ComponentVersion: {
+        Dependency: {
+            name: string;
+            version?: string;
+            /** @description Empty for a normal dependency; otherwise the scope declared by the format, such as test, provided, peer, optional or indirect. */
+            scope?: string;
+        };
+        /** @description Metadata extracted from the published files. Empty strings when the package does not declare them. */
+        VersionDetails: {
+            description: string;
+            license: string;
+            /** @description An http or https URL. */
+            homepage: string;
+            /** @description An https URL of the source repository. */
+            repository_url: string;
+            /** @description README rendered to HTML when the version was published, with scripts, styles, event handlers, frames and forms removed. */
+            readme_html: string;
+            /** @description The README was longer than 256 KiB and only its beginning was rendered. */
+            readme_truncated: boolean;
+            /** @description Deprecation message for the whole package declared by this version */
+            deprecated: string;
+            dependencies: components["schemas"]["Dependency"][];
+        };
+        VersionNotice: {
+            /** @enum {string} */
+            kind: "deprecated" | "retracted";
+            message: string;
+        };
+        ComponentDetail: components["schemas"]["ComponentSummary"] & {
+            can_delete: boolean;
+            /** @description Distribution tags such as npm dist-tags, tag name to version. */
+            tags: {
+                [key: string]: string;
+            };
+            details?: components["schemas"]["VersionDetails"];
+        };
+        ComponentVersionSummary: {
             version: string;
             status: string;
             published_by: string;
             /** Format: date-time */
             published_at: string;
-            assets: components["schemas"]["Asset"][];
+            prerelease: boolean;
+            tags: string[];
+            notice?: components["schemas"]["VersionNotice"];
+            file_count: number;
+            /** Format: int64 */
+            size: number;
+            /** Format: int64 */
+            download_count: number;
         };
-        ComponentDetail: components["schemas"]["ComponentSummary"] & {
-            versions: components["schemas"]["ComponentVersion"][];
+        ComponentVersionPage: {
+            items: components["schemas"]["ComponentVersionSummary"][];
+            next_cursor?: string;
+        };
+        ComponentVersionDetail: components["schemas"]["ComponentVersionSummary"] & {
+            details: components["schemas"]["VersionDetails"];
+            assets: components["schemas"]["Asset"][];
+            /** @description The version has more files than listed; browse the repository for the rest. */
+            more_assets: boolean;
             can_delete: boolean;
         };
         /** @enum {string} */
@@ -1898,7 +1999,9 @@ export interface operations {
             query?: {
                 q?: string;
                 repository?: string;
+                format?: string;
                 checksum?: string;
+                sort?: components["schemas"]["ComponentSort"];
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
             };
@@ -1938,6 +2041,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ComponentDetail"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listComponentVersions: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComponentVersionPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getComponentVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComponentVersionDetail"];
                 };
             };
             default: components["responses"]["Error"];

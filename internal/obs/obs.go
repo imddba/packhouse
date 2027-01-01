@@ -86,6 +86,7 @@ type Metrics struct {
 	NexusRequests     *prometheus.CounterVec
 	MigrationJobs     *prometheus.CounterVec
 	MigrationFiles    *prometheus.CounterVec
+	VersionDetails    *prometheus.CounterVec
 }
 
 func NewMetrics() *Metrics {
@@ -137,12 +138,16 @@ func NewMetrics() *Metrics {
 			Name: "pkg_migration_files_total",
 			Help: "Files handled by migration jobs by target repository and result: imported, skipped, failed, derived or out_of_window.",
 		}, []string{"repo", "result"}),
+		VersionDetails: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "pkg_version_details_total",
+			Help: "Extractions of package descriptions, licenses, links and READMEs by format and result: success or failure.",
+		}, []string{"format", "result"}),
 	}
 	reg.MustRegister(
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 		m.HTTPRequests, m.HTTPDuration, m.UpstreamFetches, m.CacheResults, m.Publishes, m.NamespaceRules, m.WebhookDeliveries, m.Logins,
-		m.NexusRequests, m.MigrationJobs, m.MigrationFiles,
+		m.NexusRequests, m.MigrationJobs, m.MigrationFiles, m.VersionDetails,
 	)
 	return m
 }

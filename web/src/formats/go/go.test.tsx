@@ -11,9 +11,9 @@ const repo = (name: string) => db.repositories.find((r) => r.name === name)!;
 
 describe("go format", () => {
   it("builds the go get usage snippet", () => {
-    expect(go.usageSnippet?.("git.example.com/team/lib", "v1.2.3")).toBe(
+    expect(go.usageSnippets?.("git.example.com/team/lib", "v1.2.3").map((s) => s.code)).toEqual([
       "go get git.example.com/team/lib@v1.2.3",
-    );
+    ]);
   });
 
   it("round-trips repository settings", () => {

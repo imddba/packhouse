@@ -192,14 +192,16 @@ const (
 )
 
 type Package struct {
-	ID           int64
-	RepositoryID int64
-	Name         string
-	Namespace    string
-	Revision     int64
-	Metadata     json.RawMessage
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	ID               int64
+	RepositoryID     int64
+	Name             string
+	Namespace        string
+	Revision         int64
+	Metadata         json.RawMessage
+	DownloadCount    int64
+	LastDownloadedAt *time.Time
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 type Version struct {
@@ -210,6 +212,37 @@ type Version struct {
 	Metadata    json.RawMessage
 	PublishedBy string
 	PublishedAt time.Time
+}
+
+type Dependency struct {
+	Name    string `json:"name"`
+	Version string `json:"version,omitempty"`
+	Scope   string `json:"scope,omitempty"`
+}
+
+type Retraction struct {
+	Low       string `json:"low"`
+	High      string `json:"high"`
+	Rationale string `json:"rationale,omitempty"`
+}
+
+type VersionDetails struct {
+	Description     string
+	License         string
+	Homepage        string
+	RepositoryURL   string
+	ReadmeHTML      string
+	ReadmeTruncated bool
+	Dependencies    []Dependency
+	Deprecated      string
+	Retractions     []Retraction
+}
+
+type VersionSummary struct {
+	Version
+	FileCount     int
+	TotalSize     int64
+	DownloadCount int64
 }
 
 type VersionUpdate struct {
@@ -239,6 +272,7 @@ type PackageSummary struct {
 	RepositoryName string
 	Format         Format
 	LatestVersion  string
+	Description    string
 	VersionCount   int
 	UpdatedAt      time.Time
 }

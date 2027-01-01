@@ -26,5 +26,10 @@
   "allowedNamesHint": "One glob per line, e.g. com/company/*. Empty means unrestricted.",
   "namespace": {
     "prefixHint": "groupId prefix, e.g. com.company"
+  },
+  "usage": {
+    "maven": "Maven",
+    "gradleKotlin": "Gradle (Kotlin)",
+    "gradleGroovy": "Gradle (Groovy)"
   }
 }

@@ -1,3 +1,5 @@
+import type { UsageSnippet } from "@/formats/types";
+
 export function splitCoordinates(name: string): { groupId: string; artifactId: string } {
   const i = name.lastIndexOf(":");
   if (i < 0) return { groupId: "", artifactId: name };
@@ -31,6 +33,22 @@ export function distributionSnippet(url: string, snapshot: boolean, serverId = "
     <url>${url}</url>
   </${tag}>
 </distributionManagement>`;
+}
+
+export function gradleKotlinSnippet(name: string, version: string): string {
+  return `implementation("${name}:${version}")`;
+}
+
+export function gradleGroovySnippet(name: string, version: string): string {
+  return `implementation '${name}:${version}'`;
+}
+
+export function usageSnippets(name: string, version: string): UsageSnippet[] {
+  return [
+    { id: "maven", labelKey: "maven:usage.maven", code: dependencySnippet(name, version) },
+    { id: "gradle-kotlin", labelKey: "maven:usage.gradleKotlin", code: gradleKotlinSnippet(name, version) },
+    { id: "gradle-groovy", labelKey: "maven:usage.gradleGroovy", code: gradleGroovySnippet(name, version) },
+  ];
 }
 
 export function dependencySnippet(name: string, version: string): string {
