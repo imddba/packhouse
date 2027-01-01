@@ -128,12 +128,21 @@ fi
 bin_dir="$cache/bin/$goos-$goarch"
 mkdir -p "$bin_dir"
 
-needs_packhouse=0
+tools=()
+users=()
 for f in "${formats[@]}"; do
-  grep -q '^NEEDS_PACKHOUSE=1' "$here/formats/$f/format.env" && needs_packhouse=1
+  NEEDS_PACKHOUSE=0
+  PACKHOUSE_TOOL=""
+  . "$here/formats/$f/format.env"
+  if [ "$NEEDS_PACKHOUSE" = 1 ]; then
+    tools+=("${PACKHOUSE_TOOL:-packhouse}")
+    users+=("$f")
+  fi
 done
-if [ "$needs_packhouse" = 1 ]; then
-  echo "== building packhouse for $goos/$goarch"
+if [ "${#users[@]}" -gt 0 ]; then
+  where="this machine"
+  [ "$runner" = docker ] && where="the ${users[*]} container"
+  echo "== building the ${tools[*]} client for $where ($goos/$goarch); the server is not rebuilt, later runs reuse the Go build cache"
   (cd "$root" && CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -o "$bin_dir/packhouse" ./cmd/packhouse)
 fi
 
