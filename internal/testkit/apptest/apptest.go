@@ -18,6 +18,7 @@ import (
 	"example.com/packhouse/internal/app"
 	"example.com/packhouse/internal/clock"
 	"example.com/packhouse/internal/config"
+	"example.com/packhouse/internal/store/sqlstore"
 	"example.com/packhouse/internal/testkit"
 )
 
@@ -35,6 +36,7 @@ type Options struct {
 	SkipBootstrap bool
 	Share         *Env
 	NodeID        string
+	QueryTrace    sqlstore.QueryTrace
 }
 
 type Env struct {
@@ -81,7 +83,7 @@ func New(t testing.TB, o Options) *Env {
 	}
 	srv := httptest.NewUnstartedServer(nil)
 	cfg.HTTP.BaseURL = "http://" + srv.Listener.Addr().String()
-	a, err := app.New(app.Options{Config: cfg, Logger: testkit.Logger(t), Clock: o.Clock, Transport: o.Transport, Portal: Portal(), NodeID: o.NodeID})
+	a, err := app.New(app.Options{Config: cfg, Logger: testkit.Logger(t), Clock: o.Clock, Transport: o.Transport, Portal: Portal(), NodeID: o.NodeID, QueryTrace: o.QueryTrace})
 	if err != nil {
 		t.Fatalf("build app: %v", err)
 	}

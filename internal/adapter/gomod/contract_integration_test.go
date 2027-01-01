@@ -76,3 +76,7 @@ func TestFormatContract(t *testing.T) {
 	t.Parallel()
 	formattest.Run(t, contractFixture{})
 }
+
+func TestQueryPlans(t *testing.T) {
+	formattest.Plans(t, contractFixture{})
+}

@@ -117,15 +117,14 @@ func (s *Store) ListProxyEntries(ctx context.Context, repoID int64, dirPath, cur
 		return model.Page[model.ProxyEntry]{}, err
 	}
 	limit = clampLimit(limit, 100, 1000)
-	prefix := ""
-	if dirPath != "" {
-		prefix = dirPath + "/"
-	}
 	ctx, cancel := s.ctx(ctx)
 	defer cancel()
+	q := s.db.WithContext(ctx).Where("repository_id = ? AND path > ? AND fetched_at IS NOT NULL", repoID, after)
+	if dirPath != "" {
+		q = q.Where("path >= ? AND path < ?", dirPath+"/", dirPath+"0")
+	}
 	var rows []proxyRow
-	err = s.db.WithContext(ctx).Where(`repository_id = ? AND path LIKE ?`+likeEscape+` AND path > ? AND fetched_at IS NOT NULL`, repoID, likePrefix(prefix), after).
-		Order("path").Limit(limit + 1).Find(&rows).Error
+	err = q.Order("path").Limit(limit + 1).Find(&rows).Error
 	if err != nil {
 		return model.Page[model.ProxyEntry]{}, translate(err, "cache entry")
 	}

@@ -16,7 +16,7 @@
    - 在 `POST /repositories/{name}/upload` 的说明里写清表单字段，新增 `NpmUploadForm` 并加进 `UploadForm` 的 `oneOf`。
 5. **测试**：
    - 适配器的单元测试和集成测试，覆盖率门槛在 `coverage.thresholds` 里加一行 `example.com/packhouse/internal/adapter/npm 85`。
-   - 格式契约测试：在适配器包里加 `contract_integration_test.go`，实现 `internal/testkit/formattest.Fixture`（怎样构造包和版本、发布用哪些协议路径、下载和元数据路径、门户表单、导入文件、组件名、升序版本列表、命名空间前缀），调用 `formattest.Run`。proxy 回源取文件前还需要上游的其他文件（如 npm 的 packument）时，fixture 再实现 `formattest.UpstreamFiles`。它检查 hosted 发布下载、禁止覆盖、经 group 下载、门户上传、导入幂等、组件接口的版本顺序和分页、发布时与重建时提取的元数据一致，以及命名空间规则一。
+   - 格式契约测试：在适配器包里加 `contract_integration_test.go`，实现 `internal/testkit/formattest.Fixture`（怎样构造包和版本、发布用哪些协议路径、下载和元数据路径、门户表单、导入文件、组件名、升序版本列表、命名空间前缀），调用 `formattest.Run`，再加一个 `func TestQueryPlans(t *testing.T) { formattest.Plans(t, contractFixture{}) }` 接入执行计划检查（ADR 0051，`make test-plans FORMAT=<格式>`）。proxy 回源取文件前还需要上游的其他文件（如 npm 的 packument）时，fixture 再实现 `formattest.UpstreamFiles`。它检查 hosted 发布下载、禁止覆盖、经 group 下载、门户上传、导入幂等、组件接口的版本顺序和分页、发布时与重建时提取的元数据一致，以及命名空间规则一。
    - 协议端到端测试：`test/e2e/formats/npm/`（`format.yaml`、`run.sh`、夹具），用真实客户端跑；目录名同时是提交范围。
    - 本地试用：`dev/try/formats/npm/`，包括 `Dockerfile`（带真实客户端的官方镜像）、`format.env`（`NAMESPACE`；基础镜像写在 Dockerfile 第一行 `ARG BASE_IMAGE=<镜像>`，接着 `FROM ${BASE_IMAGE}`、`ARG BASE_IMAGE` 和 `LABEL packhouse.try.base=${BASE_IMAGE}`；用 packhouse 自带的客户端工具发布时加 `NEEDS_PACKHOUSE=1` 和 `PACKHOUSE_TOOL=<子命令名>`）和 `try.sh`。`try.sh` 对 `COUNT` 个固定名称的测试包：不存在时发布 `1.0.0`；应用锁定当前最新版本，用空的本地缓存安装并运行；每个包发布下一个补丁版本；应用用客户端原生命令升到最新版本再运行，两次都检查输出的版本。最后把 `包数 发布数 已存在数 旧版本->新版本 下载文件数 ok|failed` 写进 `$TRY_OUT`。参考 `dev/try/formats/maven/`。
 6. **门户**：格式代码都在 `web/src/formats/npm/`，页面不用改，背景见 ADR 0016。参考 `web/src/formats/go/`。
