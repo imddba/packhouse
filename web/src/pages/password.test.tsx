@@ -21,7 +21,7 @@ describe("password", () => {
     await user.clear(screen.getByLabelText("Confirm new password"));
     await user.type(screen.getByLabelText("Confirm new password"), "a-long-new-password");
     await user.click(screen.getByRole("button", { name: "Change password" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/repositories"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
   });
 
   it("reports a wrong current password", async () => {

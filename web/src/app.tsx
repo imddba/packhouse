@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { createBrowserRouter, Navigate, RouterProvider, type RouteObject } from "react-router";
+import { createBrowserRouter, RouterProvider, type RouteObject } from "react-router";
 
 import { ApiError } from "@/api/client";
 import { RequireSession } from "@/components/guards";
@@ -20,6 +20,7 @@ import { AdminWebhooksPage } from "@/pages/admin-webhooks";
 import { ComponentPage } from "@/pages/component";
 import { ComponentVersionPage } from "@/pages/component-version";
 import { FormatGuidePage, GuideOverviewPage } from "@/pages/guide";
+import { HomePage } from "@/pages/home";
 import { LoginPage } from "@/pages/login";
 import { NamespacesPage } from "@/pages/namespaces";
 import { PasswordPage } from "@/pages/password";
@@ -39,7 +40,7 @@ export const routes: RouteObject[] = [
   {
     element: <Layout />,
     children: [
-      { index: true, element: <Navigate to="/repositories" replace /> },
+      { index: true, element: <HomePage /> },
       { path: "login", element: <LoginPage /> },
       {
         path: "password",

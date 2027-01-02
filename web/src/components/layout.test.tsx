@@ -60,8 +60,10 @@ describe("layout", () => {
     expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
   });
 
-  it("redirects the root to repositories", async () => {
-    const { router } = renderAt("/");
-    await waitFor(() => expect(router.state.location.pathname).toBe("/repositories"));
+  it("shows the overview at the root", async () => {
+    renderAt("/");
+    expect(
+      await screen.findByRole("heading", { name: "Find and use internal packages" }),
+    ).toBeInTheDocument();
   });
 });
