@@ -1,4 +1,4 @@
-import { File, Flame, Folder, Upload } from "lucide-react";
+import { File, Flame, Folder, Trash2, Upload } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router";
@@ -181,6 +181,7 @@ export function RepositoryPage() {
   if (!repo) return <ErrorMessage error={error} />;
 
   const canUpload = uploadTargets([repo]).length > 0;
+  const canRecycle = repo.type === "hosted" && !!(repo.can_delete || repo.can_admin);
   const format = formatOf(repo.format);
   const policy = format.policyKey?.(repo);
   return (
@@ -200,11 +201,24 @@ export function RepositoryPage() {
           </span>
         }
         actions={
-          canUpload ? (
-            <Link className={buttonVariants()} to={`/upload?repository=${encodeURIComponent(repo.name)}`}>
-              <Upload />
-              {t("nav.upload")}
-            </Link>
+          canUpload || canRecycle ? (
+            <span className="flex flex-wrap gap-2">
+              {canRecycle ? (
+                <Link
+                  className={buttonVariants({ variant: "outline" })}
+                  to={`/recycle-bin?repository=${encodeURIComponent(repo.name)}`}
+                >
+                  <Trash2 />
+                  {t("recycleBin.title")}
+                </Link>
+              ) : null}
+              {canUpload ? (
+                <Link className={buttonVariants()} to={`/upload?repository=${encodeURIComponent(repo.name)}`}>
+                  <Upload />
+                  {t("nav.upload")}
+                </Link>
+              ) : null}
+            </span>
           ) : null
         }
       />

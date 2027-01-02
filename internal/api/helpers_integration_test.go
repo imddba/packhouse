@@ -35,6 +35,7 @@ type repoView struct {
 	Exceptions   []string  `json:"same_name_shield_exceptions"`
 	Bucket       *string   `json:"bucket"`
 	CanWrite     *bool     `json:"can_write"`
+	CanDelete    *bool     `json:"can_delete"`
 	CanAdmin     *bool     `json:"can_admin"`
 	Proxy        *proxyOut `json:"proxy"`
 }

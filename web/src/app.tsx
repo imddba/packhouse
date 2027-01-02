@@ -22,6 +22,7 @@ import { FormatGuidePage, GuideOverviewPage } from "@/pages/guide";
 import { LoginPage } from "@/pages/login";
 import { NamespacesPage } from "@/pages/namespaces";
 import { PasswordPage } from "@/pages/password";
+import { RecycleBinPage } from "@/pages/recycle-bin";
 import { RepositoriesPage } from "@/pages/repositories";
 import { RepositoryPage } from "@/pages/repository";
 import { SearchPage } from "@/pages/search";
@@ -71,6 +72,14 @@ export const routes: RouteObject[] = [
         ),
       },
       {
+        path: "recycle-bin",
+        element: (
+          <RequireSession>
+            <RecycleBinPage />
+          </RequireSession>
+        ),
+      },
+      {
         path: "namespaces",
         element: (
           <RequireSession>
@@ -99,6 +108,7 @@ export const routes: RouteObject[] = [
           { path: "migrations/:id", element: <AdminMigrationPage /> },
           { path: "audit", element: <AdminAuditPage /> },
           { path: "jobs", element: <AdminJobsPage /> },
+          { path: "recycle-bin", element: <RecycleBinPage /> },
         ],
       },
       { path: "*", element: <NotFound /> },

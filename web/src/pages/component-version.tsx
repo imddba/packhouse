@@ -1,7 +1,6 @@
-import { Flame } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 
 import { ErrorMessage } from "@/components/error-message";
 import {
@@ -11,17 +10,16 @@ import {
   MetadataCard,
   NoticeBanner,
   VersionBadges,
-  versionPurge,
   type PurgeTarget,
 } from "@/components/package-parts";
 import { Loading } from "@/components/page";
 import { PurgeDialog } from "@/components/purge-dialog";
 import { Readme } from "@/components/readme";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { UsageSnippets } from "@/components/usage-snippets";
+import { VersionActions } from "@/components/version-actions";
 import { useComponent, useComponentVersion } from "@/features/components";
 import type { PurgeResult } from "@/features/purge";
 import { useRepository } from "@/features/repositories";
@@ -32,6 +30,7 @@ import { ComponentHeader, PurgedFiles } from "@/pages/component";
 export function ComponentVersionPage() {
   const { t, i18n } = useTranslation();
   const { id = "", version = "" } = useParams();
+  const navigate = useNavigate();
   const component = useComponent(Number(id));
   const detail = useComponentVersion(Number(id), version);
   const repo = useRepository(component.data?.repository ?? "", !!component.data);
@@ -67,17 +66,16 @@ export function ComponentVersionPage() {
             date: formatDate(v.published_at, i18n.language),
           })}
         </span>
-        {onPurge ? (
-          <Button
-            className="ml-auto"
-            variant="outline"
-            size="sm"
-            onClick={() => setTarget(versionPurge(t, data.repository, data.name, v.version))}
-          >
-            <Flame className="text-destructive" />
-            {t("purge.action")}
-          </Button>
-        ) : null}
+        <div className="ml-auto flex items-center gap-2">
+          <VersionActions
+            subject={data}
+            version={v.version}
+            deprecated={v.status === "deprecated"}
+            canPurge={!!repo.data?.can_admin}
+            onPurge={setTarget}
+            onDeleted={() => navigate(`/components/${data.id}`)}
+          />
+        </div>
       </div>
       {v.details.description ? <p className="text-sm">{v.details.description}</p> : null}
       <NoticeBanner notice={v.notice} />

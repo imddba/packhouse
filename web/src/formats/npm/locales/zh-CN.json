@@ -71,11 +71,11 @@
       },
       "deprecate": {
         "code": "npm deprecate",
-        "text": "支持。门户把该版本标为已弃用；消息为空时取消弃用。"
+        "text": "支持，消息为空时取消弃用。包页面的“弃用”和“取消弃用”按钮效果相同。"
       },
       "unpublish": {
         "code": "npm unpublish pkg@1.2.3, npm unpublish pkg --force",
-        "text": "需要删除权限，文件进回收站。指向被撤销版本的 tag 会被删除，<code>latest</code> 改指剩余的最高版本。"
+        "text": "需要删除权限，文件进回收站。指向被撤销版本的 tag 会被删除，<code>latest</code> 改指剩余的最高版本。版本号不会被复用；从回收站恢复的是同一个版本，原来的 tag 不会恢复。"
       },
       "search": {
         "code": "npm search",

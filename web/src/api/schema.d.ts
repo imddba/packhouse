@@ -1281,6 +1281,8 @@ export interface components {
             nexus?: components["schemas"]["NexusSource"];
             bucket?: string;
             can_write?: boolean;
+            /** @description Hosted repositories only. The caller may move files of any package to the recycle bin and restore them. */
+            can_delete?: boolean;
             can_admin?: boolean;
             /** Format: date-time */
             created_at: string;

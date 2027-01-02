@@ -45,6 +45,7 @@ function components() {
     upload: <Link className={link} to="/upload" />,
     search: <Link className={link} to="/search" />,
     repositories: <Link className={link} to="/repositories" />,
+    recycle: <Link className={link} to="/recycle-bin" />,
   };
 }
 

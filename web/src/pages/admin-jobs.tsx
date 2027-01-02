@@ -32,6 +32,7 @@ const KNOWN_JOBS = new Set([
   "orphan_scan",
   "data_scrub",
   "repository_stats",
+  "latest_versions",
 ]);
 
 const ORPHAN_ROWS = 100;

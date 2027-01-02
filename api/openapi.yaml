@@ -1487,6 +1487,7 @@ components:
         nexus: { $ref: "#/components/schemas/NexusSource" }
         bucket: { type: string }
         can_write: { type: boolean }
+        can_delete: { type: boolean, description: Hosted repositories only. The caller may move files of any package to the recycle bin and restore them. }
         can_admin: { type: boolean }
         created_at: { type: string, format: date-time }
         stats: { $ref: "#/components/schemas/RepositoryStats" }

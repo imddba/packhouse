@@ -43,6 +43,7 @@ export function usePurge() {
       void qc.invalidateQueries({ queryKey: ["component"] });
       void qc.invalidateQueries({ queryKey: ["browse"] });
       void qc.invalidateQueries({ queryKey: ["repositories"] });
+      void qc.invalidateQueries({ queryKey: ["recycle-bin"] });
     },
   });
 }

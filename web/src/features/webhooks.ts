@@ -12,6 +12,10 @@ export const WEBHOOK_EVENTS: WebhookEventType[] = [
   "asset.restored",
   "asset.purged",
   "version.purged",
+  "version.deleted",
+  "version.restored",
+  "version.deprecated",
+  "version.undeprecated",
 ];
 
 export function toWebhookInput(w: Webhook): WebhookInput {

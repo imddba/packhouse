@@ -27,6 +27,7 @@ type Db = {
   jobs: Schemas["Job"][];
   orphanReport: Schemas["OrphanReport"] | null;
   cleanupPolicies: Schemas["CleanupPolicy"][];
+  recycleBin: Schemas["RecycleBinEntry"][];
 };
 
 const now = "2026-12-31T10:00:00Z";
@@ -113,6 +114,7 @@ function initial(): Db {
         settings: { maven: { version_policy: "release" } },
         bucket: "pkg-maven-hosted",
         can_write: true,
+        can_delete: true,
         can_admin: true,
         migration_state: "local",
         created_at: now,
@@ -593,6 +595,31 @@ function initial(): Db {
         updated_at: now,
       },
     ],
+    recycleBin: [
+      recycled(1, "com/company/demo/demo-lib/0.8.0/demo-lib-0.8.0.jar", { version: "0.8.0" }),
+      recycled(2, "com/company/demo/demo-lib/0.8.0/demo-lib-0.8.0.pom", { version: "0.8.0" }),
+      recycled(3, "notes/readme.txt", { component_id: undefined, package: undefined, can_purge: false }),
+    ],
+  };
+}
+
+function recycled(
+  id: number,
+  path: string,
+  extra: Partial<Schemas["RecycleBinEntry"]> = {},
+): Schemas["RecycleBinEntry"] {
+  return {
+    id,
+    repository: "maven-releases",
+    path,
+    size: 1024,
+    component_id: 11,
+    package: "com.company.demo:demo-lib",
+    deleted_by: "alice",
+    deleted_at: now,
+    expires_at: "2027-01-07T10:00:00Z",
+    can_purge: true,
+    ...extra,
   };
 }
 
@@ -846,6 +873,48 @@ const handlers = [
       can_delete: true,
       can_deprecate: false,
     });
+  }),
+  http.delete("*/api/v1/components/:id/versions/:version", ({ params }) => {
+    const v = db.versions.find((x) => x.version === params.version);
+    if (!v) return err(404, "not_found", "version not found");
+    db.versions = db.versions.filter((x) => x !== v);
+    db.recycleBin.unshift(
+      recycled(50, `com/company/demo/demo-lib/${v.version}/demo-lib-${v.version}.jar`, {
+        version: v.version,
+      }),
+    );
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.post("*/api/v1/components/:id/versions/:version/restore", ({ params }) => {
+    const before = db.recycleBin.length;
+    db.recycleBin = db.recycleBin.filter((e) => e.version !== params.version);
+    if (db.recycleBin.length === before) return err(404, "not_found", "nothing to restore");
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.put("*/api/v1/components/:id/versions/:version/deprecation", ({ params }) => {
+    db.versions = db.versions.map((x) => (x.version === params.version ? { ...x, status: "deprecated" } : x));
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.delete("*/api/v1/components/:id/versions/:version/deprecation", ({ params }) => {
+    db.versions = db.versions.map((x) => (x.version === params.version ? { ...x, status: "normal" } : x));
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.post("*/api/v1/repositories/:name/assets/:id/restore", ({ params }) => {
+    db.recycleBin = db.recycleBin.filter((e) => e.id !== Number(params.id));
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get("*/api/v1/recycle-bin", ({ request }) => {
+    const url = new URL(request.url);
+    const repository = url.searchParams.get("repository");
+    const pkg = url.searchParams.get("package");
+    const component = url.searchParams.get("component");
+    const items = db.recycleBin.filter(
+      (e) =>
+        (!repository || e.repository === repository) &&
+        (!pkg || e.package === pkg) &&
+        (!component || e.component_id === Number(component)),
+    );
+    return HttpResponse.json({ items });
   }),
   http.get("*/api/v1/components/:id", ({ params }) =>
     Number(params.id) === db.component.id

@@ -97,7 +97,8 @@ func (s *Server) toRepository(ctx context.Context, r engine.Repository, p engine
 		}
 	}
 	canAdmin := s.authz.IsRepoAdmin(ctx, p, r)
-	out.CanWrite, out.CanAdmin = &canWrite, &canAdmin
+	canDelete := r.Type == engine.TypeHosted && !p.Anonymous && s.authz.Can(ctx, p, r, "", engine.ActionDelete)
+	out.CanWrite, out.CanDelete, out.CanAdmin = &canWrite, &canDelete, &canAdmin
 	return out
 }
 

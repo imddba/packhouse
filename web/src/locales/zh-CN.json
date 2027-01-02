@@ -174,8 +174,10 @@
         "title": "版本不可变与回收站",
         "items": {
           "immutable": "已发布的版本不能覆盖，再次发布返回 409 Conflict。出了问题请发布新版本。只有设置为允许覆盖的仓库（如 Maven 快照仓库）才接受同一版本。",
-          "delete": "删除或撤销会把文件移进回收站，客户端立即看不到。在保留期（默认 7 天）内可以请仓库管理员恢复，过期后彻底删除。",
-          "purge": "管理员可以立即清除某个文件或版本，例如误发布了密钥。清除不可撤销。",
+          "delete": "有删除权限的用户可以在包页面或版本页面点删除按钮，确认后把该版本移入回收站；删除文件或撤销发布也一样。客户端立即看不到，指向被删除版本的 tag 也会隐藏。",
+          "restore": "<recycle>回收站</recycle>（仓库页面也有入口）列出删除的内容、删除人和过期时间。保留期（默认 7 天）内有删除权限的人都可以恢复，过期后彻底删除。恢复的版本沿用原来的版本号和内容。",
+          "deprecate": "支持弃用的格式（npm）会给有写权限的用户显示“弃用”按钮。版本仍可安装，客户端会打印弃用说明；“取消弃用”去掉标记。",
+          "purge": "管理员可以在 ⋯ 菜单里立即清除某个文件或版本，例如误发布了密钥。清除不进回收站，不可撤销。",
           "reuse": "禁止覆盖的仓库里，被清除的版本号不能再次发布，锁文件不会指向不同的内容。"
         }
       },
@@ -250,6 +252,7 @@
     "readmeTruncated": "README 超过 256 KiB，只显示开头部分。",
     "prerelease": "预发布",
     "notice": { "deprecated": "已弃用", "retracted": "已撤回", "other": "提示" },
+    "status": { "yanked": "已撤回", "deprecated": "已弃用", "purged": "已清除" },
     "about": "概况",
     "license": "许可证",
     "homepage": "主页",
@@ -441,6 +444,45 @@
     "doneDenied_one": "已清除 {{count}} 个文件，并拒绝了这个路径。",
     "doneDenied_other": "已清除 {{count}} 个文件，并拒绝了这个路径。"
   },
+  "lifecycle": {
+    "delete": "删除 {{name}} {{version}}（移入回收站）",
+    "deleteShort": "删除",
+    "deleteTitle": "删除 {{name}} {{version}}",
+    "deleteWarning": "该版本的全部文件移入回收站，客户端不能再下载。回收站保留到过期为止，在此之前有本仓库删除权限的人可以从回收站恢复。",
+    "deleteSubmit": "移入回收站",
+    "deprecate": "弃用 {{name}} {{version}}",
+    "deprecateShort": "弃用",
+    "deprecateTitle": "弃用 {{name}} {{version}}",
+    "deprecateHint": "版本仍可下载，客户端安装时会显示这条说明，例如 npm 会打印警告。",
+    "deprecateMessage": "说明",
+    "deprecateSubmit": "弃用",
+    "undeprecate": "取消弃用 {{name}} {{version}}",
+    "undeprecateShort": "取消弃用",
+    "more": "{{name}} {{version}} 的更多操作",
+    "deletedVersions_one": "回收站：{{count}} 项",
+    "deletedVersions_other": "回收站：{{count}} 项",
+    "deletedHint": "这个包被删除的版本和文件，过期前可以恢复。"
+  },
+  "recycleBin": {
+    "title": "回收站",
+    "description": "删除的文件保留在这里直到过期，之后由回收任务彻底清除。恢复需要删除权限；立即清除只有仓库管理员可以执行。",
+    "repository": "仓库",
+    "allRepositories": "全部仓库",
+    "package": "包",
+    "filter": "筛选",
+    "item": "版本或文件",
+    "files_one": "{{count}} 个文件",
+    "files_other": "{{count}} 个文件",
+    "deletedBy": "删除人",
+    "deletedAt": "删除时间",
+    "expiresAt": "过期时间",
+    "noPackage": "不属于任何包",
+    "unknownUser": "未知",
+    "restore": "恢复 {{name}}",
+    "restoreShort": "恢复",
+    "more": "{{name}} 的更多操作",
+    "empty": "回收站是空的"
+  },
   "webhooks": {
     "title": "Webhook",
     "description": "Packhouse 向每个订阅 POST 一个签名的 JSON 事件。用密钥对请求体计算 HMAC-SHA256，与 X-Pkg-Signature 头（sha256=…）比对。投递失败会按退避间隔重试。",
@@ -459,7 +501,11 @@
       "asset.deleted": "文件删除",
       "asset.restored": "文件恢复",
       "asset.purged": "文件立即清除",
-      "version.purged": "版本立即清除"
+      "version.purged": "版本立即清除",
+      "version.deleted": "版本删除",
+      "version.restored": "版本恢复",
+      "version.deprecated": "版本弃用",
+      "version.undeprecated": "版本取消弃用"
     },
     "create": "创建订阅",
     "empty": "还没有 webhook 订阅",
@@ -663,7 +709,8 @@
       "reindex": "重建索引",
       "orphan_scan": "孤儿对象扫描",
       "data_scrub": "校验和巡检",
-      "repository_stats": "仓库内容统计"
+      "repository_stats": "仓库内容统计",
+      "latest_versions": "刷新最新版本"
     },
     "reindex": {
       "title": "重建索引",
