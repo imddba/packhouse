@@ -218,10 +218,6 @@ func (a *Adapter) recordPOM(ctx context.Context, repo engine.Repository, asset e
 	})
 }
 
-func (a *Adapter) Prerelease(version string) bool {
-	return hasPreQualifier(parseVersion(version))
-}
-
 func hasPreQualifier(items listItem) bool {
 	for _, it := range items {
 		switch v := it.(type) {

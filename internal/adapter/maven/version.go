@@ -244,8 +244,11 @@ var prereleaseQualifiers = map[string]bool{
 var shortQualifiers = map[string]bool{"a": true, "b": true, "m": true}
 
 func ReleaseType(v string) model.ReleaseType {
-	if strings.HasSuffix(v, "-SNAPSHOT") || timestampedSnapshot.MatchString(v) {
+	if strings.HasSuffix(strings.ToUpper(v), "-SNAPSHOT") || timestampedSnapshot.MatchString(v) {
 		return model.ReleaseSnapshot
+	}
+	if hasPreQualifier(parseVersion(v)) {
+		return model.ReleasePrerelease
 	}
 	for _, tok := range strings.FieldsFunc(strings.ToLower(v), func(r rune) bool { return r == '.' || r == '-' || r == '_' }) {
 		word := strings.TrimRight(tok, "0123456789")

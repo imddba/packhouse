@@ -1,6 +1,6 @@
 # 0030 发布时提取包的元数据
 
-- 状态：已接受
+- 状态：已接受；`format.Details` 的 `Prerelease` 被 0062 去掉，预发布判断改用 `format.Versions` 的 `ReleaseType`
 - 日期：2027-01-01
 
 ## 背景

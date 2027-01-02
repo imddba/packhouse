@@ -100,8 +100,8 @@ func TestDetectLicense(t *testing.T) {
 func TestGoDetailsCapability(t *testing.T) {
 	t.Parallel()
 	a := &Adapter{}
-	if !a.Prerelease("v1.2.0-rc.1") || a.Prerelease("v1.2.0") || !a.Prerelease("v0.0.0-20240101000000-abcdefabcdef") {
-		t.Error("Prerelease")
+	if a.ReleaseType("v1.2.0-rc.1") != model.ReleasePrerelease || a.ReleaseType("v1.2.0") != model.ReleaseStable || a.ReleaseType("v0.0.0-20240101000000-abcdefabcdef") != model.ReleasePrerelease {
+		t.Error("ReleaseType")
 	}
 	if v := a.PackageView(model.Package{}); v.Tags != nil || v.LatestVersion != "" {
 		t.Errorf("package view = %+v", v)

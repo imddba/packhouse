@@ -183,10 +183,6 @@ func (a *Adapter) recordDetails(ctx context.Context, repo engine.Repository, tar
 	})
 }
 
-func (a *Adapter) Prerelease(version string) bool {
-	return Prerelease(version)
-}
-
 func (a *Adapter) PackageView(pkg model.Package) format.PackageView {
 	tags := parseMeta(pkg.Metadata).DistTags
 	return format.PackageView{LatestVersion: tags["latest"], Tags: tags}
