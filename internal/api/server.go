@@ -165,7 +165,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	if status >= 500 {
 		s.log.ErrorContext(r.Context(), "api request failed", obs.FieldPath, r.URL.Path, obs.FieldStatus, status, obs.FieldError, err)
 	}
-	writeJSON(w, status, gen.Error{Code: gen.ErrorCode(code), Message: apperr.MessageOf(err), RequestId: obs.RequestID(r.Context())})
+	writeJSON(w, status, gen.Error{Code: string(code), Message: apperr.MessageOf(err), RequestId: obs.RequestID(r.Context())})
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

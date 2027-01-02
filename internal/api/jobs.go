@@ -136,7 +136,7 @@ func (s *Server) GetOrphanReport(w http.ResponseWriter, r *http.Request) {
 		out.Buckets = []string{}
 	}
 	for _, o := range rep.Items {
-		out.Items = append(out.Items, gen.OrphanObject{Bucket: o.Bucket, Key: o.Key, Size: o.Size, LastModified: o.LastModified.UTC(), Reason: gen.OrphanObjectReason(o.Reason)})
+		out.Items = append(out.Items, gen.OrphanObject{Bucket: o.Bucket, Key: o.Key, Size: o.Size, LastModified: o.LastModified.UTC(), Reason: o.Reason})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

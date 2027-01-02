@@ -121,7 +121,7 @@ export function VersionBadges({
       {status !== "normal" ? <Badge variant="outline">{status}</Badge> : null}
       {notice ? (
         <Badge variant="destructive" title={notice.message}>
-          {t(`component.notice.${notice.kind}`)}
+          {t(`component.notice.${notice.kind}`, { defaultValue: t("component.notice.other") })}
         </Badge>
       ) : null}
     </>
@@ -136,7 +136,9 @@ export function NoticeBanner({ notice }: { notice?: VersionNotice }) {
       role="alert"
       className="rounded-lg border border-amber-500/40 bg-amber-50 px-4 py-3 text-sm text-amber-900"
     >
-      <p className="font-medium">{t(`component.notice.${notice.kind}`)}</p>
+      <p className="font-medium">
+        {t(`component.notice.${notice.kind}`, { defaultValue: t("component.notice.other") })}
+      </p>
       {notice.message ? <p className="mt-1 whitespace-pre-wrap">{notice.message}</p> : null}
     </div>
   );

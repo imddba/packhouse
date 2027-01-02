@@ -172,6 +172,16 @@ describe("version page", () => {
     expect(screen.getByText(/0\.9\.0/, { selector: "pre" })).toBeInTheDocument();
   });
 
+  it("labels a notice kind the portal does not know yet", async () => {
+    db.versions = db.versions.map((v) =>
+      v.notice ? { ...v, notice: { kind: "quarantined", message: "under review" } } : v,
+    );
+    renderAt("/components/11/versions/0.9.0");
+    expect(await screen.findByText("under review")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Notice");
+    expect(screen.getByText("Notice", { selector: "[title]" })).toHaveAttribute("title", "under review");
+  });
+
   it("deletes an asset after confirmation and reports unknown versions", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     const { unmount } = renderAt("/components/11/versions/1.0.0");

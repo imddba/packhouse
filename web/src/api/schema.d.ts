@@ -1033,8 +1033,8 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @enum {string} */
-        ErrorCode: "not_found" | "conflict" | "invalid_argument" | "unauthenticated" | "forbidden" | "payload_too_large" | "method_not_allowed" | "unavailable" | "bad_gateway" | "account_locked" | "password_change_required" | "checksum_mismatch" | "rate_limited" | "internal";
+        /** @description Stable error code. New codes may be added; treat an unknown code like its HTTP status. */
+        ErrorCode: string;
         Error: {
             code: components["schemas"]["ErrorCode"];
             message: string;
@@ -1080,6 +1080,7 @@ export interface components {
             version: string;
             commit: string;
             base_url: string;
+            /** @description Format names served by this instance. New formats are added as plain strings; other format fields use the same names. */
             formats: string[];
             password_min_length: number;
             login_methods: components["schemas"]["LoginMethods"];
@@ -1334,8 +1335,8 @@ export interface components {
             dependencies: components["schemas"]["Dependency"][];
         };
         VersionNotice: {
-            /** @enum {string} */
-            kind: "deprecated" | "retracted";
+            /** @description New kinds may be added as formats are added, such as yanked versions; show an unknown kind with its message. */
+            kind: string;
             message: string;
         };
         ComponentDetail: components["schemas"]["ComponentSummary"] & {
@@ -1372,8 +1373,8 @@ export interface components {
             more_assets: boolean;
             can_delete: boolean;
         };
-        /** @enum {string} */
-        TokenScope: "read" | "write" | "delete";
+        /** @description The server rejects scopes it does not know when a token is created; new scopes may be added. */
+        TokenScope: string;
         TokenInput: {
             name: string;
             scopes: components["schemas"]["TokenScope"][];
@@ -1487,8 +1488,8 @@ export interface components {
         NamespaceList: {
             items: components["schemas"]["Namespace"][];
         };
-        /** @enum {string} */
-        WebhookEventType: "asset.published" | "asset.deleted" | "asset.restored" | "asset.purged" | "version.purged";
+        /** @description The server rejects event types it does not know when a webhook is saved; new event types may be added. */
+        WebhookEventType: string;
         WebhookInput: {
             name: string;
             /** @description Endpoint that receives the POST requests. */
@@ -1547,6 +1548,7 @@ export interface components {
             created_at: string;
         };
         Job: {
+            /** @description Job name such as `recycle` or `orphan_scan`. New jobs are added with new features; list them with GET /jobs. */
             name: string;
             /** @description When the job runs, such as `every 1h0m0s`, `daily at 03:00 Local` or `on demand`. */
             schedule: string;
@@ -1601,8 +1603,8 @@ export interface components {
             size: number;
             /** Format: date-time */
             last_modified: string;
-            /** @enum {string} */
-            reason: "unknown_repository" | "not_indexed";
+            /** @description New reasons may be added. */
+            reason: string;
         };
         OrphanReport: {
             /** @description Key of the report in the pkg-meta bucket. */
@@ -1915,6 +1917,7 @@ export interface components {
             occurred_at: string;
             actor: string;
             remote_addr?: string;
+            /** @description Audited action such as `login`, `token_create` or `repository_update`. New actions are added with new features. */
             action: string;
             repository?: string;
             path?: string;
