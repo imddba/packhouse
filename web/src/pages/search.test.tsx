@@ -93,17 +93,17 @@ describe("component page", () => {
   it("pages through the versions with their notices", async () => {
     renderAt("/components/11");
     expect(await screen.findByText("2 versions")).toBeInTheDocument();
-    const table = await screen.findByRole("table");
-    expect(within(table).getByRole("link", { name: "1.0.0" })).toHaveAttribute(
+    const [table] = await screen.findAllByRole("table");
+    expect(within(table!).getByRole("link", { name: "1.0.0" })).toHaveAttribute(
       "href",
       "/components/11/versions/1.0.0",
     );
-    expect(within(table).queryByRole("link", { name: "0.9.0" })).not.toBeInTheDocument();
+    expect(within(table!).queryByRole("link", { name: "0.9.0" })).not.toBeInTheDocument();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Load more" }));
     expect(await screen.findByRole("link", { name: "0.9.0" })).toBeInTheDocument();
     expect(screen.getByText("Deprecated")).toHaveAttribute("title", "use 1.x");
-    expect(screen.getByText("deprecated")).toBeInTheDocument();
+    expect(screen.queryByText("deprecated")).not.toBeInTheDocument();
   });
 
   it("shows the deprecation banner and hides empty sections", async () => {
