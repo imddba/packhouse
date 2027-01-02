@@ -261,7 +261,7 @@ func (c *componentView) versionSummary(v engine.VersionSummary, latest engine.Ve
 	out.Prerelease = c.prerelease(v.Version.Version)
 	if c.details != nil {
 		if n := c.details.VersionNotice(v.Version, latest); n != nil {
-			out.Notice = &gen.VersionNotice{Kind: gen.VersionNoticeKind(n.Kind), Message: n.Message}
+			out.Notice = &gen.VersionNotice{Kind: string(n.Kind), Message: n.Message}
 		}
 	}
 	return out

@@ -243,7 +243,7 @@
     "readme": "README（{{version}}）",
     "readmeTruncated": "README 超过 256 KiB，只显示开头部分。",
     "prerelease": "预发布",
-    "notice": { "deprecated": "已弃用", "retracted": "已撤回" },
+    "notice": { "deprecated": "已弃用", "retracted": "已撤回", "other": "提示" },
     "about": "概况",
     "license": "许可证",
     "homepage": "主页",

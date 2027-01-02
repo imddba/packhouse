@@ -5,7 +5,14 @@ info:
   description: |
     Management API of the Packhouse package platform. Portal sessions authenticate with the
     session cookie; automation authenticates with a `pkg_` token as a Bearer credential.
-    Administrative operations require the caller to hold an administrator role.
+    Administrative operations require the caller to hold an administrator role; a token used for
+    them must carry the write and delete scopes and must not be limited to repositories.
+
+    Sets of values that grow as the platform gains features (error codes, version notice kinds,
+    webhook event types, token scopes, orphan reasons) are declared with `x-extensible-enum`
+    instead of `enum`: the listed values are the ones known today, and clients must accept values
+    they do not know. Format names, job names and audit actions are plain strings for the same
+    reason.
 servers:
   - url: /api/v1
 security:
@@ -1138,7 +1145,8 @@ components:
   schemas:
     ErrorCode:
       type: string
-      enum:
+      description: Stable error code. New codes may be added; treat an unknown code like its HTTP status.
+      x-extensible-enum:
         - not_found
         - conflict
         - invalid_argument
@@ -1215,7 +1223,7 @@ components:
         version: { type: string }
         commit: { type: string }
         base_url: { type: string }
-        formats: { type: array, items: { type: string } }
+        formats: { type: array, description: Format names served by this instance. New formats are added as plain strings; other format fields use the same names., items: { type: string } }
         password_min_length: { type: integer }
         login_methods: { $ref: "#/components/schemas/LoginMethods" }
         oidc_display_name:
@@ -1518,7 +1526,10 @@ components:
       type: object
       required: [kind, message]
       properties:
-        kind: { type: string, enum: [deprecated, retracted] }
+        kind:
+          type: string
+          description: New kinds may be added as formats are added, such as yanked versions; show an unknown kind with its message.
+          x-extensible-enum: [deprecated, retracted]
         message: { type: string }
     ComponentDetail:
       allOf:
@@ -1564,7 +1575,8 @@ components:
             can_delete: { type: boolean }
     TokenScope:
       type: string
-      enum: [read, write, delete]
+      description: The server rejects scopes it does not know when a token is created; new scopes may be added.
+      x-extensible-enum: [read, write, delete]
     TokenInput:
       type: object
       required: [name, scopes]
@@ -1703,7 +1715,8 @@ components:
         items: { type: array, items: { $ref: "#/components/schemas/Namespace" } }
     WebhookEventType:
       type: string
-      enum: [asset.published, asset.deleted, asset.restored, asset.purged, version.purged]
+      description: The server rejects event types it does not know when a webhook is saved; new event types may be added.
+      x-extensible-enum: [asset.published, asset.deleted, asset.restored, asset.purged, version.purged]
     WebhookInput:
       type: object
       required: [name, url, events]
@@ -1763,7 +1776,7 @@ components:
       type: object
       required: [name, schedule, running, last_items, last_duration_ms, last_summary]
       properties:
-        name: { type: string }
+        name: { type: string, description: "Job name such as `recycle` or `orphan_scan`. New jobs are added with new features; list them with GET /jobs." }
         schedule: { type: string, description: "When the job runs, such as `every 1h0m0s`, `daily at 03:00 Local` or `on demand`." }
         running: { type: boolean }
         owner: { type: string, description: Replica holding the lease while the job runs. }
@@ -1803,7 +1816,10 @@ components:
         key: { type: string }
         size: { type: integer, format: int64 }
         last_modified: { type: string, format: date-time }
-        reason: { type: string, enum: [unknown_repository, not_indexed] }
+        reason:
+          type: string
+          description: New reasons may be added.
+          x-extensible-enum: [unknown_repository, not_indexed]
     OrphanReport:
       type: object
       required: [key, generated_at, buckets, scanned, orphans, orphan_bytes, truncated, items]
@@ -2055,7 +2071,7 @@ components:
         occurred_at: { type: string, format: date-time }
         actor: { type: string }
         remote_addr: { type: string }
-        action: { type: string }
+        action: { type: string, description: "Audited action such as `login`, `token_create` or `repository_update`. New actions are added with new features." }
         repository: { type: string }
         path: { type: string }
         result: { type: string }

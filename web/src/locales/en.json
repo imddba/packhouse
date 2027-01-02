@@ -247,7 +247,7 @@
     "readme": "README ({{version}})",
     "readmeTruncated": "The README is longer than 256 KiB; only its beginning is shown.",
     "prerelease": "Pre-release",
-    "notice": { "deprecated": "Deprecated", "retracted": "Retracted" },
+    "notice": { "deprecated": "Deprecated", "retracted": "Retracted", "other": "Notice" },
     "about": "About",
     "license": "License",
     "homepage": "Homepage",
