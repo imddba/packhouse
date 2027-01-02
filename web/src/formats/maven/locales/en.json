@@ -65,12 +65,14 @@
       }
     },
     "metadata": {
-      "intro": "Maven repositories have no README, so the package page shows what the main POM (the one without a classifier) declares:",
+      "intro": "The package page shows what the main POM (the one without a classifier) declares:",
       "items": {
         "description": "<code>description</code>, or <code>name</code> when it differs from the artifactId;",
         "url": "<code>url</code> as the homepage, <code>licenses</code> by name;",
         "scm": "<code>scm/url</code>, or <code>scm/connection</code>, as the source repository;",
+        "developers": "<code>developers</code> as the authors (name, or id when there is no name, with the email);",
         "dependencies": "<code>dependencies</code> with their scope and optional flag.",
+        "readme": "README: <code>README.md</code> (or README.markdown, README, README.txt) at the root of the main jar, or under <code>META-INF/</code>, for example from <code>src/main/resources/META-INF/README.md</code>. Relative links point to the <code>scm</code> repository. Without one the page shows only the POM metadata.",
         "properties": "<code>${…}</code> properties defined in the same POM are resolved. Values that only a parent POM defines are not, and URLs that stay unresolved are left empty."
       }
     },

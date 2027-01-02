@@ -85,6 +85,8 @@ const details = (version: string): Schemas["VersionDetails"] => ({
     { name: "org.slf4j:slf4j-api", version: "2.0.9" },
     { name: "junit:junit", version: "4.13.2", scope: "test" },
   ],
+  keywords: ["logging", "demo"],
+  authors: ["Ann Lee <ann@example.com>"],
 });
 
 export const asset = (path: string, id = 1): Schemas["Asset"] => ({

@@ -668,8 +668,12 @@ func (a *Adapter) putCoordinates(ctx context.Context, req engine.PutRequest, mp 
 		req.Body = io.TeeReader(req.Body, pom)
 	}
 	asset, err := a.eng.Put(ctx, req)
-	if err == nil && pom != nil {
+	switch {
+	case err != nil:
+	case pom != nil:
 		a.recordPOM(ctx, req.Repo, asset, pom)
+	case isMainJar(mp.Coord):
+		a.recordJar(ctx, req.Repo, asset)
 	}
 	return asset, err
 }

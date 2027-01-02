@@ -58,7 +58,9 @@ write_module() {
   a="$(artifact "$i")"
   pkg="$(package_name "$i")"
   cls="$(class_name "$i")"
-  mkdir -p "$dir/src/main/java/${pkg//.//}"
+  mkdir -p "$dir/src/main/java/${pkg//.//}" "$dir/src/main/resources/META-INF"
+  try_readme "$dir/src/main/resources/META-INF/README.md" "$group_id:$a" "$v" xml \
+    "<dependency><groupId>$group_id</groupId><artifactId>$a</artifactId><version>$v</version></dependency>"
   cat >"$dir/pom.xml" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0">

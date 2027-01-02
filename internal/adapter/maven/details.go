@@ -1,11 +1,13 @@
 package maven
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/xml"
 	"errors"
 	"io"
+	"path"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -74,6 +76,11 @@ type pomDocument struct {
 		URL        string `xml:"url"`
 		Connection string `xml:"connection"`
 	} `xml:"scm"`
+	Developers []struct {
+		ID    string `xml:"id"`
+		Name  string `xml:"name"`
+		Email string `xml:"email"`
+	} `xml:"developers>developer"`
 	Properties   pomProperties   `xml:"properties"`
 	Dependencies []pomDependency `xml:"dependencies>dependency"`
 }
@@ -117,6 +124,20 @@ func ParsePOM(data []byte) (model.VersionDetails, error) {
 		}
 	}
 	d.License = strings.Join(licenses, ", ")
+	for _, dev := range doc.Developers {
+		name, email := resolve(dev.Name), resolve(dev.Email)
+		if name == "" {
+			name = resolve(dev.ID)
+		}
+		switch {
+		case name != "" && email != "":
+			d.Authors = append(d.Authors, name+" <"+email+">")
+		case name != "":
+			d.Authors = append(d.Authors, name)
+		case email != "":
+			d.Authors = append(d.Authors, email)
+		}
+	}
 	if scm := strings.TrimSpace(resolve(doc.SCM.URL)); scm != "" {
 		d.RepositoryURL = repositoryURL(scm)
 	}
@@ -208,14 +229,120 @@ func isMainPOM(c Coord) bool {
 	return c.Extension == "pom" && c.Classifier == ""
 }
 
+func isMainJar(c Coord) bool {
+	return c.Extension == "jar" && c.Classifier == ""
+}
+
+func jarReadmeRank(name string) int {
+	dir, file := path.Split(name)
+	rank := 0
+	switch strings.ToLower(file) {
+	case "readme.md", "readme.markdown":
+		rank = 1
+	case "readme", "readme.txt":
+		rank = 2
+	default:
+		return 0
+	}
+	switch dir {
+	case "":
+		return rank
+	case "META-INF/":
+		return rank + 2
+	}
+	return 0
+}
+
+func JarReadme(r io.ReaderAt, size int64) ([]byte, error) {
+	zr, err := zip.NewReader(r, size)
+	if err != nil {
+		return nil, err
+	}
+	var best *zip.File
+	bestRank := 0
+	for _, f := range zr.File {
+		if rank := jarReadmeRank(f.Name); rank != 0 && (bestRank == 0 || rank < bestRank) {
+			best, bestRank = f, rank
+		}
+	}
+	if best == nil {
+		return nil, nil
+	}
+	rc, err := best.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rc.Close() }()
+	return io.ReadAll(io.LimitReader(rc, pkgmeta.MaxReadme+1))
+}
+
+type mainFiles struct {
+	pom *engine.Asset
+	jar *engine.Asset
+}
+
+func newer(cur *engine.Asset, f *engine.Asset) bool {
+	return cur == nil || f.CreatedAt.After(cur.CreatedAt) || (f.CreatedAt.Equal(cur.CreatedAt) && f.Path > cur.Path)
+}
+
+func (a *Adapter) mainFiles(ctx context.Context, versionID int64) (mainFiles, error) {
+	files, err := a.eng.Store().ListVersionFiles(ctx, versionID, maxPOMFiles)
+	if err != nil {
+		return mainFiles{}, err
+	}
+	var out mainFiles
+	for i := range files {
+		mp, err := Parse(files[i].Path)
+		if err != nil || mp.Kind != KindArtifact {
+			continue
+		}
+		switch {
+		case isMainPOM(mp.Coord) && newer(out.pom, &files[i]):
+			out.pom = &files[i]
+		case isMainJar(mp.Coord) && newer(out.jar, &files[i]):
+			out.jar = &files[i]
+		}
+	}
+	return out, nil
+}
+
+func (a *Adapter) details(ctx context.Context, repo engine.Repository, pom []byte, jar *engine.Asset) (model.VersionDetails, error) {
+	d, err := ParsePOM(pom)
+	if err != nil || jar == nil {
+		return d, err
+	}
+	readme, err := JarReadme(a.eng.AssetReaderAt(ctx, repo, *jar), jar.Size)
+	if err != nil || len(readme) == 0 {
+		return d, nil
+	}
+	r := pkgmeta.RenderReadme(readme, d.RepositoryURL, "")
+	d.ReadmeHTML, d.ReadmeTruncated = r.HTML, r.Truncated
+	return d, nil
+}
+
 func (a *Adapter) recordPOM(ctx context.Context, repo engine.Repository, asset engine.Asset, c *capture) {
 	if asset.VersionID == nil || c.overflow {
 		return
 	}
 	data := c.buf.Bytes()
-	_ = a.eng.RecordDetails(ctx, repo, *asset.VersionID, func(context.Context) (model.VersionDetails, error) {
-		return ParsePOM(data)
+	_ = a.eng.RecordDetails(ctx, repo, *asset.VersionID, func(ctx context.Context) (model.VersionDetails, error) {
+		files, err := a.mainFiles(ctx, *asset.VersionID)
+		if err != nil {
+			return model.VersionDetails{}, err
+		}
+		return a.details(ctx, repo, data, files.jar)
 	})
+}
+
+func (a *Adapter) recordJar(ctx context.Context, repo engine.Repository, asset engine.Asset) {
+	if asset.VersionID == nil {
+		return
+	}
+	files, err := a.mainFiles(ctx, *asset.VersionID)
+	if err != nil || files.pom == nil {
+		return
+	}
+	_ = a.recordFrom(ctx, repo, *asset.VersionID, files)
 }
 
 func hasPreQualifier(items listItem) bool {
@@ -244,25 +371,19 @@ func (a *Adapter) VersionNotice(model.Version, model.VersionDetails) *format.Not
 }
 
 func (a *Adapter) RefreshDetails(ctx context.Context, repo model.Repository, v model.Version) error {
-	files, err := a.eng.Store().ListVersionFiles(ctx, v.ID, maxPOMFiles)
+	files, err := a.mainFiles(ctx, v.ID)
 	if err != nil {
 		return err
 	}
-	var pom *engine.Asset
-	for i, f := range files {
-		mp, err := Parse(f.Path)
-		if err != nil || mp.Kind != KindArtifact || !isMainPOM(mp.Coord) {
-			continue
-		}
-		if pom == nil || f.CreatedAt.After(pom.CreatedAt) || (f.CreatedAt.Equal(pom.CreatedAt) && f.Path > pom.Path) {
-			pom = &files[i]
-		}
-	}
-	if pom == nil {
+	if files.pom == nil {
 		return apperr.New(apperr.NotFound, "version "+v.Version+" has no POM")
 	}
-	return a.eng.RecordDetails(ctx, repo, v.ID, func(ctx context.Context) (model.VersionDetails, error) {
-		body, err := a.eng.OpenAsset(ctx, repo, *pom)
+	return a.recordFrom(ctx, repo, v.ID, files)
+}
+
+func (a *Adapter) recordFrom(ctx context.Context, repo model.Repository, versionID int64, files mainFiles) error {
+	return a.eng.RecordDetails(ctx, repo, versionID, func(ctx context.Context) (model.VersionDetails, error) {
+		body, err := a.eng.OpenAsset(ctx, repo, *files.pom)
 		if err != nil {
 			return model.VersionDetails{}, err
 		}
@@ -274,6 +395,6 @@ func (a *Adapter) RefreshDetails(ctx context.Context, repo model.Repository, v m
 		if len(data) > maxPOM {
 			return model.VersionDetails{}, errors.New("the POM is too large")
 		}
-		return ParsePOM(data)
+		return a.details(ctx, repo, data, files.jar)
 	})
 }

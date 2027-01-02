@@ -230,6 +230,13 @@ portal_check() {
       problems+=("$field is empty")
     fi
   done
+  for field in $PORTAL_LISTS; do
+    if grep -qF "\"$field\":[\"" "$cache/api.out"; then
+      present+=("$field")
+    else
+      problems+=("$field is empty")
+    fi
+  done
   versions="$(json_number version_count)"
   [ "${versions:-0}" -ge 2 ] || problems+=("$versions version(s), want at least 2")
   deps="$(grep -o '"dependencies":\[[^]]*\]' "$cache/api.out" | grep -o '"name":' | wc -l | tr -d ' ')"
@@ -261,6 +268,7 @@ for f in "${formats[@]}"; do
   PORTAL_REPOSITORY=""
   PORTAL_README=1
   PORTAL_FIELDS=""
+  PORTAL_LISTS=""
   # shellcheck source=/dev/null
   . "$dir/format.env"
   BASE_IMAGE="$(sed -n 's/^ARG BASE_IMAGE=//p' "$dir/Dockerfile" | head -n 1)"

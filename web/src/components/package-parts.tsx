@@ -2,6 +2,7 @@ import type { TFunction } from "i18next";
 import { ExternalLink, Flame, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 
 import type { Asset, Schemas } from "@/api/client";
 import { CopyButton } from "@/components/copy-button";
@@ -181,6 +182,28 @@ export function MetadataCard({ details, children }: { details?: VersionDetails; 
       <CardContent>
         <dl className="grid gap-3">
           {children}
+          {details?.authors?.length ? (
+            <Fact label={t("component.authors", { count: details.authors.length })}>
+              <ul className="grid gap-0.5 break-words">
+                {details.authors.map((a) => (
+                  <li key={a}>{a}</li>
+                ))}
+              </ul>
+            </Fact>
+          ) : null}
+          {details?.keywords?.length ? (
+            <Fact label={t("component.keywords")}>
+              <span className="flex flex-wrap gap-1">
+                {details.keywords.map((k) => (
+                  <Link key={k} to={`/search?q=${encodeURIComponent(k)}`}>
+                    <Badge variant="outline" className="hover:bg-accent">
+                      {k}
+                    </Badge>
+                  </Link>
+                ))}
+              </span>
+            </Fact>
+          ) : null}
           {details?.license ? <Fact label={t("component.license")}>{details.license}</Fact> : null}
           {homepage ? (
             <Fact label={t("component.homepage")}>

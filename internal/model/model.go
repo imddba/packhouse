@@ -236,6 +236,8 @@ type VersionDetails struct {
 	ReadmeHTML      string
 	ReadmeTruncated bool
 	Dependencies    []Dependency
+	Keywords        []string
+	Authors         []string
 	Deprecated      string
 	Retractions     []Retraction
 }

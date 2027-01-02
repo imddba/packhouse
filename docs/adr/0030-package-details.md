@@ -1,6 +1,6 @@
 # 0030 发布时提取包的元数据
 
-- 状态：已接受；`format.Details` 的 `Prerelease` 被 0062 去掉，预发布判断改用 `format.Versions` 的 `ReleaseType`；proxy 缓存不建包和版本记录一条在 1.0 保留，理由和门户的说明见 0065；Go 的描述改为取根包的包注释，见 0110
+- 状态：已接受；`format.Details` 的 `Prerelease` 被 0062 去掉，预发布判断改用 `format.Versions` 的 `ReleaseType`；proxy 缓存不建包和版本记录一条在 1.0 保留，理由和门户的说明见 0065；Go 的描述改为取根包的包注释，见 0110；Maven 另从主构件 jar 取 README，各格式提取 keywords 和作者，见 0111
 - 日期：2027-01-01
 
 ## 背景

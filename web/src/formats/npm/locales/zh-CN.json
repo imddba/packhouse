@@ -105,6 +105,7 @@
       "items": {
         "readme": "README：tarball 顶层的 <code>README.md</code>（或 README.markdown、README、README.txt）；tarball 里没有时使用清单的 <code>readme</code> 字段。",
         "fields": "package.json 的 <code>description</code>、<code>license</code>（字符串、对象或数组）、<code>homepage</code> 和 <code>repository</code>；monorepo 的 README 相对链接会拼上 <code>directory</code>。",
+        "people": "<code>keywords</code>（数组或逗号分隔的字符串）显示在包页面上；<code>author</code> 显示为作者，没有 author 时用 <code>maintainers</code>。",
         "dependencies": "依赖：<code>dependencies</code>、<code>peerDependencies</code>（peer）和 <code>optionalDependencies</code>（optional）。",
         "tags": "包页面显示 dist-tag，弃用信息显示在对应版本上。"
       }

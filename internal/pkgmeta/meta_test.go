@@ -74,3 +74,20 @@ func TestNormalize(t *testing.T) {
 		t.Fatalf("normalized dependencies = %d %+v %q", len(d.Dependencies), d.Dependencies[0], d.Deprecated)
 	}
 }
+
+func TestNormalizeKeywordsAndAuthors(t *testing.T) {
+	keywords := []string{" http ", "HTTP", "", strings.Repeat("k", MaxKeyword+5)}
+	for i := range MaxKeywords + 5 {
+		keywords = append(keywords, "kw"+strings.Repeat("x", i))
+	}
+	d := Normalize(model.VersionDetails{Keywords: keywords, Authors: []string{"Ann <ann@example.com>", "  ", "ann <ann@example.com>", "Bob\nSmith"}})
+	if len(d.Keywords) != MaxKeywords || d.Keywords[0] != "http" || len(d.Keywords[1]) != MaxKeyword {
+		t.Fatalf("keywords = %d %q", len(d.Keywords), d.Keywords[:2])
+	}
+	if len(d.Authors) != 2 || d.Authors[0] != "Ann <ann@example.com>" || d.Authors[1] != "Bob Smith" {
+		t.Fatalf("authors = %q", d.Authors)
+	}
+	if empty := Normalize(model.VersionDetails{}); empty.Keywords != nil || empty.Authors != nil {
+		t.Fatalf("empty = %+v", empty)
+	}
+}

@@ -1585,6 +1585,10 @@ export interface components {
             /** @description Deprecation message for the whole package declared by this version */
             deprecated: string;
             dependencies: components["schemas"]["Dependency"][];
+            /** @description Keywords the package declares, such as npm package.json keywords; at most 50. Absent when there are none. */
+            keywords?: string[];
+            /** @description Authors the package declares, such as the npm author or maintainers and the Maven developers, as "name <email>" or just a name or email; at most 20. Absent when there are none. */
+            authors?: string[];
         };
         VersionNotice: {
             /** @description New kinds may be added as formats are added, such as yanked versions; show an unknown kind with its message. */

@@ -287,7 +287,15 @@ func toVersionDetails(d engine.VersionDetails) gen.VersionDetails {
 	return gen.VersionDetails{
 		Description: d.Description, License: d.License, Homepage: d.Homepage, RepositoryUrl: d.RepositoryURL,
 		ReadmeHtml: d.ReadmeHTML, ReadmeTruncated: d.ReadmeTruncated, Deprecated: d.Deprecated, Dependencies: deps,
+		Keywords: listPtr(d.Keywords), Authors: listPtr(d.Authors),
 	}
+}
+
+func listPtr(items []string) *[]string {
+	if len(items) == 0 {
+		return nil
+	}
+	return &items
 }
 
 func (s *Server) GetComponent(w http.ResponseWriter, r *http.Request, id gen.ID) {
