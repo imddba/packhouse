@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "${PKG_URL:?}" "${PKG_TOKEN:?}" "${COUNT:?}" "${PUBLIC:?}" "${TRY_OUT:?}" "${TRY_CACHE:?}"
+: "${PKG_URL:?}" "${PKG_TOKEN:?}" "${COUNT:?}" "${PUBLIC:?}" "${TRY_OUT:?}" "${TRY_CACHE:?}" "${TRY_LIB:?}"
+# shellcheck source=dev/try/lib/readme.sh
+. "$TRY_LIB/readme.sh"
 command -v npm >/dev/null || { echo "npm is not installed" >&2; exit 1; }
 command -v node >/dev/null || { echo "node is not installed" >&2; exit 1; }
 
@@ -39,13 +41,38 @@ latest_version() {
   esac
 }
 
+write_manifest() {
+  local p="$1" name="$2" v="$3"
+  cat <<EOF
+{
+  "name": "$name",
+  "version": "$v",
+  "description": "$(try_description "$name" "$v")",
+  "keywords": ["packhouse", "make-try", "sample"],
+  "author": "Packhouse make try",
+  "license": "MIT",
+  "homepage": "https://example.com/packhouse-try/$p",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/example/packhouse-try.git",
+    "directory": "packages/$p"
+  },
+EOF
+  if [ "$PUBLIC" = 1 ]; then
+    printf '  "peerDependencies": { "is-number": "^7.0.0" },\n'
+    printf '  "peerDependenciesMeta": { "is-number": { "optional": true } },\n'
+  fi
+  printf '  "main": "index.js"\n}\n'
+}
+
 publish() {
   local i="$1" v="$2" p name dir
   p="$(pkg "$i")"
   name="$scope/$p"
   dir="$work/publish/$p-$v"
   mkdir -p "$dir"
-  printf '{\n  "name": "%s",\n  "version": "%s",\n  "main": "index.js",\n  "license": "UNLICENSED"\n}\n' "$name" "$v" >"$dir/package.json"
+  write_manifest "$p" "$name" "$v" >"$dir/package.json"
+  try_readme "$dir/README.md" "$name" "$v" sh "npm install $name@$v"
   printf 'module.exports = () => "%s %s";\n' "$name" "$v" >"$dir/index.js"
   echo "-- publishing $name@$v"
   (cd "$dir" && npm publish --registry "$publish_registry" >/dev/null)
