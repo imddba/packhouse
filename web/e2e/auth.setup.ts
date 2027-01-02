@@ -39,7 +39,9 @@ setup("log in and change the forced initial password", async ({ page, request })
     await page.getByRole("button", { name: "Change password" }).click();
   }
 
-  await expect(page).toHaveURL((url) => url.pathname === "/repositories");
+  await expect(page).toHaveURL((url) => url.pathname === "/");
+  await expect(page.getByRole("heading", { name: "Find and use internal packages", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "Repositories" }).click();
   await expect(page.getByRole("heading", { name: "Repositories", level: 1 })).toBeVisible();
   await expect(page.getByRole("link", { name: "Tokens" })).toBeVisible();
   await expect(page.getByRole("link", { name: "npm-hosted", exact: true })).toBeVisible();
