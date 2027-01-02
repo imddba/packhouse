@@ -82,7 +82,11 @@ func (s *Store) AcquireJobLease(ctx context.Context, a model.JobAcquire) (model.
 	ctx, cancel := s.ctx(ctx)
 	defer cancel()
 	due := ` AND (COALESCE(last_started_at, created_at) < ? OR requested_at IS NOT NULL OR last_result = 'stopped'
-		OR (last_started_at IS NOT NULL AND (last_finished_at IS NULL OR last_finished_at < last_started_at)))`
+		OR (last_started_at IS NOT NULL AND (last_finished_at IS NULL OR last_finished_at < last_started_at))`
+	if a.Eager {
+		due += ` OR last_started_at IS NULL`
+	}
+	due += `)`
 	args := []any{a.Owner, a.Until, a.Now, a.Now, a.Name, a.Now}
 	if a.Force {
 		due = ""

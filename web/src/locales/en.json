@@ -747,7 +747,8 @@
       "confirmDelete_other": "Delete {{count}} objects listed in the report? Each object is checked again first.",
       "deleted_one": "Deleted {{count}} object ({{size}}); {{kept}} kept because they are indexed now.",
       "deleted_other": "Deleted {{count}} objects ({{size}}); {{kept}} kept because they are indexed now."
-    }
+    },
+    "contentsPending": "Counting…"
   },
   "cleanup": {
     "link": "Cleanup policies of {{name}}",

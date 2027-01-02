@@ -38,6 +38,7 @@ type Schedule struct {
 	Weekly  bool
 	Weekday time.Weekday
 	Loc     *time.Location
+	Eager   bool
 }
 
 func (s Schedule) OnDemand() bool {
@@ -239,7 +240,7 @@ func (r *Runner) TryRun(ctx context.Context, name string) (bool, error) {
 	}
 	now := r.clock.Now()
 	lease, ok, err := r.store.AcquireJobLease(ctx, model.JobAcquire{
-		Name: name, Owner: r.node, Now: now, Until: now.Add(r.cfg.Lease), DueBefore: j.Schedule.DueBefore(now),
+		Name: name, Owner: r.node, Now: now, Until: now.Add(r.cfg.Lease), DueBefore: j.Schedule.DueBefore(now), Eager: j.Schedule.Eager,
 	})
 	if err != nil || !ok {
 		return false, err
@@ -303,6 +304,8 @@ func (r *Runner) Status(ctx context.Context) ([]Status, error) {
 		switch {
 		case l.RequestedAt != nil:
 			st.NextRun = l.RequestedAt
+		case j.Schedule.Eager && l.LastStartedAt == nil:
+			st.NextRun = &now
 		default:
 			st.NextRun = j.Schedule.Next(l.Started())
 		}

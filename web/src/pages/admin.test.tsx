@@ -14,6 +14,16 @@ describe("admin", () => {
     expect(screen.queryByRole("link", { name: "Admin" })).not.toBeInTheDocument();
   });
 
+  it("shows repository contents and which hosted repositories are not counted yet", async () => {
+    renderAt("/admin/repositories");
+    const releases = (await screen.findByRole("cell", { name: "maven-releases" })).closest("tr");
+    const snapshots = screen.getByRole("cell", { name: "maven-snapshots" }).closest("tr");
+    const central = screen.getByRole("cell", { name: "maven-central" }).closest("tr");
+    expect(within(releases as HTMLElement).getByText(/3 packages, 12 files/)).toBeInTheDocument();
+    expect(within(snapshots as HTMLElement).getByText("Counting…")).toBeInTheDocument();
+    expect(within(central as HTMLElement).queryByText("Counting…")).not.toBeInTheDocument();
+  });
+
   it("creates a hosted repository", async () => {
     const { router } = renderAt("/admin/repositories");
     const user = userEvent.setup();

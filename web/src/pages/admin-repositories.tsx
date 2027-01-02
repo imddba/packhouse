@@ -64,7 +64,9 @@ export function AdminRepositoriesPage() {
                             count: r.stats.files,
                             size: formatBytes(r.stats.bytes),
                           })
-                        : "-"}
+                        : r.type === "hosted"
+                          ? t("jobs.contentsPending")
+                          : "-"}
                     </TableCell>
                     <TableCell className="text-right">
                       {r.type === "group" ? null : (
