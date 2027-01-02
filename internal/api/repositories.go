@@ -759,7 +759,7 @@ func (s *Server) UploadToRepository(w http.ResponseWriter, r *http.Request, name
 	}
 	res, err := up.PortalUpload(ctx, repo, p, multipart.NewReader(r.Body, params["boundary"]))
 	if err != nil {
-		s.auth.Audit(ctx, auth.AuditEntry{Actor: p.Name(), RemoteAddr: remoteAddr(r), Action: "upload", Repository: repo.Name, Result: "failure", Details: map[string]any{"error": apperr.MessageOf(err)}})
+		s.auth.Audit(ctx, auth.AuditEntry{Actor: p.Name(), RemoteAddr: remoteAddr(r), Action: "upload", Repository: repo.Name, Result: "failure", Details: failureDetails(err)})
 		s.fail(w, r, err)
 		return
 	}

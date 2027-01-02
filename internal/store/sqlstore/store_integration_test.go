@@ -258,7 +258,7 @@ func TestClosedStoreReturnsInternalErrors(t *testing.T) {
 		"CreateGrant":        func(ctx context.Context) error { _, err := st.CreateGrant(ctx, model.Grant{Subject: "s"}); return err },
 		"DeleteGrant":        func(ctx context.Context) error { return st.DeleteGrant(ctx, 1) },
 		"InsertAudit":        func(ctx context.Context) error { return st.InsertAudit(ctx, model.AuditEntry{Actor: "a"}) },
-		"ListAudit":          func(ctx context.Context) error { _, err := st.ListAudit(ctx, "", 10); return err },
+		"ListAudit":          func(ctx context.Context) error { _, err := st.ListAudit(ctx, model.AuditQuery{Limit: 10}); return err },
 	}
 	for name, call := range calls {
 		t.Run(name, func(t *testing.T) {

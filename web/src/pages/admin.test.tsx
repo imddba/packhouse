@@ -272,8 +272,44 @@ describe("admin", () => {
     });
     renderAt("/admin");
     await userEvent.setup().click(await screen.findByRole("link", { name: "Audit log" }));
-    expect(await screen.findByText("upload")).toBeInTheDocument();
+    expect(await screen.findByRole("cell", { name: "Upload" })).toBeInTheDocument();
     expect(screen.getByText("maven-releases / a/b.jar")).toBeInTheDocument();
-    expect(screen.getByText("failure")).toBeInTheDocument();
+    expect(screen.getByText("Failure", { selector: "td span" })).toBeInTheDocument();
+  });
+
+  it("filters the audit log, expands details and exports the filtered range", async () => {
+    db.audit.push(
+      {
+        occurred_at: "2026-12-31T11:00:00Z",
+        actor: "bob",
+        action: "upload",
+        repository: "maven-releases",
+        result: "failure",
+        details: { code: "conflict", reason: "file already exists", request_id: "req-42", extra: 1 },
+      },
+      { occurred_at: "2026-12-30T11:00:00Z", actor: "bob", action: "future_action", result: "success" },
+    );
+    const { router } = renderAt("/admin/audit");
+    const user = userEvent.setup();
+    expect(await screen.findByText("future_action")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Actor"), "bob");
+    await user.selectOptions(screen.getByLabelText("Result"), "failure");
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    await waitFor(() => expect(screen.queryByText("future_action")).not.toBeInTheDocument());
+    expect(router.state.location.search).toBe("?actor=bob&result=failure");
+    expect(db.requests.some((r) => r.path.startsWith("/api/v1/audit?actor=bob&result=failure"))).toBe(true);
+    expect(screen.getByRole("link", { name: "Export CSV" })).toHaveAttribute(
+      "href",
+      "http://localhost:3000/api/v1/audit/export?actor=bob&result=failure",
+    );
+    await user.click(screen.getByRole("button", { name: "Show details" }));
+    expect(screen.getByText("file already exists")).toBeInTheDocument();
+    expect(screen.getByText("req-42")).toBeInTheDocument();
+    expect(screen.getByText(/"extra": 1/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Hide details" }));
+    expect(screen.queryByText("req-42")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Reset" }));
+    expect(await screen.findByText("future_action")).toBeInTheDocument();
+    expect(router.state.location.search).toBe("");
   });
 });

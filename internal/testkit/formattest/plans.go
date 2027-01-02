@@ -29,13 +29,18 @@ const (
 	fillVersions     = 1
 	fillFiles        = 2
 	fillProxyEntries = 40000
+	fillAuditEntries = 30000
 	fillBatch        = 500
 	largeTableRows   = 1000
 	maxRowsRead      = 1000
 )
 
 var largeTables = map[string]bool{
-	"package": true, "version": true, "version_details": true, "asset": true, "directory": true, "proxy_entry": true,
+	"package": true, "version": true, "version_details": true, "asset": true, "directory": true, "proxy_entry": true, "audit_log": true,
+}
+
+func isLarge(rel string) bool {
+	return largeTables[rel] || strings.HasPrefix(rel, "audit_log_")
 }
 
 type planScenario struct {
@@ -78,6 +83,14 @@ var planScenarios = []planScenario{
 	{"search", "by checksum", func(t *testing.T, s *planSuite) {
 		s.api(t, "/api/v1/components?checksum="+s.fillSHA256)
 	}},
+	{"audit", "newest entries", func(t *testing.T, s *planSuite) { s.api(t, "/api/v1/audit") }},
+	{"audit", "by actor", func(t *testing.T, s *planSuite) { s.api(t, "/api/v1/audit?actor=fill-user-7") }},
+	{"audit", "by action", func(t *testing.T, s *planSuite) { s.api(t, "/api/v1/audit?action=fill-action-3") }},
+	{"audit", "by repository", func(t *testing.T, s *planSuite) { s.api(t, "/api/v1/audit?repository=fill-repo-5") }},
+	{"audit", "failures", func(t *testing.T, s *planSuite) { s.api(t, "/api/v1/audit?result=failure") }},
+	{"audit", "time range", func(t *testing.T, s *planSuite) { s.auditRange(t) }},
+	{"audit", "next page", func(t *testing.T, s *planSuite) { s.auditNextPage(t) }},
+	{"audit", "CSV export of failures", func(t *testing.T, s *planSuite) { s.api(t, "/api/v1/audit/export?result=failure") }},
 	{"browse", "package page", func(t *testing.T, s *planSuite) { s.api(t, fmt.Sprintf("/api/v1/components/%d", s.componentID(t))) }},
 	{"browse", "version list", func(t *testing.T, s *planSuite) {
 		s.api(t, fmt.Sprintf("/api/v1/components/%d/versions", s.componentID(t)))
@@ -144,6 +157,7 @@ func Plans(t *testing.T, fx Fixture) {
 	fill := newFiller(t, db, driver, env.Clock.Now())
 	s.fillSHA256 = fill.hosted(s.repoID(t, s.hosted))
 	fill.proxy(s.repoID(t, s.proxy))
+	fill.audit()
 	fill.analyze()
 	canary := capturedQuery{sql: "SELECT id FROM asset WHERE size > ?", vars: []any{0}}
 	if driver == sqlstore.Postgres {
@@ -239,6 +253,25 @@ func (s *planSuite) browseNextPage(t *testing.T) {
 		t.Fatalf("browse first page: status %d %+v", status, page)
 	}
 	s.api(t, "/api/v1/repositories/"+s.hosted+"/browse?path=fill&limit=50&cursor="+url.QueryEscape(page.NextCursor))
+}
+
+func (s *planSuite) auditRange(t *testing.T) {
+	t.Helper()
+	now := s.env.Clock.Now()
+	since := url.QueryEscape(now.Add(-50 * time.Hour).Format(time.RFC3339))
+	until := url.QueryEscape(now.Add(-48 * time.Hour).Format(time.RFC3339))
+	s.api(t, "/api/v1/audit?since="+since+"&until="+until)
+}
+
+func (s *planSuite) auditNextPage(t *testing.T) {
+	t.Helper()
+	var page struct {
+		NextCursor string `json:"next_cursor"`
+	}
+	if status := s.admin.JSON(http.MethodGet, "/api/v1/audit?action=fill-action-3&limit=100", nil, &page); status != http.StatusOK || page.NextCursor == "" {
+		t.Fatalf("audit first page: status %d %+v", status, page)
+	}
+	s.api(t, "/api/v1/audit?action=fill-action-3&limit=100&cursor="+url.QueryEscape(page.NextCursor))
 }
 
 func (s *planSuite) componentID(t *testing.T) int64 {
@@ -406,7 +439,7 @@ func postgresRead(node any, most *int, detail *string) {
 		}
 	case map[string]any:
 		rel, _ := n["Relation Name"].(string)
-		if largeTables[rel] {
+		if isLarge(rel) {
 			rows, _ := n["Actual Rows"].(float64)
 			removed, _ := n["Rows Removed by Filter"].(float64)
 			recheck, _ := n["Rows Removed by Index Recheck"].(float64)
@@ -453,7 +486,7 @@ func postgresScans(node any, limited bool, out *[]string) {
 		switch {
 		case kind == "Limit":
 			limited = true
-		case !largeTables[rel]:
+		case !isLarge(rel):
 		case kind == "Seq Scan":
 			*out = append(*out, "Seq Scan on "+rel)
 		case strings.HasSuffix(kind, "Index Scan") && !cond && !limited:
@@ -623,6 +656,22 @@ func (f *filler) proxy(repoID int64) {
 		entries = append(entries, []any{repoID, p, hashOf(p), false, int64(100), fmt.Sprintf("%064x", i), f.now, f.now, f.now, f.now})
 	}
 	f.insert("proxy_entry", []string{"repository_id", "path", "path_hash", "mutable", "size", "sha256", "fetched_at", "last_downloaded_at", "created_at", "updated_at"}, entries)
+}
+
+func (f *filler) audit() {
+	f.t.Helper()
+	rows := make([][]any, 0, fillAuditEntries)
+	for i := 0; i < fillAuditEntries; i++ {
+		result := "success"
+		if i%300 == 0 {
+			result = "failure"
+		}
+		rows = append(rows, []any{
+			f.now.Add(-time.Duration(i) * time.Minute), fmt.Sprintf("fill-user-%d", i%400), fmt.Sprintf("fill-action-%d", i%100),
+			fmt.Sprintf("fill-repo-%d", i%200), fmt.Sprintf("fill/pkg-%d", i), result, "{}",
+		})
+	}
+	f.insert("audit_log", []string{"occurred_at", "actor", "action", "repository", "path", "result", "details"}, rows)
 }
 
 func (f *filler) analyze() {

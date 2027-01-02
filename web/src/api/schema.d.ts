@@ -875,8 +875,34 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Audit log, newest first. Requires the platform administrator role. */
+        /**
+         * Audit log, newest first. Requires the platform administrator role.
+         * @description Filters combine with AND. The cursor is only valid with the same filters it was
+         *     returned for.
+         */
         get: operations["listAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/audit/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Audit log entries matching the filters as CSV, newest first. Requires the platform administrator role.
+         * @description The response is streamed and holds at most 100000 entries; narrow the time range to
+         *     export more. Columns: occurred_at, actor, remote_addr, action, repository, path, result,
+         *     request_id, details (the details object as JSON).
+         */
+        get: operations["exportAudit"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2110,7 +2136,13 @@ export interface components {
             action: string;
             repository?: string;
             path?: string;
+            /** @description `success` or `failure`. */
             result: string;
+            /**
+             * @description Action-specific facts. Entries written while serving a request carry `request_id`,
+             *     the value of the `X-Request-Id` response header; failures carry `code` and `reason`
+             *     where known.
+             */
             details?: {
                 [key: string]: unknown;
             };
@@ -2137,6 +2169,18 @@ export interface components {
         Cursor: string;
         Limit: number;
         VersionName: string;
+        /** @description Only entries of this user name, exact match. */
+        AuditActor: string;
+        /** @description Only entries of this action, such as `upload`. */
+        AuditAction: string;
+        /** @description Only entries about this repository. */
+        AuditRepository: string;
+        /** @description Only entries with this result, such as `success` or `failure`. */
+        AuditResult: string;
+        /** @description Only entries at or after this time. */
+        AuditSince: string;
+        /** @description Only entries before this time. */
+        AuditUntil: string;
     };
     requestBodies: never;
     headers: never;
@@ -3552,6 +3596,18 @@ export interface operations {
             query?: {
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
+                /** @description Only entries of this user name, exact match. */
+                actor?: components["parameters"]["AuditActor"];
+                /** @description Only entries of this action, such as `upload`. */
+                action?: components["parameters"]["AuditAction"];
+                /** @description Only entries about this repository. */
+                repository?: components["parameters"]["AuditRepository"];
+                /** @description Only entries with this result, such as `success` or `failure`. */
+                result?: components["parameters"]["AuditResult"];
+                /** @description Only entries at or after this time. */
+                since?: components["parameters"]["AuditSince"];
+                /** @description Only entries before this time. */
+                until?: components["parameters"]["AuditUntil"];
             };
             header?: never;
             path?: never;
@@ -3566,6 +3622,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    exportAudit: {
+        parameters: {
+            query?: {
+                /** @description Only entries of this user name, exact match. */
+                actor?: components["parameters"]["AuditActor"];
+                /** @description Only entries of this action, such as `upload`. */
+                action?: components["parameters"]["AuditAction"];
+                /** @description Only entries about this repository. */
+                repository?: components["parameters"]["AuditRepository"];
+                /** @description Only entries with this result, such as `success` or `failure`. */
+                result?: components["parameters"]["AuditResult"];
+                /** @description Only entries at or after this time. */
+                since?: components["parameters"]["AuditSince"];
+                /** @description Only entries before this time. */
+                until?: components["parameters"]["AuditUntil"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
                 };
             };
             default: components["responses"]["Error"];

@@ -67,6 +67,17 @@ type Grant struct {
 	CreatedAt        time.Time
 }
 
+type AuditQuery struct {
+	Actor      string
+	Action     string
+	Repository string
+	Result     string
+	Since      time.Time
+	Until      time.Time
+	Cursor     string
+	Limit      int
+}
+
 type AuditEntry struct {
 	OccurredAt time.Time
 	Actor      string

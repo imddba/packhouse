@@ -310,7 +310,7 @@ func TestGrantsAndAudit(t *testing.T) {
 	cursor := ""
 	pages := 0
 	for {
-		page, err := st.ListAudit(ctx, cursor, 2)
+		page, err := st.ListAudit(ctx, model.AuditQuery{Cursor: cursor, Limit: 2})
 		testkit.NoErr(t, err, "list audit")
 		pages++
 		for _, e := range page.Items {
@@ -327,14 +327,63 @@ func TestGrantsAndAudit(t *testing.T) {
 	if strings.Join(paths, ",") != "p4,p3,p2,p1,p0" || pages != 3 {
 		t.Fatalf("audit %v over %d pages", paths, pages)
 	}
-	first, err := st.ListAudit(ctx, "", 0)
+	first, err := st.ListAudit(ctx, model.AuditQuery{})
 	testkit.NoErr(t, err, "list default")
 	if len(first.Items) != 5 || first.Items[0].Details["n"] != float64(4) || len(first.Items[1].Details) != 0 || !first.Items[0].OccurredAt.Equal(clk.Now()) {
 		t.Fatalf("default audit page: %+v", first.Items)
 	}
 
-	_, err = st.ListAudit(ctx, "%%%", 10)
+	_, err = st.ListAudit(ctx, model.AuditQuery{Cursor: "%%%", Limit: 10})
 	wantCode(t, err, apperr.Invalid)
-	_, err = st.ListAudit(ctx, "bm90LWEtbnVtYmVy", 10)
+	_, err = st.ListAudit(ctx, model.AuditQuery{Cursor: "bm90LWEtbnVtYmVy", Limit: 10})
 	wantCode(t, err, apperr.Invalid)
+	_, err = st.ListAudit(ctx, model.AuditQuery{Cursor: "MTox", Limit: 10})
+	if err != nil {
+		t.Fatalf("well-formed cursor: %v", err)
+	}
+
+	same := clk.Now()
+	for i, e := range []model.AuditEntry{
+		{Actor: "bob", Action: "login", Result: "failure"},
+		{Actor: "bob", Action: "upload", Repository: "snapshots", Result: "success"},
+		{Actor: "carol", Action: "upload", Repository: "snapshots", Result: "failure"},
+		{Actor: "carol", Action: "upload", Repository: "snapshots", Result: "failure"},
+	} {
+		e.OccurredAt = same
+		e.Path = "q" + string(rune('0'+i))
+		testkit.NoErr(t, st.InsertAudit(ctx, e), "filtered audit %d", i)
+	}
+	collect := func(q model.AuditQuery) []string {
+		t.Helper()
+		var out []string
+		for {
+			page, err := st.ListAudit(ctx, q)
+			testkit.NoErr(t, err, "list audit %+v", q)
+			for _, e := range page.Items {
+				out = append(out, e.Path)
+			}
+			if page.NextCursor == "" {
+				return out
+			}
+			q.Cursor = page.NextCursor
+		}
+	}
+	for name, c := range map[string]struct {
+		q    model.AuditQuery
+		want string
+	}{
+		"actor":           {model.AuditQuery{Actor: "bob"}, "q1,q0"},
+		"action":          {model.AuditQuery{Action: "upload", Limit: 1}, "q3,q2,q1,p4,p3,p2,p1,p0"},
+		"repository":      {model.AuditQuery{Repository: "snapshots", Limit: 1}, "q3,q2,q1"},
+		"result":          {model.AuditQuery{Result: "failure", Limit: 2}, "q3,q2,q0"},
+		"combined":        {model.AuditQuery{Actor: "carol", Result: "failure"}, "q3,q2"},
+		"since":           {model.AuditQuery{Since: same.Add(-time.Second), Limit: 3}, "q3,q2,q1,q0,p4,p3"},
+		"until":           {model.AuditQuery{Until: same.Add(-time.Second)}, "p2,p1,p0"},
+		"since and until": {model.AuditQuery{Since: same.Add(-3 * time.Second), Until: same}, "p3,p2,p1"},
+		"nothing":         {model.AuditQuery{Actor: "nobody"}, ""},
+	} {
+		if got := strings.Join(collect(c.q), ","); got != c.want {
+			t.Errorf("%s: %s, want %s", name, got, c.want)
+		}
+	}
 }

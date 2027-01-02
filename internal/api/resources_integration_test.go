@@ -3,7 +3,11 @@
 package api_test
 
 import (
+	"bytes"
+	"encoding/csv"
+	"mime/multipart"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -11,6 +15,7 @@ import (
 
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/testkit"
+	"example.com/packhouse/internal/testkit/apptest"
 )
 
 type componentSummary struct {
@@ -507,4 +512,68 @@ func TestAuditEndpointPagination(t *testing.T) {
 		t.Fatalf("audit entries = %+v", all)
 	}
 	expectError(t, admin, http.MethodGet, "/api/v1/audit?cursor=%25%25", nil, http.StatusBadRequest, apperr.Invalid)
+}
+
+func TestAuditFiltersExportAndFailureDetails(t *testing.T) {
+	env, clk := newEnv(t)
+	admin := env.Admin(t)
+	user, _ := newUser(t, env, admin, "exporter")
+	var buf bytes.Buffer
+	form := multipart.NewWriter(&buf)
+	_ = form.WriteField("bogus", "x")
+	_ = form.Close()
+	status, _, header := admin.Do(http.MethodPost, "/api/v1/repositories/maven-releases/upload", buf.Bytes(), http.Header{"Content-Type": {form.FormDataContentType()}})
+	requestID := header.Get("X-Request-Id")
+	if status != http.StatusBadRequest || requestID == "" {
+		t.Fatalf("failed upload: %d request id %q", status, requestID)
+	}
+	type entry struct {
+		Actor      string         `json:"actor"`
+		Action     string         `json:"action"`
+		Repository string         `json:"repository"`
+		Result     string         `json:"result"`
+		Details    map[string]any `json:"details"`
+	}
+	var page struct {
+		Items      []entry `json:"items"`
+		NextCursor string  `json:"next_cursor"`
+	}
+	if status := admin.JSON(http.MethodGet, "/api/v1/audit?action=upload&result=failure&repository=maven-releases&actor="+apptest.AdminUser, nil, &page); status != http.StatusOK || len(page.Items) != 1 {
+		t.Fatalf("filtered audit: %d %+v", status, page)
+	}
+	failed := page.Items[0]
+	if failed.Details["request_id"] != requestID || failed.Details["code"] != "invalid_argument" || failed.Details["reason"] == "" {
+		t.Fatalf("failed upload entry = %+v", failed)
+	}
+	page.Items = nil
+	if status := admin.JSON(http.MethodGet, "/api/v1/audit?actor=exporter", nil, &page); status != http.StatusOK || len(page.Items) != 2 || page.Items[0].Action != "password_change" || page.Items[1].Action != "login" {
+		t.Fatalf("audit of one user: %d %+v", status, page)
+	}
+	page.Items = nil
+	future := url.QueryEscape(clk.Now().Add(time.Hour).Format(time.RFC3339))
+	if status := admin.JSON(http.MethodGet, "/api/v1/audit?since="+future, nil, &page); status != http.StatusOK || len(page.Items) != 0 {
+		t.Fatalf("audit since the future: %d %+v", status, page)
+	}
+	page.Items = nil
+	if status := admin.JSON(http.MethodGet, "/api/v1/audit?until="+future+"&limit=1", nil, &page); status != http.StatusOK || len(page.Items) != 1 || page.NextCursor == "" {
+		t.Fatalf("audit until the future: %d %+v", status, page)
+	}
+	expectError(t, user, http.MethodGet, "/api/v1/audit/export", nil, http.StatusForbidden, apperr.Forbidden)
+	expectError(t, admin, http.MethodGet, "/api/v1/audit/export?since=yesterday", nil, http.StatusBadRequest, apperr.Invalid)
+	status, body, header := admin.Do(http.MethodGet, "/api/v1/audit/export?action=upload", nil, nil)
+	if status != http.StatusOK || !strings.HasPrefix(header.Get("Content-Type"), "text/csv") || !strings.Contains(header.Get("Content-Disposition"), "attachment") {
+		t.Fatalf("export: %d %v", status, header)
+	}
+	rows, err := csv.NewReader(bytes.NewReader(body)).ReadAll()
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("export rows = %q %v", rows, err)
+	}
+	if strings.Join(rows[0], ",") != "occurred_at,actor,remote_addr,action,repository,path,result,request_id,details" ||
+		rows[1][1] != apptest.AdminUser || rows[1][3] != "upload" || rows[1][6] != "failure" || rows[1][7] != requestID || !strings.Contains(rows[1][8], `"code":"invalid_argument"`) {
+		t.Fatalf("export = %q", rows)
+	}
+	status, body, _ = admin.Do(http.MethodGet, "/api/v1/audit/export", nil, nil)
+	if rows, err := csv.NewReader(bytes.NewReader(body)).ReadAll(); status != http.StatusOK || err != nil || len(rows) < 4 {
+		t.Fatalf("full export: %d %q %v", status, rows, err)
+	}
 }
