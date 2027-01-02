@@ -149,11 +149,13 @@ type Runner struct {
 	node    string
 	cfg     Config
 	jobs    map[string]Job
+	wake    map[string]chan struct{}
 }
 
 func NewRunner(o RunnerOptions) *Runner {
 	return &Runner{
 		store: o.Store, clock: o.Clock, log: o.Logger, metrics: o.Metrics, node: o.NodeID, cfg: o.Config.withDefaults(), jobs: map[string]Job{},
+		wake: map[string]chan struct{}{},
 	}
 }
 
@@ -164,6 +166,7 @@ func (r *Runner) Config() Config {
 func (r *Runner) Register(jobs ...Job) {
 	for _, j := range jobs {
 		r.jobs[j.Name] = j
+		r.wake[j.Name] = make(chan struct{}, 1)
 	}
 }
 
@@ -200,8 +203,29 @@ func (r *Runner) Run(ctx context.Context) {
 	<-ctx.Done()
 }
 
+func (r *Runner) Wake(name string) {
+	select {
+	case r.wake[name] <- struct{}{}:
+	default:
+	}
+}
+
+func (r *Runner) wait(ctx context.Context, name string) error {
+	wctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		select {
+		case <-r.wake[name]:
+			cancel()
+		case <-wctx.Done():
+		}
+	}()
+	_ = r.clock.Sleep(wctx, r.cfg.Interval)
+	return ctx.Err()
+}
+
 func (r *Runner) loop(ctx context.Context, name string) {
-	for r.clock.Sleep(ctx, r.cfg.Interval) == nil {
+	for r.wait(ctx, name) == nil {
 		if _, err := r.TryRun(ctx, name); err != nil && ctx.Err() == nil {
 			r.log.WarnContext(ctx, "background job scheduling failed", obs.FieldJob, name, obs.FieldError, err)
 		}

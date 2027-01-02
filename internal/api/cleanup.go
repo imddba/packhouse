@@ -2,11 +2,13 @@ package api
 
 import (
 	"net/http"
+	"time"
 
 	"example.com/packhouse/internal/api/gen"
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/auth"
 	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/jobs"
 	"example.com/packhouse/internal/model"
 )
 
@@ -182,12 +184,60 @@ func (s *Server) PreviewCleanupPolicy(w http.ResponseWriter, r *http.Request, id
 	}
 	out := gen.CleanupPreview{Items: make([]gen.CleanupCandidate, 0, len(pre.Items)), Total: pre.Total, TotalBytes: pre.Bytes, Truncated: pre.Truncated}
 	for _, c := range pre.Items {
-		out.Items = append(out.Items, gen.CleanupCandidate{
-			Package: strPtr(c.Package), Version: strPtr(c.Version), Path: strPtr(c.Path), Files: c.Files, Size: c.Size,
-			Since: c.Since.UTC(), LastDownloadedAt: timePtr(c.LastDownloaded),
-		})
+		out.Items = append(out.Items, toCandidate(c.Package, c.Version, c.Path, c.Files, c.Size, c.Since, c.LastDownloaded))
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func toCandidate(pkg, version, path string, files int, size int64, since time.Time, last *time.Time) gen.CleanupCandidate {
+	return gen.CleanupCandidate{
+		Package: strPtr(pkg), Version: strPtr(version), Path: strPtr(path), Files: files, Size: size,
+		Since: since.UTC(), LastDownloadedAt: timePtr(last),
+	}
+}
+
+func toPreviewRun(st jobs.PreviewStatus) gen.CleanupPreviewRun {
+	run := st.Run
+	out := gen.CleanupPreviewRun{
+		Status: gen.CleanupPreviewRunStatus(run.Status), Current: st.Current, RequestedBy: run.RequestedBy, RequestedAt: run.RequestedAt.UTC(),
+		StartedAt: timePtr(run.StartedAt), FinishedAt: timePtr(run.FinishedAt), Found: run.Total, FoundBytes: run.Bytes, Error: strPtr(run.Error),
+	}
+	if run.Status == model.PreviewSucceeded {
+		res := gen.CleanupPreview{Items: make([]gen.CleanupCandidate, 0, len(run.Items)), Total: run.Total, TotalBytes: run.Bytes, Truncated: run.Truncated}
+		for _, c := range run.Items {
+			res.Items = append(res.Items, toCandidate(c.Package, c.Version, c.Path, c.Files, c.Size, c.Since, c.LastDownloaded))
+		}
+		out.Result = &res
+	}
+	return out
+}
+
+func (s *Server) StartCleanupPreview(w http.ResponseWriter, r *http.Request, id gen.ID) {
+	p, pol, err := s.cleanupPolicy(r, id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	st, err := s.jobs.RequestPreview(r.Context(), pol, p.Username)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, toPreviewRun(st))
+}
+
+func (s *Server) GetCleanupPreview(w http.ResponseWriter, r *http.Request, id gen.ID) {
+	_, pol, err := s.cleanupPolicy(r, id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	st, err := s.jobs.PreviewStatus(r.Context(), pol)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toPreviewRun(st))
 }
 
 func (s *Server) setPolicyEnabled(w http.ResponseWriter, r *http.Request, id int64, enabled bool) {

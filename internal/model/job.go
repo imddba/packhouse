@@ -82,6 +82,45 @@ type CleanupRules struct {
 	ExcludeVersions   []string    `json:"exclude_versions,omitempty"`
 }
 
+type CleanupPreviewStatus string
+
+const (
+	PreviewQueued    CleanupPreviewStatus = "queued"
+	PreviewRunning   CleanupPreviewStatus = "running"
+	PreviewSucceeded CleanupPreviewStatus = "succeeded"
+	PreviewFailed    CleanupPreviewStatus = "failed"
+)
+
+type CleanupCandidate struct {
+	Package        string     `json:"package,omitempty"`
+	Version        string     `json:"version,omitempty"`
+	Path           string     `json:"path,omitempty"`
+	Files          int        `json:"files"`
+	Size           int64      `json:"size"`
+	Since          time.Time  `json:"since"`
+	LastDownloaded *time.Time `json:"last_downloaded,omitempty"`
+}
+
+type CleanupPreviewRun struct {
+	PolicyID    int64
+	Generation  int64
+	Status      CleanupPreviewStatus
+	RulesHash   string
+	RequestedBy string
+	RequestedAt time.Time
+	StartedAt   *time.Time
+	FinishedAt  *time.Time
+	Total       int64
+	Bytes       int64
+	Truncated   bool
+	Items       []CleanupCandidate
+	Error       string
+}
+
+func (r CleanupPreviewRun) Pending() bool {
+	return r.Status == PreviewQueued || r.Status == PreviewRunning
+}
+
 type CleanupPolicy struct {
 	ID             int64
 	RepositoryID   int64

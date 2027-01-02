@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 
 import { api, unwrap, type Schemas } from "@/api/client";
 
 export type CleanupPolicy = Schemas["CleanupPolicy"];
 export type CleanupRules = Schemas["CleanupRules"];
-export type CleanupPreview = Schemas["CleanupPreview"];
+export type CleanupPreviewRun = Schemas["CleanupPreviewRun"];
 export type CleanupPolicyInput = Schemas["CleanupPolicyInput"];
 
 const key = (repo: string) => ["cleanup-policies", repo];
@@ -38,12 +39,35 @@ export function useDeleteCleanupPolicy(repo: string) {
   });
 }
 
-export function usePreviewCleanupPolicy(repo: string) {
+export const PREVIEW_POLL_MS = 1500;
+
+const previewKey = (id: number) => ["cleanup-preview", id];
+
+export function useCleanupPreview(repo: string, id: number | null) {
+  const qc = useQueryClient();
+  const query = useQuery({
+    queryKey: previewKey(id ?? 0),
+    queryFn: () =>
+      unwrap(api.GET("/cleanup-policies/{id}/preview-run", { params: { path: { id: id ?? 0 } } })),
+    enabled: id !== null,
+    refetchInterval: (q) => {
+      const status = q.state.data?.status;
+      return status === "queued" || status === "running" ? PREVIEW_POLL_MS : false;
+    },
+  });
+  const status = query.data?.status;
+  useEffect(() => {
+    if (status === "succeeded") void qc.invalidateQueries({ queryKey: key(repo) });
+  }, [qc, repo, status]);
+  return query;
+}
+
+export function useStartCleanupPreview() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) =>
-      unwrap(api.POST("/cleanup-policies/{id}/preview", { params: { path: { id } } })),
-    onSuccess: () => qc.invalidateQueries({ queryKey: key(repo) }),
+      unwrap(api.POST("/cleanup-policies/{id}/preview-run", { params: { path: { id } } })),
+    onSuccess: (run, id) => qc.setQueryData(previewKey(id), run),
   });
 }
 

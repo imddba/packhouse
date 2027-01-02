@@ -33,6 +33,7 @@ const KNOWN_JOBS = new Set([
   "data_scrub",
   "repository_stats",
   "latest_versions",
+  "cleanup_preview",
 ]);
 
 const ORPHAN_ROWS = 100;

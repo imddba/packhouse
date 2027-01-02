@@ -710,7 +710,8 @@
       "orphan_scan": "孤儿对象扫描",
       "data_scrub": "校验和巡检",
       "repository_stats": "仓库内容统计",
-      "latest_versions": "刷新最新版本"
+      "latest_versions": "刷新最新版本",
+      "cleanup_preview": "清理策略预览"
     },
     "reindex": {
       "title": "重建索引",
@@ -789,6 +790,11 @@
     "previewTruncated": "只显示前 {{shown}} 项。",
     "previewEmpty": "当前没有匹配这条策略的内容",
     "previewNext": "启用后随下一次每日清理执行。",
+    "previewQueued": "等待后台任务 cleanup_preview 执行（{{date}} 提交）。",
+    "previewRunning_one": "正在扫描仓库，已找到 {{count}} 项（{{size}}）。",
+    "previewRunning_other": "正在扫描仓库，已找到 {{count}} 项（{{size}}）。",
+    "previewFailed": "预览失败：{{error}}",
+    "previewStale": "这次预览之后规则有改动，启用前请重新预览。",
     "packageVersion": "包和版本",
     "path": "路径",
     "files": "文件数",

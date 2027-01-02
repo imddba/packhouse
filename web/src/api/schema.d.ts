@@ -1057,9 +1057,41 @@ export interface paths {
          * List what the policy would delete if it ran now, without deleting anything. Hosted
          *     repositories list versions, whose files go to the recycle bin; proxy repositories list
          *     cached files, which are deleted and fetched again on the next request. Requires the
-         *     repository administrator or platform administrator role.
+         *     repository administrator or platform administrator role. The scan runs inside the
+         *     request and can take long on large repositories; use POST /cleanup-policies/{id}/preview-run
+         *     instead.
+         * @deprecated
          */
         post: operations["previewCleanupPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cleanup-policies/{id}/preview-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The latest background preview of the policy, fails with not_found when none was started.
+         *     Requires the repository administrator or platform administrator role.
+         */
+        get: operations["getCleanupPreview"];
+        put?: never;
+        /**
+         * Start a preview of what the policy would delete, in the background. The cleanup_preview
+         *     job scans the repository and keeps the result; poll GET on the same path. Starting again
+         *     replaces the previous result. When the preview succeeds with the policy's current rules,
+         *     the policy may be enabled. Requires the repository administrator or platform
+         *     administrator role.
+         */
+        post: operations["startCleanupPreview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1833,6 +1865,29 @@ export interface components {
             /** Format: int64 */
             total_bytes: number;
             truncated: boolean;
+        };
+        CleanupPreviewRun: {
+            /** @enum {string} */
+            status: "queued" | "running" | "succeeded" | "failed";
+            /** @description The preview succeeded with the policy's current rules, so the policy may be enabled. */
+            current: boolean;
+            requested_by: string;
+            /** Format: date-time */
+            requested_at: string;
+            /** Format: date-time */
+            started_at?: string;
+            /** Format: date-time */
+            finished_at?: string;
+            /**
+             * Format: int64
+             * @description Candidates found so far; the total once the preview succeeded.
+             */
+            found: number;
+            /** Format: int64 */
+            found_bytes: number;
+            /** @description Why the preview failed. */
+            error?: string;
+            result?: components["schemas"]["CleanupPreview"];
         };
         WebhookDeliveryPage: {
             items: components["schemas"]["WebhookDelivery"][];
@@ -3754,6 +3809,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CleanupPreview"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getCleanupPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Preview run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupPreviewRun"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    startCleanupPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupPreviewRun"];
                 };
             };
             default: components["responses"]["Error"];

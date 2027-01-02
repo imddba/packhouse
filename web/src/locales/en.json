@@ -714,7 +714,8 @@
       "orphan_scan": "Orphaned object scan",
       "data_scrub": "Checksum scrub",
       "repository_stats": "Repository contents",
-      "latest_versions": "Refresh latest versions"
+      "latest_versions": "Refresh latest versions",
+      "cleanup_preview": "Cleanup policy previews"
     },
     "reindex": {
       "title": "Rebuild index",
@@ -793,6 +794,11 @@
     "previewTruncated": "Showing the first {{shown}}.",
     "previewEmpty": "Nothing matches this policy now",
     "previewNext": "Enable the policy to run it with the next daily cleanup.",
+    "previewQueued": "Waiting for the cleanup_preview background job (requested {{date}}).",
+    "previewRunning_one": "Scanning the repository: {{count}} item found so far ({{size}}).",
+    "previewRunning_other": "Scanning the repository: {{count}} items found so far ({{size}}).",
+    "previewFailed": "The preview failed: {{error}}",
+    "previewStale": "The rules changed after this preview. Preview again before enabling the policy.",
     "packageVersion": "Package and version",
     "path": "Path",
     "files": "Files",

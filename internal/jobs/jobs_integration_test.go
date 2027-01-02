@@ -195,13 +195,45 @@ func (f *fixture) createPolicy(repo, name string, rules rulesView) (int, policyV
 	return status, out
 }
 
-func (f *fixture) preview(id int64) previewView {
+func (f *fixture) syncPreview(id int64) previewView {
 	f.t.Helper()
 	var out previewView
 	if status := f.admin.JSON(http.MethodPost, "/api/v1/cleanup-policies/"+strconv.FormatInt(id, 10)+"/preview", nil, &out); status != http.StatusOK {
 		f.t.Fatalf("preview %d: status %d", id, status)
 	}
 	return out
+}
+
+type previewRunView struct {
+	Status      string       `json:"status"`
+	Current     bool         `json:"current"`
+	RequestedBy string       `json:"requested_by"`
+	StartedAt   *time.Time   `json:"started_at"`
+	FinishedAt  *time.Time   `json:"finished_at"`
+	Found       int64        `json:"found"`
+	FoundBytes  int64        `json:"found_bytes"`
+	Error       string       `json:"error"`
+	Result      *previewView `json:"result"`
+}
+
+func (f *fixture) previewRun(method string, id int64) (int, previewRunView) {
+	f.t.Helper()
+	var out previewRunView
+	status := f.admin.JSON(method, "/api/v1/cleanup-policies/"+strconv.FormatInt(id, 10)+"/preview-run", nil, &out)
+	return status, out
+}
+
+func (f *fixture) preview(id int64) previewView {
+	f.t.Helper()
+	if status, run := f.previewRun(http.MethodPost, id); status != http.StatusAccepted || run.Status != "queued" || run.Result != nil {
+		f.t.Fatalf("start preview %d: %d %+v", id, status, run)
+	}
+	f.run(jobs.JobCleanupPreview)
+	status, run := f.previewRun(http.MethodGet, id)
+	if status != http.StatusOK || run.Status != "succeeded" || !run.Current || run.Result == nil || run.Found != run.Result.Total || run.FinishedAt == nil {
+		f.t.Fatalf("preview %d: %d %+v", id, status, run)
+	}
+	return *run.Result
 }
 
 func (f *fixture) enable(id int64) policyView {
@@ -296,7 +328,7 @@ func TestHostedCleanupPolicyLifecycle(t *testing.T) {
 	if status := f.admin.JSON(http.MethodPost, "/api/v1/cleanup-policies/"+id+"/enable", nil, nil); status != http.StatusConflict {
 		t.Fatalf("enable before preview: status %d", status)
 	}
-	pv := f.preview(p.ID)
+	pv := f.syncPreview(p.ID)
 	if pv.Total != 1 || !slices.Equal(pv.versions(), []string{"1.1"}) || pv.Items[0].Files != 1 || pv.Bytes != int64(len("lib 1.1")) {
 		t.Fatalf("preview = %+v", pv)
 	}
@@ -363,6 +395,66 @@ func TestHostedCleanupPolicyLifecycle(t *testing.T) {
 	anon := f.env.Client(t)
 	if status := anon.JSON(http.MethodGet, "/api/v1/repositories/"+releases+"/cleanup-policies", nil, nil); status != http.StatusUnauthorized && status != http.StatusForbidden {
 		t.Fatalf("anonymous list: status %d", status)
+	}
+}
+
+func TestBackgroundCleanupPreview(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	for _, v := range []string{"1.0", "1.1", "1.2"} {
+		f.deploy(releases, jar("com.acme", "lib", v), []byte("lib "+v))
+		f.clk.Advance(time.Hour)
+	}
+	_, p := f.createPolicy(releases, "keep one", rulesView{KeepLatest: 1})
+	id := strconv.FormatInt(p.ID, 10)
+	if status, _ := f.previewRun(http.MethodGet, p.ID); status != http.StatusNotFound {
+		t.Fatalf("no preview yet: status %d", status)
+	}
+	if status, _ := f.previewRun(http.MethodGet, 999999); status != http.StatusNotFound {
+		t.Fatalf("missing policy: status %d", status)
+	}
+	if status := f.anon.JSON(http.MethodPost, "/api/v1/cleanup-policies/"+id+"/preview-run", nil, nil); status != http.StatusUnauthorized && status != http.StatusForbidden {
+		t.Fatalf("anonymous start: status %d", status)
+	}
+
+	status, queued := f.previewRun(http.MethodPost, p.ID)
+	if status != http.StatusAccepted || queued.Status != "queued" || queued.Current || queued.RequestedBy != apptest.AdminUser || queued.StartedAt != nil {
+		t.Fatalf("start: %d %+v", status, queued)
+	}
+	if _, waiting := f.previewRun(http.MethodGet, p.ID); waiting.Status != "queued" {
+		t.Fatalf("waiting = %+v", waiting)
+	}
+	if status := f.admin.JSON(http.MethodPost, "/api/v1/cleanup-policies/"+id+"/enable", nil, nil); status != http.StatusConflict {
+		t.Fatalf("enable while the preview is queued: status %d", status)
+	}
+	l := f.run(jobs.JobCleanupPreview)
+	if l.LastSummary["previewed"] != 1 {
+		t.Fatalf("summary = %+v", l.LastSummary)
+	}
+	_, done := f.previewRun(http.MethodGet, p.ID)
+	if done.Status != "succeeded" || !done.Current || done.Result == nil || !slices.Equal(done.Result.versions(), []string{"1.0", "1.1"}) ||
+		done.Found != 2 || done.FoundBytes != int64(len("lib 1.0")+len("lib 1.1")) || done.StartedAt == nil {
+		t.Fatalf("done = %+v", done)
+	}
+	if p = f.enable(p.ID); !p.Enabled || p.Previewed == nil {
+		t.Fatalf("enable after the preview: %+v", p)
+	}
+	if l := f.run(jobs.JobCleanupPreview); l.LastSummary["previewed"] != 0 {
+		t.Fatalf("nothing waits: %+v", l.LastSummary)
+	}
+
+	var updated policyView
+	if status := f.admin.JSON(http.MethodPut, "/api/v1/cleanup-policies/"+id, map[string]any{"name": "keep two", "rules": rulesView{KeepLatest: 2}}, &updated); status != http.StatusOK {
+		t.Fatalf("update: status %d", status)
+	}
+	if _, stale := f.previewRun(http.MethodGet, p.ID); stale.Status != "succeeded" || stale.Current {
+		t.Fatalf("a preview of the old rules is not current: %+v", stale)
+	}
+	if status := f.admin.JSON(http.MethodPost, "/api/v1/cleanup-policies/"+id+"/enable", nil, nil); status != http.StatusConflict {
+		t.Fatalf("enable with a stale preview: status %d", status)
+	}
+	if pv := f.preview(p.ID); !slices.Equal(pv.versions(), []string{"1.0"}) {
+		t.Fatalf("preview of the new rules = %+v", pv)
 	}
 }
 
@@ -724,7 +816,7 @@ func TestJobsAPI(t *testing.T) {
 	for _, j := range list.Items {
 		names = append(names, j.Name)
 	}
-	want := []string{jobs.JobAuditLog, jobs.JobCleanup, jobs.JobScrub, jobs.JobLatestVersions, jobs.JobMetadataExport, jobs.JobOrphanScan, jobs.JobPendingUploads, jobs.JobRecycle, jobs.JobReindex, jobs.JobRepoStats}
+	want := []string{jobs.JobAuditLog, jobs.JobCleanup, jobs.JobCleanupPreview, jobs.JobScrub, jobs.JobLatestVersions, jobs.JobMetadataExport, jobs.JobOrphanScan, jobs.JobPendingUploads, jobs.JobRecycle, jobs.JobReindex, jobs.JobRepoStats}
 	slices.Sort(want)
 	if !slices.Equal(names, want) {
 		t.Fatalf("jobs = %v", names)

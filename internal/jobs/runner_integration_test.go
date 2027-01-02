@@ -293,3 +293,40 @@ func TestRunnerLoop(t *testing.T) {
 		t.Fatalf("loop never ran the job: %+v", l)
 	}
 }
+
+type blockingClock struct {
+	*clock.Fake
+}
+
+func (blockingClock) Sleep(ctx context.Context, _ time.Duration) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestRunnerWakeStartsRequestedJobs(t *testing.T) {
+	t.Parallel()
+	e := newRunnerEnv(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	job := jobs.Job{Name: "wake", Run: func(context.Context, *jobs.Run) error {
+		cancel()
+		return nil
+	}}
+	r := jobs.NewRunner(jobs.RunnerOptions{Store: e.st, Clock: blockingClock{e.clk}, Logger: testkit.Logger(t), NodeID: "node-a", Config: jobs.Config{Interval: time.Hour}})
+	r.Register(job)
+	testkit.NoErr(t, r.Prepare(ctx), "prepare")
+	_, err := r.Request(ctx, "wake", nil)
+	testkit.NoErr(t, err, "request")
+	r.Wake("missing")
+	r.Wake("wake")
+	r.Wake("wake")
+	done := make(chan struct{})
+	go func() {
+		r.Run(ctx)
+		close(done)
+	}()
+	<-done
+	if l := lease(t, e.st, "wake"); l.LastStartedAt == nil {
+		t.Fatalf("wake never ran the job: %+v", l)
+	}
+}
