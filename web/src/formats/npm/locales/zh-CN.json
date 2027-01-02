@@ -109,7 +109,7 @@
       }
     },
     "clients": {
-      "note": "npm 9（Node 18 自带）、pnpm 8、Yarn 1.22 及以上版本。npm 9 在部分发布被拒绝时看不到服务端给出的原因，npm 10 及以上可以看到。"
+      "note": "npm 9（Node 18 自带）、pnpm 8、Yarn 1.22 及以上版本。发布被拒绝时 npm 9 会自动重试一次，Packhouse 对重试返回原来的 409，所以 npm 9 也能看到和新版本客户端相同的原因。"
     },
     "errors": {
       "unauthorized": {
