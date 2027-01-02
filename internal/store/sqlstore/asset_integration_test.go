@@ -4,6 +4,7 @@ package sqlstore_test
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -362,14 +363,27 @@ func TestSearchPackages(t *testing.T) {
 	page, err := st.SearchPackages(ctx, model.SearchQuery{Text: "alpha_lib"})
 	testkit.NoErr(t, err, "summary")
 	s := page.Items[0]
-	if s.RepositoryName != "releases" || s.Format != model.FormatMaven || s.VersionCount != 2 || s.LatestVersion != "2.0" || s.Namespace != "org" {
+	if s.RepositoryName != "releases" || s.Format != model.FormatMaven || s.VersionCount != 2 || s.LatestVersion != "" || s.LatestCurrent || s.Namespace != "org" {
 		t.Fatalf("summary: %+v", s)
 	}
+	testkit.NoErr(t, st.SetLatestVersion(ctx, s.ID, s.Revision-1, "1.0"), "set latest version of an older revision")
+	testkit.NoErr(t, st.SetLatestVersion(ctx, s.ID, s.Revision, "2.0"), "set latest version")
+	page, err = st.SearchPackages(ctx, model.SearchQuery{Text: "alpha_lib"})
+	testkit.NoErr(t, err, "summary with latest version")
+	if got := page.Items[0]; got.LatestVersion != "2.0" || !got.LatestCurrent {
+		t.Fatalf("summary with latest version: %+v", got)
+	}
 	execSQL(t, st, `UPDATE version SET status = 'purged' WHERE package_id = $1`, s.ID)
+	execSQL(t, st, `UPDATE package SET revision = revision + 1 WHERE id = $1`, s.ID)
 	page, err = st.SearchPackages(ctx, model.SearchQuery{Text: "alpha_lib"})
 	testkit.NoErr(t, err, "purged summary")
-	if page.Items[0].LatestVersion != "" || page.Items[0].VersionCount != 0 {
+	if page.Items[0].LatestCurrent || page.Items[0].VersionCount != 0 {
 		t.Fatalf("purged summary: %+v", page.Items[0])
+	}
+	stale, err := st.ListStaleLatest(ctx, 0, 100)
+	testkit.NoErr(t, err, "stale latest versions")
+	if !slices.ContainsFunc(stale, func(p model.PackageSummary) bool { return p.ID == s.ID && p.Format == model.FormatMaven }) {
+		t.Fatalf("stale latest versions = %+v", stale)
 	}
 
 	var all []string

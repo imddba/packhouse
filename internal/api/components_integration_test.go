@@ -103,7 +103,7 @@ func TestComponentRankingFiltersAndDetails(t *testing.T) {
 	if status := anon.JSON(http.MethodGet, "/api/v1/components?q=a:search", nil, &page); status != http.StatusOK || len(page.Items) != 1 {
 		t.Fatalf("search = %d %+v", status, page)
 	}
-	if page.Items[0].LatestVersion != "2.1-RC1" {
+	if page.Items[0].LatestVersion != "2.0" || page.Items[0].Description != "Search core" {
 		t.Fatalf("search summary = %+v", page.Items[0])
 	}
 	base := "/api/v1/components/" + strconv.FormatInt(page.Items[0].ID, 10)

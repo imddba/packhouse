@@ -55,3 +55,4 @@
 | [0065](0065-proxy-cache-not-indexed-in-1-0.md) | 1.0 的搜索和组件页不收录 proxy 缓存的包 | 已接受 |
 | [0070](0070-portal-user-guide.md) | 门户内置使用手册，由格式模块提供内容 | 已接受 |
 | [0071](0071-fast-pre-push-hook.md) | 推送前钩子只做快速检查，全量检查交给 CI | 已接受 |
+| [0080](0080-package-latest-version.md) | 包的最新版本记在 package 行上，按修订号失效 | 已接受 |

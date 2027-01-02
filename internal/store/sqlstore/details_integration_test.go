@@ -95,6 +95,9 @@ func TestSearchRankingSortAndFilters(t *testing.T) {
 	testkit.NoErr(t, st.SaveVersionDetails(ctx, *exact.VersionID, model.VersionDetails{Description: "Exact match"}, clk.Now()), "details")
 	summary, err := st.GetPackageSummary(ctx, *exact.PackageID)
 	testkit.NoErr(t, err, "summary")
+	testkit.NoErr(t, st.SetLatestVersion(ctx, summary.ID, summary.Revision, "1.0"), "latest version")
+	summary, err = st.GetPackageSummary(ctx, *exact.PackageID)
+	testkit.NoErr(t, err, "summary")
 	if summary.Description != "Exact match" || summary.LatestVersion != "1.0" || summary.RepositoryName != "ranked" || summary.VersionCount != 1 {
 		t.Fatalf("summary: %+v", summary)
 	}

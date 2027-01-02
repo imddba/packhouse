@@ -42,6 +42,7 @@ type PackageStore interface {
 	UpdateVersion(ctx context.Context, u VersionUpdate) (Version, error)
 	UpdatePackageMetadata(ctx context.Context, packageID, revision int64, metadata []byte, now time.Time) (Package, error)
 	GetPackageSummary(ctx context.Context, id int64) (PackageSummary, error)
+	SetLatestVersion(ctx context.Context, packageID, revision int64, version string) error
 	ListVersionKeys(ctx context.Context, packageID int64) ([]Version, error)
 	VersionSummaries(ctx context.Context, ids []int64) ([]VersionSummary, error)
 	ListVersionFiles(ctx context.Context, versionID int64, limit int) ([]Asset, error)

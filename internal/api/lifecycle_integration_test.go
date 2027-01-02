@@ -67,6 +67,10 @@ func expectTags(t *testing.T, c *apptest.Client, base string, want map[string]st
 	if !maps.Equal(detail.Tags, want) || detail.LatestVersion != want["latest"] {
 		t.Fatalf("tags = %v latest %s, want %v", detail.Tags, detail.LatestVersion, want)
 	}
+	var page componentPage
+	if status := c.JSON(http.MethodGet, "/api/v1/components?q="+detail.Name, nil, &page); status != http.StatusOK || len(page.Items) != 1 || page.Items[0].LatestVersion != want["latest"] {
+		t.Fatalf("search latest = %d %+v, want %s", status, page.Items, want["latest"])
+	}
 	byVersion := versionTags(t, c, base)
 	for version, tags := range byVersion {
 		var expected []string
@@ -118,6 +122,13 @@ func TestNpmDistTagsShowOnTheComponentPage(t *testing.T) {
 		t.Fatalf("dist-tag rm: %d", status)
 	}
 	expectTags(t, anon, base, map[string]string{"latest": "1.1.0", "beta": "2.0.0-beta.1"})
+	if status := npmDo(t, npm, http.MethodPut, "-/package/"+widget+"/dist-tags/latest", "1.0.0"); status != http.StatusCreated {
+		t.Fatalf("move latest: %d", status)
+	}
+	expectTags(t, anon, base, map[string]string{"latest": "1.0.0", "beta": "2.0.0-beta.1"})
+	if status := npmDo(t, npm, http.MethodPut, "-/package/"+widget+"/dist-tags/latest", "1.1.0"); status != http.StatusCreated {
+		t.Fatalf("move latest back: %d", status)
+	}
 
 	remaining := map[string]any{}
 	for _, v := range []string{"1.0.0", "2.0.0-beta.1"} {
