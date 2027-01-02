@@ -47,3 +47,4 @@
 | [0052](0052-rolling-upgrade-test.md) | 滚动升级测试 | 已接受 |
 | [0053](0053-nexus-container-test.md) | 用真实 Nexus 容器测试迁移 | 已接受 |
 | [0054](0054-portal-browser-tests.md) | 门户的浏览器端到端测试 | 已接受 |
+| [0070](0070-portal-user-guide.md) | 门户内置使用手册，由格式模块提供内容 | 已接受 |
