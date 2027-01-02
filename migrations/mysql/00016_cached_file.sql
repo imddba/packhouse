@@ -14,12 +14,8 @@ CREATE TABLE cached_file (
 
 CREATE INDEX ix_package_repository_updated ON package (repository_id, updated_at, id);
 CREATE INDEX ix_package_repository_downloads ON package (repository_id, download_count, id);
-DROP INDEX ix_package_updated ON package;
-DROP INDEX ix_package_downloads ON package;
 
 -- +goose Down
-CREATE INDEX ix_package_updated ON package (updated_at, id);
-CREATE INDEX ix_package_downloads ON package (download_count, id);
 DROP INDEX ix_package_repository_downloads ON package;
 DROP INDEX ix_package_repository_updated ON package;
 DROP TABLE cached_file;
