@@ -276,7 +276,7 @@
       "search": {
         "title": "Search",
         "items": {
-          "basic": "The <search>Search</search> page matches part of the package name. Exact names come first, then names that start with the term, then the rest; you can also sort by downloads.",
+          "basic": "The <search>Search</search> page matches part of the package name, or a whole keyword the package declares (such as npm <code>keywords</code>). Exact names come first, then names that start with the term, then other name matches, then keyword matches; you can also sort by downloads.",
           "proxy": "Search covers packages published to hosted repositories, also when you pick a group. Packages only cached by a proxy repository are not indexed yet; open the proxy repository on the <repositories>Repositories</repositories> page to browse them.",
           "prefixes": "<code>g:com.company</code> filters by namespace (Maven groupId or npm scope), <code>a:lib</code> by the name after the namespace, and <code>@scope/name</code> searches within an npm scope.",
           "checksum": "Paste a SHA-256, SHA-1 or MD5 checksum to find which package a file belongs to.",
@@ -310,7 +310,7 @@
   },
   "search": {
     "title": "Search",
-    "description": "Search by package name, narrow with g:<group>, a:<artifact> or @scope/, or paste a SHA-256 / SHA-1 / MD5 checksum to find which package a file belongs to.",
+    "description": "Search by package name or keyword, narrow with g:<group>, a:<artifact> or @scope/, or paste a SHA-256 / SHA-1 / MD5 checksum to find which package a file belongs to.",
     "placeholder": "e.g. commons-lang3 or com.company",
     "query": "Search term",
     "repository": "Repository",

@@ -272,7 +272,7 @@
       "search": {
         "title": "搜索",
         "items": {
-          "basic": "<search>搜索</search>页面按包名的一部分匹配。完整匹配排在最前，其次是以搜索词开头的，然后是其他；也可以按下载数排序。",
+          "basic": "<search>搜索</search>页面按包名的一部分匹配，也匹配包声明的完整 keyword（如 npm 的 <code>keywords</code>）。包名完整匹配排在最前，其次是以搜索词开头的，然后是包名的其他匹配，最后是 keyword 匹配；也可以按下载数排序。",
           "proxy": "搜索范围是发布到 hosted 仓库的包，选择组仓库时也一样。只被 proxy 仓库缓存过的包暂不进搜索，请在<repositories>仓库</repositories>页打开对应的 proxy 仓库浏览。",
           "prefixes": "<code>g:com.company</code> 按命名空间过滤（Maven 的 groupId 或 npm 的 scope），<code>a:lib</code> 按命名空间之后的名称过滤，<code>@scope/name</code> 在某个 npm scope 内搜索。",
           "checksum": "粘贴 SHA-256、SHA-1 或 MD5 校验和，可以查到文件属于哪个包。",
@@ -306,7 +306,7 @@
   },
   "search": {
     "title": "搜索",
-    "description": "按包名搜索，可以用 g:<group>、a:<artifact> 或 @scope/ 缩小范围，或者粘贴 SHA-256 / SHA-1 / MD5 校验和查找文件所属的包。",
+    "description": "按包名或 keyword 搜索，可以用 g:<group>、a:<artifact> 或 @scope/ 缩小范围，或者粘贴 SHA-256 / SHA-1 / MD5 校验和查找文件所属的包。",
     "placeholder": "例如 commons-lang3 或 com.company",
     "query": "搜索词",
     "repository": "仓库",

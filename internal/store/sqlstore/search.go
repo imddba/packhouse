@@ -14,7 +14,10 @@ import (
 	"example.com/packhouse/internal/model"
 )
 
-const fulltextIndex = "ft_package_name"
+const (
+	fulltextIndex = "ft_package_name"
+	keywordRank   = 3
+)
 
 type searchCursor struct {
 	rank      int
@@ -106,9 +109,7 @@ func (s *Store) SearchPackages(ctx context.Context, q model.SearchQuery) (model.
 			WHEN p.name_lower LIKE ?` + likeEscape + ` OR p.name_lower LIKE ?` + likeEscape + ` OR p.name_lower LIKE ?` + likeEscape + ` THEN 1 ELSE 2 END`
 		rankArgs = []any{text, "%:" + esc, "%/" + esc, esc + "%", "%:" + esc + "%", "%/" + esc + "%"}
 	}
-	inner := s.db.Table("package p").
-		Select("p.id, p.updated_at, p.download_count, "+rank+" AS rnk", rankArgs...).
-		Where("EXISTS (SELECT " + s.driver.pick("", "/*+ NO_SEMIJOIN() */ ") + "1 FROM asset a WHERE a.package_id = p.id AND a.status = 'visible')")
+	inner := s.searchBranch(q, "p.id, p.updated_at, p.download_count, "+rank+" AS rnk", rankArgs...)
 	if text != "" {
 		inner = inner.Where(`p.name_lower LIKE ?`+likeEscape, likeContains(text))
 		if ok, size := s.hasFulltext(ctx); ok {
@@ -116,19 +117,12 @@ func (s *Store) SearchPackages(ctx context.Context, q model.SearchQuery) (model.
 				inner = inner.Where(`MATCH (p.name_lower) AGAINST (? IN BOOLEAN MODE)`, terms)
 			}
 		}
-	}
-	if q.Checksum != "" {
-		inner = inner.Where("EXISTS (SELECT 1 FROM asset a WHERE a.package_id = p.id AND a.status = 'visible' AND (a.sha256 = ? OR a.sha1 = ?))", q.Checksum, q.Checksum)
-	}
-	if q.Repositories != nil {
-		inner = inner.Where("p.repository_id IN ?", q.Repositories)
-	}
-	if q.Namespace != "" {
-		inner = inner.Where("p.namespace = ?", q.Namespace)
-	}
-	if name := strings.ToLower(q.Name); name != "" {
-		esc := likeEscaper.Replace(name)
-		inner = inner.Where(`(p.name_lower = ? OR p.name_lower LIKE ?`+likeEscape+` OR p.name_lower LIKE ?`+likeEscape+`)`, name, "%:"+esc, "%/"+esc)
+		if len([]rune(text)) <= maxKeyword {
+			byKeyword := s.searchBranch(q, "p.id, p.updated_at, p.download_count, "+strconv.Itoa(keywordRank)+" AS rnk").
+				Where("p.id IN (SELECT k.package_id FROM version_keyword k WHERE k.keyword = ?)", text).
+				Where(`p.name_lower NOT LIKE ?`+likeEscape, likeContains(text))
+			inner = s.db.Raw("? UNION ALL ?", inner, byKeyword)
+		}
 	}
 	outer := s.db.WithContext(ctx).Table("(?) s", inner).Select("s.id, s.updated_at, s.download_count, s.rnk")
 	order := "s.rnk, s.updated_at DESC, s.id DESC"
@@ -174,6 +168,25 @@ func (s *Store) SearchPackages(ctx context.Context, q model.SearchQuery) (model.
 		}
 	}
 	return page, nil
+}
+
+func (s *Store) searchBranch(q model.SearchQuery, columns string, args ...any) *gorm.DB {
+	db := s.db.Table("package p").Select(columns, args...).
+		Where("EXISTS (SELECT " + s.driver.pick("", "/*+ NO_SEMIJOIN() */ ") + "1 FROM asset a WHERE a.package_id = p.id AND a.status = 'visible')")
+	if q.Checksum != "" {
+		db = db.Where("EXISTS (SELECT 1 FROM asset a WHERE a.package_id = p.id AND a.status = 'visible' AND (a.sha256 = ? OR a.sha1 = ?))", q.Checksum, q.Checksum)
+	}
+	if q.Repositories != nil {
+		db = db.Where("p.repository_id IN ?", q.Repositories)
+	}
+	if q.Namespace != "" {
+		db = db.Where("p.namespace = ?", q.Namespace)
+	}
+	if name := strings.ToLower(q.Name); name != "" {
+		esc := likeEscaper.Replace(name)
+		db = db.Where(`(p.name_lower = ? OR p.name_lower LIKE ?`+likeEscape+` OR p.name_lower LIKE ?`+likeEscape+`)`, name, "%:"+esc, "%/"+esc)
+	}
+	return db
 }
 
 func (s *Store) packageSummaries(db *gorm.DB, ids []int64, withMetadata bool) (map[int64]model.PackageSummary, error) {

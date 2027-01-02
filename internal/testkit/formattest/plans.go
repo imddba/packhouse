@@ -30,13 +30,14 @@ const (
 	fillFiles        = 2
 	fillProxyEntries = 40000
 	fillAuditEntries = 30000
+	fillKeywords     = 500
 	fillBatch        = 500
 	largeTableRows   = 1000
 	maxRowsRead      = 1000
 )
 
 var largeTables = map[string]bool{
-	"package": true, "version": true, "version_details": true, "asset": true, "directory": true, "proxy_entry": true, "audit_log": true,
+	"package": true, "version": true, "version_details": true, "version_keyword": true, "asset": true, "directory": true, "proxy_entry": true, "audit_log": true,
 }
 
 func isLarge(rel string) bool {
@@ -78,6 +79,7 @@ var planScenarios = []planScenario{
 		s.api(t, "/api/v1/components?repository="+s.group+"&q="+url.QueryEscape(s.pkg.Name))
 	}},
 	{"search", "substring matching many packages", func(t *testing.T, s *planSuite) { s.api(t, "/api/v1/components?q=pkg-1") }},
+	{"search", "by keyword", func(t *testing.T, s *planSuite) { s.api(t, "/api/v1/components?q=fill-kw-7") }},
 	{"search", "no query, most recent first", func(t *testing.T, s *planSuite) { s.api(t, "/api/v1/components") }},
 	{"search", "no query, most downloaded first", func(t *testing.T, s *planSuite) { s.api(t, "/api/v1/components?sort=downloads") }},
 	{"search", "by checksum", func(t *testing.T, s *planSuite) {
@@ -629,6 +631,11 @@ func (f *filler) hosted(repoID int64) string {
 		details = append(details, []any{id, "filler package", "", "", "", "", false, "{}", f.now})
 	}
 	f.insert("version_details", []string{"version_id", "description", "license", "homepage", "repository_url", "readme_html", "readme_truncated", "extra", "updated_at"}, details)
+	keywords := make([][]any, 0, len(versionIDs))
+	for i, id := range versionIDs {
+		keywords = append(keywords, []any{id, fmt.Sprintf("fill-kw-%d", i%fillKeywords), pkgIDs[i/fillVersions]})
+	}
+	f.insert("version_keyword", []string{"version_id", "keyword", "package_id"}, keywords)
 	var assets, dirs [][]any
 	seen := map[string]bool{}
 	sha := strings.Repeat("ab", 32)

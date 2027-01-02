@@ -3,7 +3,11 @@ package sqlstore
 import (
 	"context"
 	"encoding/json"
+	"slices"
+	"strings"
 	"time"
+
+	"gorm.io/gorm"
 
 	"example.com/packhouse/internal/model"
 )
@@ -11,6 +15,7 @@ import (
 const (
 	statsAssetBatch   = 10000
 	statsPackageBatch = 2000
+	maxKeyword        = 64
 )
 
 type versionDetailsRow struct {
@@ -52,8 +57,45 @@ func (s *Store) SaveVersionDetails(ctx context.Context, versionID int64, d model
 			description = excluded.description, license = excluded.license, homepage = excluded.homepage,
 			repository_url = excluded.repository_url, readme_html = excluded.readme_html,
 			readme_truncated = excluded.readme_truncated, extra = excluded.extra, updated_at = excluded.updated_at`)
-	err = s.db.WithContext(ctx).Exec(stmt, versionID, d.Description, d.License, d.Homepage, d.RepositoryURL, d.ReadmeHTML, d.ReadmeTruncated, extra, now).Error
+	err = s.transaction(ctx, func(tx *gorm.DB) error {
+		if err := tx.Exec(stmt, versionID, d.Description, d.License, d.Homepage, d.RepositoryURL, d.ReadmeHTML, d.ReadmeTruncated, extra, now).Error; err != nil {
+			return err
+		}
+		return saveKeywords(tx, versionID, d.Keywords)
+	})
 	return translate(err, "version details")
+}
+
+func keywordKeys(keywords []string) []string {
+	var out []string
+	for _, k := range keywords {
+		k = strings.ToLower(strings.TrimSpace(k))
+		if k != "" && len([]rune(k)) <= maxKeyword && !slices.Contains(out, k) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+func saveKeywords(tx *gorm.DB, versionID int64, keywords []string) error {
+	if err := tx.Exec(`DELETE FROM version_keyword WHERE version_id = ?`, versionID).Error; err != nil {
+		return err
+	}
+	keys := keywordKeys(keywords)
+	if len(keys) == 0 {
+		return nil
+	}
+	var packageID []int64
+	if err := tx.Table("version").Where("id = ?", versionID).Pluck("package_id", &packageID).Error; err != nil || len(packageID) == 0 {
+		return err
+	}
+	values := make([]string, 0, len(keys))
+	args := make([]any, 0, 3*len(keys))
+	for _, k := range keys {
+		values = append(values, "(?, ?, ?)")
+		args = append(args, versionID, k, packageID[0])
+	}
+	return tx.Exec(`INSERT INTO version_keyword (version_id, keyword, package_id) VALUES `+strings.Join(values, ", "), args...).Error
 }
 
 func (s *Store) GetVersionDetails(ctx context.Context, versionID int64) (model.VersionDetails, error) {
