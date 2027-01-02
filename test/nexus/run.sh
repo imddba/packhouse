@@ -630,12 +630,6 @@ check_counters() {
   echo "   $repo: listed $listed = imported $imported + skipped $skipped + derived $derived"
 }
 
-only_document_order_failures() {
-  local failed="$1"
-  [ -s "$failed" ] || return 1
-  ! grep -v 'is imported yet' "$failed" >/dev/null
-}
-
 run_import() {
   step "import job"
   local repos=("$mvn_repo" "$npm_repo" "$mvn_created" "$mvn_proxy" "$mvn_group") r
@@ -652,27 +646,15 @@ run_import() {
   if [ -s "$work/failed.tsv" ]; then
     echo "   failed files in job $import_job:"
     sed 's/^/     /' "$work/failed.tsv"
-    only_document_order_failures "$work/failed.tsv" || e2e_fail "job $import_job has failed files"
-    warn "Nexus listed $(wc -l <"$work/failed.tsv") npm package documents before their tarballs; running the import again as ADR 0014 prescribes"
+    e2e_fail "job $import_job has failed files"
   fi
   local bad
   bad="$(helper imported-checksums "$report/job-$import_job-items.jsonl" || true)"
   [ -z "$bad" ] || e2e_fail "imported files without a matching Nexus checksum:
 $bad"
-  for r in "$mvn_repo" "$mvn_created"; do
+  for r in "$mvn_repo" "$npm_repo" "$mvn_created"; do
     check_counters "$import_job" "$r" "${before[$r]}" "${after[$r]}"
   done
-  if [ -s "$work/failed.tsv" ]; then
-    local line
-    line="$(job_repo "$import_job" "$npm_repo")"
-    [ "$(cut -f6 <<<"$line")" = "$(expected_imports "$npm_repo")" ] || e2e_fail "job $import_job imported the wrong number of tarballs: $line"
-    rerun_job="$(create_job rerun import "$npm_repo")"
-    wait_job "$rerun_job"
-    helper failed "$report/job-$rerun_job-items.jsonl" >"$work/failed.tsv"
-    [ ! -s "$work/failed.tsv" ] || e2e_fail "the second import still has failed files: $(cat "$work/failed.tsv")"
-  else
-    check_counters "$import_job" "$npm_repo" "${before[$npm_repo]}" "${after[$npm_repo]}"
-  fi
   local proxy_line group_line
   proxy_line="$(job_repo "$import_job" "$mvn_proxy")"
   group_line="$(job_repo "$import_job" "$mvn_group")"
@@ -746,7 +728,6 @@ check_rollback() {
 }
 
 import_job=""
-rerun_job=""
 nexus_only_path=""
 nexus_only_sha1=""
 nexus_only_sha256=""
@@ -765,4 +746,4 @@ check_dual_read
 check_local
 check_rollback
 cp "$manifest" "$report/manifest.txt"
-echo "== Nexus migration passed on $db against $nexus_image (run $run_id, jobs $import_job${rerun_job:+ and $rerun_job})"
+echo "== Nexus migration passed on $db against $nexus_image (run $run_id, job $import_job)"
