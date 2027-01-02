@@ -2,7 +2,7 @@
   "setup": {
     "resolve": "执行以下命令，通过该仓库解析 Go 模块。",
     "useGroup": "建议把 GOPROXY 指向包含该仓库的组仓库 {{name}}（{{url}}），内部模块和公共模块都从同一个地址解析。",
-    "prefixPlaceholder": "把 git.example.com 换成内部模块的路径前缀，多个用逗号分隔。",
+    "prefixPlaceholder": "没有找到允许的模块名或已批准的 Go 命名空间（登录后才能看到命名空间）。把 git.example.com 换成内部模块的路径前缀，多个用逗号分隔。",
     "proxyOnly": "GOPROXY 只能填写本平台的地址，不要追加 ,https://proxy.golang.org 或 direct。",
     "noPrivate": "内部模块前缀不要写进 GOPRIVATE 或 GONOPROXY，否则 go 会绕过代理直接访问代码仓库。",
     "netrc": "访问私有仓库时，在 ~/.netrc 中加入凭据：",
@@ -37,7 +37,7 @@
     "summary": "设置 GOPROXY 和 GONOSUMDB，读私有仓库时在 .netrc 里配置 Token，用 packhouse go-publish 发布。",
     "credentials": "Go 命令使用的 .netrc",
     "install": {
-      "intro": "<code>GOPROXY</code> 指向 group，<code>GONOSUMDB</code> 填内部模块的前缀。下面的前缀取自 hosted 成员允许的模块名。",
+      "intro": "<code>GOPROXY</code> 指向 group，<code>GONOSUMDB</code> 填内部模块的前缀。下面的前缀取自 hosted 成员允许的模块名；没有配置允许的模块名时，取已批准的 Go 命名空间。",
       "items": {
         "proxyOnly": "<code>GOPROXY</code> 只填 Packhouse：不要追加 <code>,https://proxy.golang.org</code> 或 <code>,direct</code>，否则内部模块名会被发往公网。",
         "noPrivate": "已发布到 Packhouse 的模块前缀不要放进 <code>GOPRIVATE</code> 或 <code>GONOPROXY</code>，否则 go 会绕过代理直接从 Git 拉取。只有仍直连 Git 的模块才保留在 <code>GOPRIVATE</code> 里。",
