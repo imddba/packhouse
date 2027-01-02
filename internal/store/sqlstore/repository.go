@@ -147,6 +147,10 @@ func (s *Store) replaceMembers(ctx context.Context, tx *gorm.DB, r model.Reposit
 }
 
 func (s *Store) CreateRepository(ctx context.Context, r model.Repository) (model.Repository, error) {
+	return s.CreateRepositoryInGroups(ctx, r, nil)
+}
+
+func (s *Store) CreateRepositoryInGroups(ctx context.Context, r model.Repository, groupIDs []int64) (model.Repository, error) {
 	cfg, err := json.Marshal(r.Config)
 	if err != nil {
 		return model.Repository{}, apperr.Wrap(apperr.Invalid, "encode repository config", err)
@@ -160,12 +164,36 @@ func (s *Store) CreateRepository(ctx context.Context, r model.Repository) (model
 			return translate(err, "repository")
 		}
 		r.ID = row.ID
-		return s.replaceMembers(ctx, tx, r, now)
+		if err := s.replaceMembers(ctx, tx, r, now); err != nil {
+			return err
+		}
+		return s.joinGroups(ctx, tx, r, groupIDs, now)
 	})
 	if err != nil {
 		return model.Repository{}, err
 	}
 	return s.GetRepositoryByID(ctx, row.ID)
+}
+
+func (s *Store) joinGroups(ctx context.Context, tx *gorm.DB, r model.Repository, groupIDs []int64, now time.Time) error {
+	for _, gid := range groupIDs {
+		var group repositoryRow
+		if err := tx.WithContext(ctx).Where("id = ?", gid).Take(&group).Error; err != nil {
+			return translate(err, "group")
+		}
+		if group.Type != string(model.TypeGroup) || group.Format != string(r.Format) || r.Type == model.TypeGroup {
+			return apperr.New(apperr.Invalid, "repository "+group.Name+" is not a "+string(r.Format)+" group this repository can join")
+		}
+		var top struct{ Priority int }
+		if err := tx.WithContext(ctx).Model(&memberRow{}).Select("COALESCE(MAX(priority), 0) AS priority").Where("group_id = ?", gid).Scan(&top).Error; err != nil {
+			return translate(err, "repository members")
+		}
+		row := memberRow{GroupID: gid, MemberID: r.ID, Priority: top.Priority + 10, CreatedAt: now, UpdatedAt: now}
+		if err := tx.WithContext(ctx).Create(&row).Error; err != nil {
+			return translate(err, "repository member")
+		}
+	}
+	return nil
 }
 
 func (s *Store) UpdateRepository(ctx context.Context, r model.Repository) (model.Repository, error) {

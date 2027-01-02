@@ -38,6 +38,7 @@ type repoView struct {
 	CanDelete    *bool     `json:"can_delete"`
 	CanAdmin     *bool     `json:"can_admin"`
 	Proxy        *proxyOut `json:"proxy"`
+	MemberOf     *[]string `json:"member_of"`
 }
 
 type settings struct {

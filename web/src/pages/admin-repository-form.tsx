@@ -1,12 +1,13 @@
 import { ArrowDown, ArrowUp, X } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 
 import type { Repository, RepositoryInput } from "@/api/client";
 import { ErrorMessage } from "@/components/error-message";
 import { Field, Loading, PageHeader } from "@/components/page";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
@@ -74,13 +75,21 @@ export function toValues(r?: Repository): Values {
   };
 }
 
-export function toInput(v: Values, members: string[]): RepositoryInput {
+export function defaultGroups(format: string, repos: Repository[] | undefined): string[] {
+  const groups = (repos ?? []).filter((r) => r.format === format && r.type === "group");
+  const preferred = formatOf(format).guide?.defaults.install;
+  if (preferred && groups.some((g) => g.name === preferred)) return [preferred];
+  return groups.length === 1 && groups[0] ? [groups[0].name] : [];
+}
+
+export function toInput(v: Values, members: string[], groups: string[] = []): RepositoryInput {
   const base: RepositoryInput = {
     name: v.name.trim(),
     format: v.format,
     type: v.type,
     visibility: v.visibility,
   };
+  if (v.type !== "group" && groups.length) base.groups = groups;
   const settings = formatOf(v.format).settings?.toSettings(v.settings[v.format] ?? {}, v.type);
   if (settings) base.settings = settings;
   if (v.type === "hosted") {
@@ -190,16 +199,85 @@ function MembersEditor({
   );
 }
 
-function RepositoryForm({ existing }: { existing?: Repository }) {
+function GroupsPicker({
+  groups,
+  value,
+  onChange,
+}: {
+  groups: Repository[];
+  value: string[];
+  onChange: (v: string[]) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <fieldset className="grid gap-1.5 sm:col-span-2">
+      <legend className="mb-1.5 text-sm font-medium">{t("admin.joinGroups")}</legend>
+      {groups.length ? (
+        groups.map((g) => (
+          <Label key={g.name}>
+            <input
+              type="checkbox"
+              checked={value.includes(g.name)}
+              onChange={(e) =>
+                onChange(e.target.checked ? [...value, g.name] : value.filter((n) => n !== g.name))
+              }
+            />
+            {g.name}
+          </Label>
+        ))
+      ) : (
+        <span className="text-sm text-muted-foreground">{t("admin.noGroups")}</span>
+      )}
+      <span className="text-xs text-muted-foreground">{t("admin.joinGroupsHint")}</span>
+    </fieldset>
+  );
+}
+
+function MemberOf({ groups }: { groups: string[] }) {
+  const { t } = useTranslation();
+  return (
+    <div className="grid gap-1.5 sm:col-span-2">
+      <span className="text-sm font-medium">{t("admin.memberOf")}</span>
+      {groups.length ? (
+        <ul className="flex flex-wrap gap-2 text-sm">
+          {groups.map((g) => (
+            <li key={g}>
+              <Link className="underline" to={`/admin/repositories/${encodeURIComponent(g)}/edit`}>
+                {g}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <span className="text-sm text-muted-foreground">{t("admin.memberOfNone")}</span>
+      )}
+    </div>
+  );
+}
+
+function RepositoryForm({
+  existing,
+  onDirtyChange,
+  onSaved,
+}: {
+  existing?: Repository;
+  onDirtyChange?: (dirty: boolean) => void;
+  onSaved?: () => void;
+}) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { data: info } = useSystemInfo();
   const repos = useRepositories();
   const save = useSaveRepository(existing?.name);
   const [members, setMembers] = useState<string[]>(existing?.members ?? []);
+  const [joined, setJoined] = useState<Record<string, string[]>>({});
   const form = useForm<Values>({ defaultValues: toValues(existing) });
   const [type, format, authType] = useWatch({ control: form.control, name: ["type", "format", "authType"] });
   const editing = !!existing;
+  const dirty = form.formState.isDirty || members.join("\n") !== (existing?.members ?? []).join("\n");
+  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
+  const groupsOfFormat = (repos.data ?? []).filter((r) => r.format === format && r.type === "group");
+  const groups = joined[format] ?? defaultGroups(format, repos.data);
   const descriptor = formatOf(format);
   const SettingsFields = descriptor.settings?.Fields;
   const settingsField = (name: string) => form.register(`settings.${format}.${name}`);
@@ -209,7 +287,14 @@ function RepositoryForm({ existing }: { existing?: Repository }) {
   );
 
   const onSubmit = form.handleSubmit((v) =>
-    save.mutate(toInput(v, members), { onSuccess: () => navigate("/admin/repositories") }),
+    save.mutate(toInput(v, members, editing ? [] : groups), {
+      onSuccess: (repo) => {
+        if (!onSaved) return navigate("/admin/repositories");
+        form.reset(toValues(repo));
+        setMembers(repo.members ?? []);
+        onSaved();
+      },
+    }),
   );
 
   return (
@@ -249,6 +334,14 @@ function RepositoryForm({ existing }: { existing?: Repository }) {
               ))}
             </Select>
           </Field>
+          {type !== "group" && !editing ? (
+            <GroupsPicker
+              groups={groupsOfFormat}
+              value={groups}
+              onChange={(v) => setJoined({ ...joined, [format]: v })}
+            />
+          ) : null}
+          {type !== "group" && existing?.member_of ? <MemberOf groups={existing.member_of} /> : null}
         </CardContent>
       </Card>
       {type === "hosted" ? (
@@ -373,7 +466,7 @@ function RepositoryForm({ existing }: { existing?: Repository }) {
       <ErrorMessage error={save.error} />
       <div className="flex gap-2">
         <Button type="submit" disabled={save.isPending}>
-          {t("common.save")}
+          {editing ? t("admin.saveSettings") : t("common.save")}
         </Button>
         <Button variant="outline" onClick={() => navigate("/admin/repositories")}>
           {t("common.cancel")}
@@ -393,18 +486,70 @@ export function NewRepositoryPage() {
   );
 }
 
+type EditTab = "settings" | "migration";
+
 export function EditRepositoryPage() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { name = "" } = useParams();
   const { data, isPending, error } = useRepository(name);
+  const [tab, setTab] = useState<EditTab>("settings");
+  const [dirty, setDirty] = useState<Record<EditTab, boolean>>({ settings: false, migration: false });
+  const [pendingMigration, setPendingMigration] = useState(false);
+  const settingsDirty = useCallback((d: boolean) => setDirty((cur) => ({ ...cur, settings: d })), []);
+  const migrationDirty = useCallback((d: boolean) => setDirty((cur) => ({ ...cur, migration: d })), []);
   if (isPending) return <Loading />;
   if (!data) return <ErrorMessage error={error} />;
+  const tabs: { id: EditTab; label: string }[] = [
+    { id: "settings", label: t("admin.settingsTab") },
+    { id: "migration", label: t("repositoryMigration.title") },
+  ];
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title={t("admin.editRepository", { name })} />
-      <div className="grid gap-6">
-        <RepositoryForm existing={data} />
-        <RepositoryMigrationCard repository={data} />
+      <div
+        role="tablist"
+        aria-label={t("admin.editRepository", { name })}
+        className="mb-4 flex gap-1 border-b"
+      >
+        {tabs.map((x) => (
+          <button
+            key={x.id}
+            type="button"
+            role="tab"
+            id={`tab-${x.id}`}
+            aria-controls={`panel-${x.id}`}
+            aria-selected={tab === x.id}
+            className={
+              tab === x.id
+                ? "-mb-px border-b-2 border-primary px-3 py-2 text-sm font-medium"
+                : "px-3 py-2 text-sm text-muted-foreground"
+            }
+            onClick={() => setTab(x.id)}
+          >
+            {x.label}
+            {dirty[x.id] ? (
+              <span className="ml-1 text-amber-600" title={t("admin.unsaved")}>
+                ●<span className="sr-only">{t("admin.unsaved")}</span>
+              </span>
+            ) : null}
+          </button>
+        ))}
+      </div>
+      {pendingMigration ? <Alert className="mb-4">{t("admin.settingsSavedMigrationPending")}</Alert> : null}
+      <div role="tabpanel" id="panel-settings" aria-labelledby="tab-settings" hidden={tab !== "settings"}>
+        <RepositoryForm
+          existing={data}
+          onDirtyChange={settingsDirty}
+          onSaved={() => {
+            if (!dirty.migration) return navigate("/admin/repositories");
+            setPendingMigration(true);
+            setTab("migration");
+          }}
+        />
+      </div>
+      <div role="tabpanel" id="panel-migration" aria-labelledby="tab-migration" hidden={tab !== "migration"}>
+        <RepositoryMigrationCard repository={data} onDirtyChange={migrationDirty} />
       </div>
     </div>
   );

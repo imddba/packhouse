@@ -117,6 +117,7 @@ function initial(): Db {
         can_write: true,
         can_delete: true,
         can_admin: true,
+        member_of: ["maven-public"],
         migration_state: "local",
         created_at: now,
       },
@@ -723,13 +724,17 @@ const handlers = [
   http.post("*/api/v1/repositories", async ({ request }) => {
     const body = (await request.json()) as Schemas["RepositoryInput"];
     if (db.repositories.some((r) => r.name === body.name)) return err(409, "conflict", "repository exists");
+    const { groups, ...rest } = body;
     const repo = {
-      ...body,
+      ...rest,
       url: `http://localhost/repository/${body.name}/`,
       visibility: body.visibility ?? "public",
       migration_state: "local",
       created_at: now,
+      member_of: body.type === "group" ? undefined : (groups ?? []),
     };
+    for (const g of db.repositories)
+      if (groups?.includes(g.name)) g.members = [...(g.members ?? []), body.name];
     db.repositories.push(repo as Schemas["Repository"]);
     return HttpResponse.json(repo, { status: 201 });
   }),

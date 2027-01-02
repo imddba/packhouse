@@ -24,6 +24,7 @@ describe("repository migration settings", () => {
   it("switches a hosted repository to passthrough", async () => {
     const { router } = renderAt("/admin/repositories/maven-releases/edit");
     const user = userEvent.setup();
+    await user.click(await screen.findByRole("tab", { name: "Nexus migration" }));
     const state = await screen.findByLabelText("Migration state");
     expect(state).toHaveValue("local");
     expect(
@@ -78,6 +79,7 @@ describe("repository migration settings", () => {
     };
     renderAt("/admin/repositories/maven-central/edit");
     const user = userEvent.setup();
+    await user.click(await screen.findByRole("tab", { name: "Nexus migration" }));
     const state = await screen.findByLabelText("Migration state");
     expect(state).toHaveValue("passthrough");
     expect(screen.getByRole("option", { name: "Dual read" })).toBeDisabled();
@@ -90,6 +92,23 @@ describe("repository migration settings", () => {
     expect(migrationRequests("maven-central")[0]?.body).toEqual({ state: "local" });
   });
 
+  it("keeps settings and migration edits apart and warns about unsaved ones", async () => {
+    const { router } = renderAt("/admin/repositories/maven-releases/edit");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("tab", { name: "Nexus migration" }));
+    await user.type(screen.getByLabelText("Nexus URL"), "https://nexus.example.com");
+    expect(screen.getByRole("tab", { name: /Nexus migration.*Unsaved changes/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Repository settings" }));
+    await user.click(screen.getByLabelText("Check upstream for the same package name before publishing"));
+    expect(screen.getByRole("tab", { name: /Repository settings.*Unsaved changes/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save repository settings" }));
+    expect(await screen.findByText(/Repository settings saved/)).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/admin/repositories/maven-releases/edit");
+    expect(screen.getByRole("tab", { name: /Nexus migration/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByLabelText("Nexus URL")).toHaveValue("https://nexus.example.com");
+    expect(migrationRequests("maven-releases")).toHaveLength(0);
+  });
+
   it("reports server errors", async () => {
     server.use(
       http.put("*/api/v1/repositories/:name/migration", () =>
@@ -98,6 +117,7 @@ describe("repository migration settings", () => {
     );
     renderAt("/admin/repositories/go-hosted/edit");
     const user = userEvent.setup();
+    await user.click(await screen.findByRole("tab", { name: "Nexus migration" }));
     await user.selectOptions(await screen.findByLabelText("Migration state"), "passthrough");
     await user.type(screen.getByLabelText("Nexus URL"), "nexus");
     await user.click(screen.getByRole("button", { name: "Save migration settings" }));
