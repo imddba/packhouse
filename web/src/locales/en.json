@@ -111,6 +111,18 @@
     }
   },
   "validation": { "required": "Required", "minLength": "At least {{count}} characters" },
+  "home": {
+    "title": "Find and use internal packages",
+    "tagline": "Packhouse hosts the company's internal packages and proxies public registries. Install through the recommended group of each format.",
+    "start": "Getting started",
+    "recommended": "Recommended for installing: {{name}}",
+    "repository": "Repository: {{name}}",
+    "copyUrl": "Copy the URL of {{name}}",
+    "openGuide": "{{format}} user guide",
+    "recent": "Recently published internal packages",
+    "allPackages": "Search all packages",
+    "noRecent": "No packages have been published yet"
+  },
   "login": {
     "title": "Log in to Packhouse",
     "username": "Username",

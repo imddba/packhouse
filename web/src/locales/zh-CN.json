@@ -111,6 +111,18 @@
     }
   },
   "validation": { "required": "必填", "minLength": "至少 {{count}} 个字符" },
+  "home": {
+    "title": "查找和使用内部包",
+    "tagline": "Packhouse 托管公司内部的包并代理公共仓库。安装依赖时使用各格式推荐的 group 地址。",
+    "start": "开始使用",
+    "recommended": "推荐安装用：{{name}}",
+    "repository": "仓库：{{name}}",
+    "copyUrl": "复制 {{name}} 的地址",
+    "openGuide": "{{format}} 使用手册",
+    "recent": "最近发布的内部包",
+    "allPackages": "搜索全部包",
+    "noRecent": "还没有发布过的包"
+  },
   "login": {
     "title": "登录 Packhouse",
     "username": "用户名",

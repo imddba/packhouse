@@ -41,6 +41,16 @@ export function uploadTargets(repos: Repository[] | undefined): Repository[] {
   return (repos ?? []).filter(canUpload);
 }
 
+const installOrder: Record<Repository["type"], number> = { group: 0, hosted: 1, proxy: 2 };
+
+export function installRepository(format: string, repos: Repository[] | undefined): Repository | undefined {
+  const preferred = formatOf(format).guide?.defaults.install;
+  const candidates = (repos ?? [])
+    .filter((r) => r.format === format)
+    .sort((a, b) => installOrder[a.type] - installOrder[b.type] || a.name.localeCompare(b.name));
+  return candidates.find((r) => r.name === preferred && r.type === "group") ?? candidates[0];
+}
+
 export function settingsValues(settings: FormatSettings | undefined): Record<string, SettingsValues> {
   return Object.fromEntries(
     Object.values(formats).flatMap((f: FormatDescriptor) =>

@@ -45,6 +45,13 @@ export function useSearch({ q, repository, format, sort }: SearchFilters) {
   });
 }
 
+export function useRecentComponents(limit: number) {
+  return useQuery({
+    queryKey: ["components", "recent", limit],
+    queryFn: async () => (await unwrap(api.GET("/components", { params: { query: { limit } } }))).items,
+  });
+}
+
 export function useComponent(id: number) {
   return useQuery({
     queryKey: ["component", id],
