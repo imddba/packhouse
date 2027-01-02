@@ -478,7 +478,7 @@
     "passwordReset": "Password reset",
     "enable": "Enable",
     "disable": "Disable",
-    "grantsDescription": "A grant combines subject × repository × path prefix × action. Write includes read, delete includes write, admin includes everything.",
+    "grantsDescription": "A grant combines subject × repository × path prefix × action. Write and delete each include read, but delete does not include write; admin includes read, write and delete. A grant with a path prefix applies only to packages under that prefix; repository-wide admin operations need an admin grant without a prefix. Packages in an approved namespace can only be written by its owner group (platform administrators excepted), whatever the write grants say.",
     "newGrant": "New grant",
     "subjectType": "Subject type",
     "subjectGroup": "Group",
