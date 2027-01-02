@@ -30,6 +30,7 @@ const (
 
 type Store interface {
 	LeaseStore
+	RestoreStore
 	GetRepository(ctx context.Context, name string) (model.Repository, error)
 	GetRepositoryByID(ctx context.Context, id int64) (model.Repository, error)
 	ListRepositories(ctx context.Context) ([]model.Repository, error)

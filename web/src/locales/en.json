@@ -893,7 +893,8 @@
       "job_run": "Run background job",
       "reindex": "Rebuild index",
       "orphans_delete": "Delete orphaned objects",
-      "rate_limited": "Rate limited"
+      "rate_limited": "Rate limited",
+      "restore_metadata": "Restore metadata from an export"
     }
   }
 }

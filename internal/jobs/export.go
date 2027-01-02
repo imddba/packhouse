@@ -432,6 +432,10 @@ func (s *Service) OpenExport(ctx context.Context, key string) (*ExportReader, er
 	if err != nil {
 		return nil, err
 	}
+	return ReadExport(body, key)
+}
+
+func ReadExport(body io.ReadCloser, key string) (*ExportReader, error) {
 	gz, err := gzip.NewReader(body)
 	if err != nil {
 		_ = body.Close()

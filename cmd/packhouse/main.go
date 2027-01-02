@@ -37,7 +37,7 @@ func root() *cobra.Command {
 	}
 	cmd.PersistentFlags().StringVar(&configPath, "config", os.Getenv("PKG_CONFIG"), "path to the YAML configuration file")
 	load := func() (config.Config, error) { return config.Load(configPath) }
-	cmd.AddCommand(serveCmd(load), migrateCmd(load), bootstrapCmd(load), reindexCmd(load), configCmd())
+	cmd.AddCommand(serveCmd(load), migrateCmd(load), bootstrapCmd(load), reindexCmd(load), restoreMetadataCmd(load), configCmd())
 	cmd.AddCommand(app.FormatCommands()...)
 	return cmd
 }
@@ -197,6 +197,58 @@ func reindexCmd(load func() (config.Config, error)) *cobra.Command {
 	cmd.Flags().StringSliceVar(&req.Repositories, "repository", nil, "hosted repository to rebuild; repeat or separate with commas")
 	cmd.Flags().StringVar(&formatName, "format", "", "rebuild every hosted repository of this format")
 	cmd.Flags().BoolVar(&skipRestore, "no-restore", false, "do not restore metadata from the latest export")
+	return cmd
+}
+
+func restoreMetadataCmd(load func() (config.Config, error)) *cobra.Command {
+	var from string
+	var dryRun bool
+	cmd := &cobra.Command{
+		Use:   "restore-metadata",
+		Short: "Recreate repositories, namespaces, accounts, tokens, grants, webhooks, cleanup policies and settings from a metadata export",
+		Long: "Reads a metadata export (the newest one in the pkg-meta bucket, a key in that bucket or a local file) and creates what is missing. " +
+			"Existing objects are kept, so it is safe to repeat. Run it on a migrated database before reindex. " +
+			"Local accounts get no password until an administrator resets it; webhooks and cleanup policies are restored disabled; " +
+			"proxy credentials, Nexus passwords and webhook secrets are not in the export and must be entered again.",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, err := load()
+			if err != nil {
+				return err
+			}
+			a, err := app.New(app.Options{Config: cfg})
+			if err != nil {
+				return err
+			}
+			defer func() { _ = a.Close() }()
+			ctx, cancel := signalContext()
+			defer cancel()
+			if err := sqlstore.CheckSchema(ctx, a.Store.DB(), a.Store.Driver()); err != nil {
+				return err
+			}
+			r, source, err := a.Jobs.OpenExportFrom(ctx, from)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = r.Close() }()
+			report, err := a.Jobs.RestoreMetadata(ctx, r.Header, dryRun)
+			out := cmd.OutOrStdout()
+			verb := "restored"
+			if dryRun {
+				verb = "would restore (dry run)"
+			}
+			_, _ = fmt.Fprintf(out, "%s from %s, exported at %s by packhouse %s\n", verb, source, r.Header.ExportedAt.Format(time.RFC3339), r.Header.Version)
+			for _, k := range slices.Sorted(maps.Keys(report.Counts)) {
+				c := report.Counts[k]
+				_, _ = fmt.Fprintf(out, "  %s: %d created, %d already present\n", k, c.Created, c.Skipped)
+			}
+			for _, w := range report.Warnings {
+				_, _ = fmt.Fprintf(out, "  warning: %s\n", w)
+			}
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&from, "from", jobs.LatestExportName, "metadata export to read: latest, a key in the pkg-meta bucket, or a local .json.gz file")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "only report what would be created")
 	return cmd
 }
 
