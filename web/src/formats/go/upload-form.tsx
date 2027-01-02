@@ -81,7 +81,9 @@ function FilePicker({
   );
 }
 
-export function GoUploadForm({ repository, picker, files, prefill = {} }: UploadFormProps) {
+const NO_PREFILL = {};
+
+export function GoUploadForm({ repository, picker, files, prefill = NO_PREFILL }: UploadFormProps) {
   const { t } = useTranslation("go");
   const [zip, setZip] = useState<File | undefined>(() => files?.find((f) => /\.zip$/i.test(f.name)));
   const [mod, setMod] = useState<File | undefined>(() => files?.find((f) => /\.mod$/i.test(f.name)));
