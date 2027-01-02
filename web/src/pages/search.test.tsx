@@ -18,15 +18,45 @@ describe("search", () => {
     expect(router.state.location.pathname).toBe("/components/11");
   });
 
-  it("explains that proxy repositories are not indexed", async () => {
-    server.use(http.get("*/api/v1/components", () => HttpResponse.json({ items: [] })));
+  it("marks cached proxy packages and explains an empty proxy", async () => {
+    server.use(
+      http.get("*/api/v1/components", ({ request }) =>
+        new URL(request.url).searchParams.get("repository") === "maven-central"
+          ? HttpResponse.json({ items: [] })
+          : HttpResponse.json({
+              items: [{ ...db.components[0]!, id: 70, repository: "maven-central", cached: true }],
+            }),
+      ),
+    );
+    const { unmount } = renderAt("/search?q=demo");
+    const row = (await screen.findByRole("link", { name: "com.company.demo:demo-lib" })).closest("tr")!;
+    expect(within(row).getByText("cached")).toBeInTheDocument();
+    expect(screen.getByText(/packages cached by proxy repositories/)).toBeInTheDocument();
+    unmount();
     renderAt("/search?repository=maven-central");
-    expect(await screen.findByText(/maven-central is a proxy repository/)).toBeInTheDocument();
+    expect(await screen.findByText(/Nothing cached by maven-central matches/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Browse maven-central" })).toHaveAttribute(
       "href",
       "/repositories/maven-central",
     );
-    expect(screen.getByText(/Packages cached by proxy repositories are not indexed yet/)).toBeInTheDocument();
+  });
+
+  it("shows where a cached package comes from and hides actions that do not apply", async () => {
+    server.use(
+      http.get("*/api/v1/components/:id", () =>
+        HttpResponse.json({
+          ...db.component,
+          repository: "maven-central",
+          cached: true,
+          upstream_url: "https://repo.example.com/maven2",
+        }),
+      ),
+    );
+    renderAt(`/components/${db.component.id}`);
+    expect(await screen.findByText("https://repo.example.com/maven2")).toBeInTheDocument();
+    expect(screen.getByText(/cached from the upstream/)).toBeInTheDocument();
+    expect(screen.getAllByText("cached").length).toBeGreaterThan(0);
+    expect(screen.queryByLabelText(/More actions for/)).not.toBeInTheDocument();
   });
 
   it("searches by checksum and filters by repository, format and sort order", async () => {

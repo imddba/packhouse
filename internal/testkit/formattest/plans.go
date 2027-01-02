@@ -37,7 +37,7 @@ const (
 )
 
 var largeTables = map[string]bool{
-	"package": true, "version": true, "version_details": true, "version_keyword": true, "asset": true, "directory": true, "proxy_entry": true, "audit_log": true,
+	"package": true, "version": true, "version_details": true, "version_keyword": true, "asset": true, "directory": true, "proxy_entry": true, "cached_file": true, "audit_log": true,
 }
 
 func isLarge(rel string) bool {
@@ -80,8 +80,20 @@ var planScenarios = []planScenario{
 	}},
 	{"search", "substring matching many packages", func(t *testing.T, s *planSuite) { s.api(t, "/api/v1/components?q=pkg-1") }},
 	{"search", "by keyword", func(t *testing.T, s *planSuite) { s.api(t, "/api/v1/components?q=fill-kw-7") }},
+	{"search", "cached packages of the proxy", func(t *testing.T, s *planSuite) {
+		s.api(t, "/api/v1/components?repository="+s.proxy+"&q=remote-4321")
+	}},
+	{"search", "by name through the group with cached packages", func(t *testing.T, s *planSuite) {
+		s.api(t, "/api/v1/components?repository="+s.group+"&q=remote-4320")
+	}},
+	{"index", "record cache fills", func(t *testing.T, s *planSuite) { s.indexFills(t) }},
 	{"search", "no query, most recent first", func(t *testing.T, s *planSuite) { s.api(t, "/api/v1/components") }},
 	{"search", "no query, most downloaded first", func(t *testing.T, s *planSuite) { s.api(t, "/api/v1/components?sort=downloads") }},
+	{"search", "no query, next page", func(t *testing.T, s *planSuite) { s.searchNextPage(t) }},
+	{"search", "no query within the proxy", func(t *testing.T, s *planSuite) { s.api(t, "/api/v1/components?repository="+s.proxy) }},
+	{"search", "no query within the group, most downloaded first", func(t *testing.T, s *planSuite) {
+		s.api(t, "/api/v1/components?repository="+s.group+"&sort=downloads")
+	}},
 	{"search", "by checksum", func(t *testing.T, s *planSuite) {
 		s.api(t, "/api/v1/components?checksum="+s.fillSHA256)
 	}},
@@ -96,6 +108,13 @@ var planScenarios = []planScenario{
 	{"browse", "package page", func(t *testing.T, s *planSuite) { s.api(t, fmt.Sprintf("/api/v1/components/%d", s.componentID(t))) }},
 	{"browse", "version list", func(t *testing.T, s *planSuite) {
 		s.api(t, fmt.Sprintf("/api/v1/components/%d/versions", s.componentID(t)))
+	}},
+	{"browse", "cached package page", func(t *testing.T, s *planSuite) { s.api(t, fmt.Sprintf("/api/v1/components/%d", s.cachedID)) }},
+	{"browse", "cached version list", func(t *testing.T, s *planSuite) {
+		s.api(t, fmt.Sprintf("/api/v1/components/%d/versions", s.cachedID))
+	}},
+	{"browse", "cached version page", func(t *testing.T, s *planSuite) {
+		s.api(t, fmt.Sprintf("/api/v1/components/%d/versions/1.0.0", s.cachedID))
 	}},
 	{"browse", "version page", func(t *testing.T, s *planSuite) {
 		s.api(t, fmt.Sprintf("/api/v1/components/%d/versions/%s", s.componentID(t), url.PathEscape(s.pkg.Version)))
@@ -137,6 +156,7 @@ type planSuite struct {
 	pkg        Package
 	fillSHA256 string
 	component  int64
+	cachedID   int64
 }
 
 func Plans(t *testing.T, fx Fixture) {
@@ -158,7 +178,7 @@ func Plans(t *testing.T, fx Fixture) {
 	driver := env.App.Store.Driver()
 	fill := newFiller(t, db, driver, env.Clock.Now())
 	s.fillSHA256 = fill.hosted(s.repoID(t, s.hosted))
-	fill.proxy(s.repoID(t, s.proxy))
+	s.cachedID = fill.proxy(s.repoID(t, s.proxy))
 	fill.audit()
 	fill.analyze()
 	canary := capturedQuery{sql: "SELECT id FROM asset WHERE size > ?", vars: []any{0}}
@@ -246,6 +266,23 @@ func (s *planSuite) proxyMetadata(t *testing.T) {
 	}
 }
 
+func (s *planSuite) indexFills(t *testing.T) {
+	t.Helper()
+	p := s.fx.Package("upstream", "indexed", s.fx.Versions()[0])
+	files := s.fx.Publish(t, p)
+	if up, ok := s.fx.(UpstreamFiles); ok {
+		files = up.UpstreamFiles(t, p)
+	}
+	for _, f := range append(files, s.fx.Main(t, p)) {
+		s.upstream.PutWithSHA1(f.Path, f.Body)
+	}
+	s.get(t, s.proxy, s.fx.Main(t, p).Path)
+	res, err := s.env.App.Jobs.FlushCacheFills(t.Context())
+	if err != nil || res.Indexed == 0 {
+		t.Fatalf("index cache fills: %+v %v", res, err)
+	}
+}
+
 func (s *planSuite) browseNextPage(t *testing.T) {
 	t.Helper()
 	var page struct {
@@ -255,6 +292,17 @@ func (s *planSuite) browseNextPage(t *testing.T) {
 		t.Fatalf("browse first page: status %d %+v", status, page)
 	}
 	s.api(t, "/api/v1/repositories/"+s.hosted+"/browse?path=fill&limit=50&cursor="+url.QueryEscape(page.NextCursor))
+}
+
+func (s *planSuite) searchNextPage(t *testing.T) {
+	t.Helper()
+	var page struct {
+		NextCursor string `json:"next_cursor"`
+	}
+	if status := s.admin.JSON(http.MethodGet, "/api/v1/components?limit=50", nil, &page); status != http.StatusOK || page.NextCursor == "" {
+		t.Fatalf("search first page: status %d %+v", status, page)
+	}
+	s.api(t, "/api/v1/components?limit=50&cursor="+url.QueryEscape(page.NextCursor))
 }
 
 func (s *planSuite) auditRange(t *testing.T) {
@@ -655,7 +703,7 @@ func (f *filler) hosted(repoID int64) string {
 	return sha
 }
 
-func (f *filler) proxy(repoID int64) {
+func (f *filler) proxy(repoID int64) int64 {
 	f.t.Helper()
 	entries := make([][]any, 0, fillProxyEntries)
 	for i := 0; i < fillProxyEntries; i++ {
@@ -663,6 +711,26 @@ func (f *filler) proxy(repoID int64) {
 		entries = append(entries, []any{repoID, p, hashOf(p), false, int64(100), fmt.Sprintf("%064x", i), f.now, f.now, f.now, f.now})
 	}
 	f.insert("proxy_entry", []string{"repository_id", "path", "path_hash", "mutable", "size", "sha256", "fetched_at", "last_downloaded_at", "created_at", "updated_at"}, entries)
+	pkgs := make([][]any, 0, fillProxyEntries/4)
+	for i := 0; i < fillProxyEntries/4; i++ {
+		name := fmt.Sprintf("fill/remote-%d", i)
+		pkgs = append(pkgs, []any{repoID, name, name, "fill", int64(1), f.now.Add(-time.Duration(i) * time.Second), f.now, int64(i % 89)})
+	}
+	f.insert("package", []string{"repository_id", "name", "name_lower", "namespace", "revision", "created_at", "updated_at", "download_count"}, pkgs)
+	pkgIDs := f.ids("SELECT id FROM package WHERE repository_id = ? ORDER BY id", repoID)
+	versions := make([][]any, 0, len(pkgIDs))
+	for _, id := range pkgIDs {
+		versions = append(versions, []any{id, "1.0.0", "normal", "proxy-cache", f.now, f.now, f.now})
+	}
+	f.insert("version", []string{"package_id", "version", "status", "published_by", "published_at", "created_at", "updated_at"}, versions)
+	versionIDs := f.ids("SELECT v.id FROM version v JOIN package p ON p.id = v.package_id WHERE p.repository_id = ? ORDER BY v.id", repoID)
+	entryIDs := f.ids("SELECT id FROM proxy_entry WHERE repository_id = ? ORDER BY id", repoID)
+	links := make([][]any, 0, len(entryIDs))
+	for i, id := range entryIDs {
+		links = append(links, []any{repoID, id, pkgIDs[i/4], versionIDs[i/4]})
+	}
+	f.insert("cached_file", []string{"repository_id", "entry_id", "package_id", "version_id"}, links)
+	return pkgIDs[7]
 }
 
 func (f *filler) audit() {

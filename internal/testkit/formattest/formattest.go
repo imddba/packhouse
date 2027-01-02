@@ -93,6 +93,7 @@ func Run(t *testing.T, fx Fixture) {
 	t.Run("versions are ordered by the format", s.versionOrdering)
 	t.Run("details are extracted at publish and on refresh alike", s.detailsRefresh)
 	t.Run("namespaces", s.namespaces)
+	t.Run("cached packages are searchable until purged", s.cachedPackages)
 }
 
 func (s *suite) findDefaults() {

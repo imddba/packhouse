@@ -156,7 +156,7 @@ function ReindexCard() {
   const [selected, setSelected] = useState<string[]>([]);
   const [format, setFormat] = useState("");
   const [restore, setRestore] = useState(true);
-  const hosted = repos.data?.filter((r) => r.type === "hosted") ?? [];
+  const hosted = repos.data?.filter((r) => r.type === "hosted" || r.type === "proxy") ?? [];
   const formats = [...new Set(hosted.map((r) => r.format))].sort();
   const toggle = (name: string) =>
     setSelected((cur) => (cur.includes(name) ? cur.filter((n) => n !== name) : [...cur, name]));

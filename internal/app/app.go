@@ -202,7 +202,7 @@ func newJobs(cfg config.Config, o Options, store *sqlstore.Store, blobs *s3store
 		Config: jobs.Config{Interval: cfg.Jobs.Interval, Lease: cfg.Jobs.Lease, BatchSize: cfg.Jobs.BatchSize, BatchPause: cfg.Jobs.BatchPause},
 	})
 	svc := jobs.NewService(jobs.Options{
-		Store: store, Blobs: blobs, Engine: eng, Formats: formats, Clock: o.Clock, Logger: o.Logger, Audit: audit, Runner: runner,
+		Store: store, Blobs: blobs, Engine: eng, Formats: formats, Clock: o.Clock, Logger: o.Logger, Audit: audit, Runner: runner, Metrics: metrics,
 		Settings: jobs.Settings{
 			RecycleRetention: cfg.Recycle.Retention, PendingMaxAge: cfg.Recycle.PendingMaxAge, ProxyDefaultDays: cfg.Cleanup.ProxyDefaultNotDownloaded,
 			AuditRetention: cfg.Audit.Retention, AuditMonthsAhead: cfg.Audit.PartitionsAhead, ExportRetention: cfg.Export.Retention,
@@ -324,6 +324,7 @@ func (a *App) Serve(ctx context.Context) error {
 		errCh <- hs.Serve(ln)
 	}()
 	go a.flushLoop(ctx)
+	go a.cacheIndexLoop(ctx)
 	go a.Webhooks.Run(ctx)
 	go a.Auth.RunDirectorySync(ctx, auth.DirectorySyncInterval)
 	go a.Migrations.Run(ctx)
@@ -370,6 +371,14 @@ func gracefulShutdown(ctx context.Context, hs *http.Server, d drainer, clk clock
 	}
 	logger.Info("shutdown complete")
 	return nil
+}
+
+func (a *App) cacheIndexLoop(ctx context.Context) {
+	for a.Clock.Sleep(ctx, downloadFlushInterval) == nil {
+		if _, err := a.Jobs.FlushCacheFills(ctx); err != nil && ctx.Err() == nil {
+			a.Logger.Warn("index cached files failed", obs.FieldError, err)
+		}
+	}
 }
 
 func (a *App) flushLoop(ctx context.Context) {

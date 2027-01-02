@@ -1147,8 +1147,8 @@ const handlers = [
   }),
   http.post("*/api/v1/reindex", async ({ request }) => {
     const body = (await request.json()) as Schemas["ReindexInput"];
-    if (body.repositories?.includes("maven-central"))
-      return err(400, "invalid_argument", "only hosted repositories can be reindexed");
+    if (body.repositories?.includes("maven-public"))
+      return err(400, "invalid_argument", "only hosted and proxy repositories can be reindexed");
     const job = db.jobs.find((j) => j.name === "reindex")!;
     job.requested_at = now;
     return HttpResponse.json(job, { status: 202 });

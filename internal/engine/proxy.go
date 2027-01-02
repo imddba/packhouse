@@ -268,9 +268,13 @@ func (e *Engine) fetch(ctx context.Context, repo Repository, p string, entry Pro
 	if !opt.Mutable {
 		saved.ExpiresAt = now
 	}
-	if _, err := e.store.SaveProxyEntry(context.WithoutCancel(ctx), saved); err != nil {
+	stored, err := e.store.SaveProxyEntry(context.WithoutCancel(ctx), saved)
+	if err != nil {
 		hs.abort()
 		return hs.started(), err
+	}
+	if !opt.Mutable {
+		e.fills.Record(repo.ID, stored.ID, p)
 	}
 	hs.finish()
 	return hs.started(), nil

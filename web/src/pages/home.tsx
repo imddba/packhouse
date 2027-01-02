@@ -129,6 +129,7 @@ function RecentPackages() {
                   </Link>
                   {c.latest_version ? <span className="font-mono text-xs">{c.latest_version}</span> : null}
                   <Badge variant="secondary">{formatOf(c.format).label}</Badge>
+                  {c.cached ? <Badge variant="outline">{t("search.cached")}</Badge> : null}
                   <span className="text-xs text-muted-foreground">{c.repository}</span>
                   <span className="ml-auto text-xs text-muted-foreground">
                     {formatDate(c.updated_at, i18n.language)}

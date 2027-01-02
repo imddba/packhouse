@@ -256,12 +256,15 @@ func (a *Adapter) RefreshDetails(ctx context.Context, repo model.Repository, v m
 	}
 	modPath, _ := FilePath(pkg.Name, v.Version, ".mod")
 	zipPath, _ := FilePath(pkg.Name, v.Version, ".zip")
-	zipAsset, err := a.eng.FindVisibleAsset(ctx, repo, zipPath)
+	zipAsset, err := a.eng.FindStoredFile(ctx, repo, zipPath)
+	if apperr.Is(err, apperr.NotFound) && repo.Type == model.TypeProxy {
+		return a.recordModDetails(ctx, repo, v.ID, modPath)
+	}
 	if err != nil {
 		return err
 	}
 	return a.eng.RecordDetails(ctx, repo, v.ID, func(ctx context.Context) (model.VersionDetails, error) {
-		goMod, _, err := a.eng.ReadHosted(ctx, repo, modPath, maxModFile)
+		goMod, err := a.eng.ReadStored(ctx, repo, modPath, maxModFile)
 		if err != nil && !apperr.Is(err, apperr.NotFound) {
 			return model.VersionDetails{}, err
 		}
@@ -279,6 +282,19 @@ func (a *Adapter) RefreshDetails(ctx context.Context, repo model.Repository, v m
 	})
 }
 
+func (a *Adapter) recordModDetails(ctx context.Context, repo model.Repository, versionID int64, modPath string) error {
+	if _, err := a.eng.FindStoredFile(ctx, repo, modPath); err != nil {
+		return err
+	}
+	return a.eng.RecordDetails(ctx, repo, versionID, func(ctx context.Context) (model.VersionDetails, error) {
+		goMod, err := a.eng.ReadStored(ctx, repo, modPath, maxModFile)
+		if err != nil {
+			return model.VersionDetails{}, err
+		}
+		return ModDetails(goMod), nil
+	})
+}
+
 func (a *Adapter) OpenBundledFile(ctx context.Context, repo model.Repository, pkg model.Package, v model.Version, name string) (format.BundledFile, error) {
 	clean := path.Clean(name)
 	if name == "" || clean != name || strings.HasPrefix(clean, "/") || clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
@@ -288,7 +304,7 @@ func (a *Adapter) OpenBundledFile(ctx context.Context, repo model.Repository, pk
 	if err != nil {
 		return format.BundledFile{}, err
 	}
-	asset, err := a.eng.FindVisibleAsset(ctx, repo, zipPath)
+	asset, err := a.eng.FindStoredFile(ctx, repo, zipPath)
 	if err != nil {
 		return format.BundledFile{}, err
 	}

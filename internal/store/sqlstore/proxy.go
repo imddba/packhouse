@@ -161,7 +161,18 @@ func (s *Store) HideProxyEntry(ctx context.Context, repoID int64, path string, a
 func (s *Store) DeleteProxyEntry(ctx context.Context, repoID int64, path string) error {
 	ctx, cancel := s.ctx(ctx)
 	defer cancel()
-	return translate(s.db.WithContext(ctx).Where("repository_id = ? AND path_hash = ?", repoID, pathHash(path)).Delete(&proxyRow{}).Error, "cache entry")
+	return translate(s.transaction(ctx, func(tx *gorm.DB) error {
+		var links []cachedLink
+		err := tx.Raw(`SELECT c.version_id, c.package_id FROM cached_file c JOIN proxy_entry e ON e.repository_id = c.repository_id AND e.id = c.entry_id
+			WHERE e.repository_id = ? AND e.path_hash = ?`, repoID, pathHash(path)).Scan(&links).Error
+		if err != nil {
+			return err
+		}
+		if err := tx.Where("repository_id = ? AND path_hash = ?", repoID, pathHash(path)).Delete(&proxyRow{}).Error; err != nil {
+			return err
+		}
+		return pruneCached(tx, links, s.now())
+	}), "cache entry")
 }
 
 func proxyEntries(rows []proxyRow) []model.ProxyEntry {
@@ -226,6 +237,12 @@ func (s *Store) RecordProxyDownloads(ctx context.Context, counts []model.Downloa
 			err := tx.Exec(`UPDATE proxy_entry SET download_count = download_count + ?,
 				last_downloaded_at = CASE WHEN last_downloaded_at IS NULL OR last_downloaded_at < ? THEN ? ELSE last_downloaded_at END
 				WHERE repository_id = ? AND id = ?`, c.Count, c.At.Add(-24*time.Hour), c.At, c.RepositoryID, c.AssetID).Error
+			if err != nil {
+				return translate(err, "download counts")
+			}
+			err = tx.Exec(`UPDATE package SET download_count = download_count + ?,
+				last_downloaded_at = CASE WHEN last_downloaded_at IS NULL OR last_downloaded_at < ? THEN ? ELSE last_downloaded_at END
+				WHERE id = (SELECT package_id FROM cached_file WHERE repository_id = ? AND entry_id = ?)`, c.Count, c.At.Add(-24*time.Hour), c.At, c.RepositoryID, c.AssetID).Error
 			if err != nil {
 				return translate(err, "download counts")
 			}

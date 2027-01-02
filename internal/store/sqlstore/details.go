@@ -3,6 +3,7 @@ package sqlstore
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -126,7 +127,7 @@ func (s *Store) ListVersionKeys(ctx context.Context, packageID int64) ([]model.V
 	var rows []versionRow
 	err := s.db.WithContext(ctx).Raw(`SELECT v.id, v.package_id, v.version, v.status, v.published_by, v.published_at FROM version v
 		WHERE v.package_id = ? AND v.status <> 'purged'
-		AND EXISTS (SELECT 1 FROM asset a WHERE a.version_id = v.id AND a.status = 'visible')`, packageID).Scan(&rows).Error
+		AND (EXISTS (SELECT 1 FROM asset a WHERE a.version_id = v.id AND a.status = 'visible') OR `+fmt.Sprintf(cachedVisible, "", "version_id", "v.id")+`)`, packageID).Scan(&rows).Error
 	if err != nil {
 		return nil, translate(err, "version")
 	}
@@ -156,13 +157,18 @@ func (s *Store) VersionSummaries(ctx context.Context, ids []int64) ([]model.Vers
 		DownloadCount int64
 	}
 	var rows []row
-	err := s.db.WithContext(ctx).Raw(`SELECT v.id, v.package_id, v.version, v.status, v.metadata, v.published_by, v.published_at, COALESCE(a.file_count, 0) AS file_count, COALESCE(a.total_size, 0) AS total_size,
-			COALESCE(a.download_count, 0) AS download_count
+	err := s.db.WithContext(ctx).Raw(`SELECT v.id, v.package_id, v.version, v.status, v.metadata, v.published_by, v.published_at,
+			COALESCE(a.file_count, cf.file_count, 0) AS file_count, COALESCE(a.total_size, cf.total_size, 0) AS total_size,
+			COALESCE(a.download_count, cf.download_count, 0) AS download_count
 		FROM version v LEFT JOIN (
 			SELECT version_id, count(*) AS file_count, sum(size) AS total_size, sum(download_count) AS download_count
 			FROM asset WHERE version_id IN ? AND status = 'visible' GROUP BY version_id
-		) a ON a.version_id = v.id
-		WHERE v.id IN ?`, ids, ids).Scan(&rows).Error
+		) a ON a.version_id = v.id LEFT JOIN (
+			SELECT c.version_id, count(*) AS file_count, sum(e.size) AS total_size, sum(e.download_count) AS download_count
+			FROM cached_file c JOIN proxy_entry e ON e.repository_id = c.repository_id AND e.id = c.entry_id
+			WHERE c.version_id IN ? AND e.fetched_at IS NOT NULL AND e.negative = false GROUP BY c.version_id
+		) cf ON cf.version_id = v.id
+		WHERE v.id IN ?`, ids, ids, ids).Scan(&rows).Error
 	if err != nil {
 		return nil, translate(err, "version")
 	}
@@ -182,6 +188,9 @@ func (s *Store) ListVersionFiles(ctx context.Context, versionID int64, limit int
 		Order(s.driver.byteOrder("path")).Limit(limit).Find(&rows).Error
 	if err != nil {
 		return nil, translate(err, "file")
+	}
+	if len(rows) == 0 {
+		return s.ListCachedVersionFiles(ctx, versionID, limit)
 	}
 	out := make([]model.Asset, 0, len(rows))
 	for _, r := range rows {

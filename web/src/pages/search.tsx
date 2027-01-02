@@ -5,6 +5,7 @@ import { Link, useSearchParams } from "react-router";
 
 import { ErrorMessage } from "@/components/error-message";
 import { Empty, Loading, PageHeader } from "@/components/page";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
@@ -105,7 +106,7 @@ export function SearchPage() {
             <Loading />
           ) : items.length === 0 && proxy ? (
             <Empty>
-              {t("search.proxyNotIndexed", { name: proxy.name })}{" "}
+              {t("search.proxyEmpty", { name: proxy.name })}{" "}
               <Link className="underline" to={`/repositories/${encodeURIComponent(proxy.name)}`}>
                 {t("search.browseRepository", { name: proxy.name })}
               </Link>
@@ -140,7 +141,12 @@ export function SearchPage() {
                     <TableCell className="font-mono text-xs">{c.latest_version ?? "-"}</TableCell>
                     <TableCell className="tabular-nums">{c.version_count}</TableCell>
                     <TableCell className="text-right tabular-nums">{c.download_count}</TableCell>
-                    <TableCell>{c.repository}</TableCell>
+                    <TableCell>
+                      <span className="flex items-center gap-2">
+                        {c.repository}
+                        {c.cached ? <Badge variant="outline">{t("search.cached")}</Badge> : null}
+                      </span>
+                    </TableCell>
                     <TableCell className="text-muted-foreground">
                       {formatDate(c.updated_at, i18n.language)}
                     </TableCell>
