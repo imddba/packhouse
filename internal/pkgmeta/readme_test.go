@@ -147,6 +147,61 @@ func TestRenderReadmeRewritesRelativeLinks(t *testing.T) {
 	}
 }
 
+func TestRenderBundledReadmeLinksFilesOfThePackage(t *testing.T) {
+	files := map[string]bool{"docs/guide.md": true, "img/logo.png": true, "LICENSE": true, "img/diagram.svg": true, "notes.bin": true}
+	links := func(name string, image bool) (string, bool) {
+		if !files[name] || (image && !BundledImage(name)) {
+			return "", false
+		}
+		return BundledFileURL(7, "v1.2.0+incompatible", name), true
+	}
+	src := "[guide](docs/guide.md#usage) [license](/LICENSE) [missing](docs/none.md) [up](../x) ![logo](./img/logo.png) " +
+		"![diagram](img/diagram.svg) ![bin](notes.bin) ![gone](img/gone.png) ![ext](https://img.example.com/a.png)\n\n" +
+		`<img src="/api/v1/components/7/versions/v1/files?path=img%2Flogo.png"> <img src="/api/v1/users"> <a href="/api/v1/tokens">t</a>`
+	out := RenderBundledReadme([]byte(src), links).HTML
+	for _, want := range []string{
+		`href="/api/v1/components/7/versions/v1.2.0+incompatible/files?path=docs%2Fguide.md"`,
+		`href="/api/v1/components/7/versions/v1.2.0+incompatible/files?path=LICENSE"`,
+		`src="/api/v1/components/7/versions/v1.2.0+incompatible/files?path=img%2Flogo.png"`,
+		`src="/api/v1/components/7/versions/v1.2.0+incompatible/files?path=img%2Fdiagram.svg"`,
+		`src="/api/v1/components/7/versions/v1/files?path=img%2Flogo.png"`,
+		`src="https://img.example.com/a.png"`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("rendered README lacks %q:\n%s", want, out)
+		}
+	}
+	for _, bad := range []string{"none.md", "notes.bin", "gone.png", "/api/v1/users", "/api/v1/tokens", `href="../x"`} {
+		if strings.Contains(out, bad) {
+			t.Errorf("rendered README contains %q:\n%s", bad, out)
+		}
+	}
+	for _, text := range []string{"missing", "up", " t</p>"} {
+		if !strings.Contains(out, text) {
+			t.Errorf("unlinked references must keep their text %q:\n%s", text, out)
+		}
+	}
+	plain := RenderBundledReadme([]byte("[guide](docs/guide.md) ![a](a.png)"), nil).HTML
+	if strings.Contains(plain, "href") || strings.Contains(plain, "<img") {
+		t.Errorf("without file links relative references must be dropped:\n%s", plain)
+	}
+}
+
+func TestBundledFileType(t *testing.T) {
+	for name, want := range map[string]string{
+		"img/a.PNG": "image/png", "a.jpeg": "image/jpeg", "a.svg": "image/svg+xml", "LICENSE": "text/plain; charset=utf-8",
+		"docs/x.md": "text/plain; charset=utf-8", "main.go": "text/plain; charset=utf-8", "tool.exe": "application/octet-stream",
+	} {
+		got, inline := BundledFileType(name)
+		if got != want || inline != (want != "application/octet-stream") {
+			t.Errorf("BundledFileType(%q) = %q, %v", name, got, inline)
+		}
+	}
+	if BundledImage("a.md") || !BundledImage("a.webp") {
+		t.Error("BundledImage must accept images only")
+	}
+}
+
 func TestRenderReadmeTruncates(t *testing.T) {
 	line := strings.Repeat("é", 50) + "\n"
 	src := []byte(strings.Repeat(line, MaxReadme/len(line)+10))

@@ -61,7 +61,7 @@ func TestZipDetails(t *testing.T) {
 		"other@v1.0.0/README.md": "other",
 		root + "go.mod":          detailsMod,
 	})
-	d, err := ZipDetails(zr, "example.com/lib", "v1.2.0", []byte(detailsMod))
+	d, err := ZipDetails(zr, "example.com/lib", "v1.2.0", []byte(detailsMod), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,6 +76,33 @@ func TestZipDetails(t *testing.T) {
 	}
 	if empty := ModDetails([]byte("not a go.mod {")); empty.Dependencies != nil {
 		t.Fatalf("invalid go.mod = %+v", empty)
+	}
+}
+
+func TestZipDetailsLinksFilesOfTheModule(t *testing.T) {
+	t.Parallel()
+	root := "example.com/lib@v1.2.0/"
+	zr := testZip(t, map[string]string{
+		root + "README.md":     "[guide](docs/guide.md) [gone](docs/gone.md) ![logo](img/logo.png) ![notes](docs/guide.md) [dir](docs/)",
+		root + "docs/guide.md": "guide",
+		root + "img/logo.png":  "png",
+		root + "docs/":         "",
+	})
+	d, err := ZipDetails(zr, "example.com/lib", "v1.2.0", nil, 42)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`href="/api/v1/components/42/versions/v1.2.0/files?path=docs%2Fguide.md"`,
+		`src="/api/v1/components/42/versions/v1.2.0/files?path=img%2Flogo.png"`,
+		"gone", "notes", "dir",
+	} {
+		if !strings.Contains(d.ReadmeHTML, want) {
+			t.Errorf("README lacks %q:\n%s", want, d.ReadmeHTML)
+		}
+	}
+	if strings.Count(d.ReadmeHTML, "/api/v1/") != 2 {
+		t.Errorf("only existing files may be linked, images only to images:\n%s", d.ReadmeHTML)
 	}
 }
 
@@ -118,7 +145,7 @@ func TestGoDetailsCapability(t *testing.T) {
 			t.Errorf("VersionNotice(%s) = %+v, want %+v", version, got, want)
 		}
 	}
-	if _, err := zipFileDetails("/nonexistent.zip", "m", "v1.0.0", nil); err == nil {
+	if _, err := zipFileDetails("/nonexistent.zip", "m", "v1.0.0", nil, 0); err == nil {
 		t.Error("missing zip accepted")
 	}
 }

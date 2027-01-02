@@ -22,6 +22,7 @@ var (
 	_ format.Defaults     = (*Adapter)(nil)
 	_ format.NexusFormats = (*Adapter)(nil)
 	_ format.Details      = (*Adapter)(nil)
+	_ format.BundledFiles = (*Adapter)(nil)
 )
 
 var BootstrapParams = []format.Param{

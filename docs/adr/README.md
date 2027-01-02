@@ -51,4 +51,5 @@
 | [0061](0061-security-residual-risk-fixes.md) | 修复安全自查的遗留风险 | 已接受 |
 | [0062](0062-single-release-classification.md) | 发布类型只由 format.Versions 判断 | 已接受 |
 | [0063](0063-extensible-response-enums.md) | 会增长的响应取值改为可扩展枚举 | 已接受 |
+| [0064](0064-go-readme-bundled-files.md) | Go 模块 README 的相对链接指向模块 zip 里的文件 | 已接受 |
 | [0070](0070-portal-user-guide.md) | 门户内置使用手册，由格式模块提供内容 | 已接受 |

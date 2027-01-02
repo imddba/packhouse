@@ -3,8 +3,12 @@ package api
 import (
 	"context"
 	"encoding/base64"
+	"io"
+	"mime"
 	"net/http"
+	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"example.com/packhouse/internal/api/gen"
@@ -12,12 +16,14 @@ import (
 	"example.com/packhouse/internal/engine"
 	"example.com/packhouse/internal/format"
 	"example.com/packhouse/internal/model"
+	"example.com/packhouse/internal/pkgmeta"
 )
 
 const (
 	defaultVersionPage = 20
 	maxVersionPage     = 100
 	maxVersionFiles    = 500
+	bundledFileCSP     = "sandbox; default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"
 )
 
 var base64URL = base64.RawURLEncoding
@@ -430,6 +436,41 @@ func (s *Server) GetComponentVersion(w http.ResponseWriter, r *http.Request, id 
 		out.Assets = append(out.Assets, s.toAsset(c.repo.Name, a))
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) GetComponentFile(w http.ResponseWriter, r *http.Request, id gen.ID, version string, params gen.GetComponentFileParams) {
+	c, err := s.loadComponent(r, id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	idx := slices.IndexFunc(c.versions, func(v engine.Version) bool { return v.Version == version })
+	if idx < 0 {
+		s.fail(w, r, apperr.New(apperr.NotFound, "version "+version+" not found"))
+		return
+	}
+	files, ok := format.Capability[format.BundledFiles](s.formats, c.repo.Format)
+	if !ok {
+		s.fail(w, r, apperr.New(apperr.NotFound, "packages of this format do not contain browsable files"))
+		return
+	}
+	f, err := files.OpenBundledFile(r.Context(), c.repo, c.summary.Package, c.versions[idx], params.Path)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer func() { _ = f.Body.Close() }()
+	contentType, inline := pkgmeta.BundledFileType(params.Path)
+	h := w.Header()
+	h.Set("Content-Type", contentType)
+	h.Set("Content-Length", strconv.FormatInt(f.Size, 10))
+	h.Set("Cache-Control", "private, max-age=300")
+	h.Set("Content-Security-Policy", bundledFileCSP)
+	if !inline {
+		h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(params.Path)}))
+	}
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.Copy(w, f.Body)
 }
 
 func notFoundOr(err error, msg string) error {

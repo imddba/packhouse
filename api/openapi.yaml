@@ -432,6 +432,35 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ComponentVersionDetail" }
         default: { $ref: "#/components/responses/Error" }
+  /components/{id}/versions/{version}/files:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+      - name: version
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [components]
+      operationId: getComponentFile
+      summary: >-
+        One file inside the package archive of a version, such as an image or document its README refers to. Only formats
+        whose package is a single source archive support it (Go modules); others answer 404. Images and text files are
+        served inline, other files as attachments, all under a sandboxing content security policy. Requires read access
+        to its repository.
+      security: [{}, sessionCookie: [], bearerToken: []]
+      parameters:
+        - name: path
+          in: query
+          required: true
+          description: Path of the file relative to the root of the package, such as `docs/logo.png`.
+          schema: { type: string }
+      responses:
+        "200":
+          description: File content.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default: { $ref: "#/components/responses/Error" }
   /tokens:
     get:
       tags: [tokens]

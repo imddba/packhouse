@@ -7,7 +7,7 @@
 1. **格式常量**：在 `internal/model/model.go` 加 `FormatNpm Format = "npm"`，并加进 `model.Formats()`。
 2. **适配器包** `internal/adapter/npm/`，一个 `Adapter` 类型实现：
    - 必需：`format.Module`、`format.Protocol`（`/repository/<仓库>/` 下的客户端协议和取 Token）、`format.Importer`（迁移导入）、`format.Versions`（版本比较和发布类型 `ReleaseType`：正式版、预发布或快照，门户的预发布标记、最新正式版的选择和清理策略的发布类型规则都只用它）、`format.Settings`（格式设置的校验、默认值、合并、旧配置读取、默认写入策略；没有设置时 `NormalizeSettings` 返回 `nil`）、`format.PortalUpload`（门户上传表单）、`format.Defaults`（bootstrap 的默认仓库，至少一个 `deny_redeploy` 的 hosted、一个 proxy 和以 hosted 为写入成员的 group）、`format.Details`（包在仓库里的路径 `PackagePath`，要和协议端点授权时用的路径一致，管理接口据此按路径前缀权限过滤组件和搜索结果；dist-tag 这类包级视图、弃用或撤回说明，以及从已存文件重新提取元数据的 `RefreshDetails`）。发布和导入成功后调用 `engine.RecordDetails` 提取描述、许可证、主页、源码仓库、依赖和 README，README 用 `pkgmeta.RenderReadme` 渲染，背景见 ADR 0030、0031。
-   - 可选：`format.Namespaces`（命名空间前缀校验和前缀到仓库路径前缀的换算），`format.NexusFormats`（能从 Nexus 迁移的 Nexus 格式名和仓库设置换算），`format.GroupRules`（group 的同名屏蔽默认开启，见 ADR 0017；没有实现时默认关闭）。适配器经 group 读取时调用 `engine.Shielded` 判断是否去掉 proxy 成员。
+   - 可选：`format.Namespaces`（命名空间前缀校验和前缀到仓库路径前缀的换算），`format.NexusFormats`（能从 Nexus 迁移的 Nexus 格式名和仓库设置换算），`format.GroupRules`（group 的同名屏蔽默认开启，见 ADR 0017；没有实现时默认关闭），`format.BundledFiles`（从包里取出单个文件，供 README 的相对链接和图片使用，README 用 `pkgmeta.RenderBundledReadme` 渲染，见 ADR 0064）。适配器经 group 读取时调用 `engine.Shielded` 判断是否去掉 proxy 成员。
    - 在包里写 `var _ format.Protocol = (*Adapter)(nil)` 这类断言，漏实现时编译失败。
    - bootstrap 需要参数（如上游地址）时导出 `BootstrapParams []format.Param`；格式自带命令行工具时提供返回 `*cobra.Command` 的函数，放在适配器的子包里（参考 `internal/adapter/gomod/publishcli`）。
 3. **注册**：在 `internal/app/formats.go` 的 `formatModules` 里构造模块，有参数或子命令时加进 `BootstrapParams`、`FormatCommands`。这是唯一的注册点，除 `internal/app` 以外的包不能导入适配器（depguard 检查）。

@@ -3,6 +3,8 @@
 package api_test
 
 import (
+	"archive/zip"
+	"bytes"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -187,4 +189,79 @@ func TestPathPrefixGrantLimitsComponentsSearchAndBrowse(t *testing.T) {
 	if got := browse("com/acme/lib/1.0"); len(got) == 0 {
 		t.Fatal("browse inside prefix is empty")
 	}
+}
+
+func moduleZip(t *testing.T, root string, files map[string]string) string {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, body := range files {
+		w, err := zw.Create(root + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.String()
+}
+
+func TestGoReadmeServesReferencedFilesFromTheModuleZip(t *testing.T) {
+	env, _ := newEnv(t)
+	admin := env.Admin(t)
+	const mod, version = "example.com/docs", "v1.0.0"
+	zipBody := moduleZip(t, mod+"@"+version+"/", map[string]string{
+		"go.mod":        "module " + mod + "\n",
+		"README.md":     "# Docs\n\n[guide](docs/guide.md) [tool](bin/tool.exe) ![logo](img/logo.svg) ![big](big.png)\n",
+		"docs/guide.md": "# Guide\n",
+		"bin/tool.exe":  "MZ",
+		"img/logo.svg":  `<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`,
+		"big.png":       strings.Repeat("0", 17<<20),
+	})
+	status, _, eb := upload(t, admin, "go-hosted", field("module", mod), field("version", version), part{name: "zip", filename: "docs.zip", content: zipBody})
+	if status != http.StatusCreated {
+		t.Fatalf("upload module: %d %+v", status, eb)
+	}
+	var page componentPage
+	if status := admin.JSON(http.MethodGet, "/api/v1/components?q="+url.QueryEscape(mod), nil, &page); status != http.StatusOK || len(page.Items) != 1 {
+		t.Fatalf("search = %d %+v", status, page)
+	}
+	base := "/api/v1/components/" + strconv.FormatInt(page.Items[0].ID, 10) + "/versions/" + version
+	var ver versionDetail
+	if status := admin.JSON(http.MethodGet, base, nil, &ver); status != http.StatusOK {
+		t.Fatalf("version detail: %d", status)
+	}
+	for _, want := range []string{base + "/files?path=docs%2Fguide.md", base + "/files?path=img%2Flogo.svg", base + "/files?path=bin%2Ftool.exe"} {
+		if !strings.Contains(ver.Details.ReadmeHTML, `"`+want+`"`) {
+			t.Fatalf("README lacks %s:\n%s", want, ver.Details.ReadmeHTML)
+		}
+	}
+
+	status, body, hdr := admin.Do(http.MethodGet, base+"/files?path=docs%2Fguide.md", nil, nil)
+	if status != http.StatusOK || string(body) != "# Guide\n" || hdr.Get("Content-Type") != "text/plain; charset=utf-8" || hdr.Get("Content-Disposition") != "" {
+		t.Fatalf("guide = %d %q %v", status, body, hdr)
+	}
+	status, body, hdr = admin.Do(http.MethodGet, base+"/files?path=img%2Flogo.svg", nil, nil)
+	if status != http.StatusOK || !strings.Contains(string(body), "<svg") || hdr.Get("Content-Type") != "image/svg+xml" ||
+		!strings.HasPrefix(hdr.Get("Content-Security-Policy"), "sandbox;") || hdr.Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("logo = %d %v", status, hdr)
+	}
+	status, _, hdr = admin.Do(http.MethodGet, base+"/files?path=bin%2Ftool.exe", nil, nil)
+	if status != http.StatusOK || hdr.Get("Content-Type") != "application/octet-stream" || hdr.Get("Content-Disposition") != `attachment; filename=tool.exe` {
+		t.Fatalf("tool = %d %v", status, hdr)
+	}
+	expectError(t, admin, http.MethodGet, base+"/files?path=big.png", nil, http.StatusRequestEntityTooLarge, apperr.TooLarge)
+	expectError(t, admin, http.MethodGet, base+"/files?path=docs%2Fnone.md", nil, http.StatusNotFound, apperr.NotFound)
+	expectError(t, admin, http.MethodGet, base+"/files?path=..%2Fother%40v1.0.0%2Fgo.mod", nil, http.StatusBadRequest, apperr.Invalid)
+	expectError(t, admin, http.MethodGet, "/api/v1/components/"+strconv.FormatInt(page.Items[0].ID, 10)+"/versions/v9.9.9/files?path=go.mod", nil, http.StatusNotFound, apperr.NotFound)
+
+	jar := uploadJar(t, admin, "maven-releases", "com.acme", "files", "1.0", "jar")
+	if status := admin.JSON(http.MethodGet, "/api/v1/components?q=a:files", nil, &page); status != http.StatusOK || len(page.Items) != 1 {
+		t.Fatalf("maven search = %d %+v %+v", status, page, jar)
+	}
+	expectError(t, admin, http.MethodGet, "/api/v1/components/"+strconv.FormatInt(page.Items[0].ID, 10)+"/versions/1.0/files?path=files-1.0.jar", nil, http.StatusNotFound, apperr.NotFound)
 }

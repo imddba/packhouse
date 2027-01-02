@@ -3,6 +3,7 @@ package format
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"mime/multipart"
 	"net/http"
 
@@ -90,6 +91,16 @@ type Details interface {
 	PackageView(pkg model.Package) PackageView
 	VersionNotice(v model.Version, latest model.VersionDetails) *Notice
 	RefreshDetails(ctx context.Context, repo model.Repository, v model.Version) error
+}
+
+type BundledFile struct {
+	Body io.ReadCloser
+	Size int64
+}
+
+type BundledFiles interface {
+	Module
+	OpenBundledFile(ctx context.Context, repo model.Repository, pkg model.Package, v model.Version, name string) (BundledFile, error)
 }
 
 type GroupRules interface {
