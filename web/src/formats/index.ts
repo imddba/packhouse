@@ -41,6 +41,20 @@ export function uploadTargets(repos: Repository[] | undefined): Repository[] {
   return (repos ?? []).filter(canUpload);
 }
 
+export type DetectedUpload = { format?: string; ambiguous: boolean; prefill: Record<string, string> };
+
+export async function detectUpload(files: File[], candidates: string[]): Promise<DetectedUpload> {
+  const matches = await Promise.all(
+    files.flatMap((file) =>
+      candidates.map(async (name) => ((await formatOf(name).uploadDetection?.matches(file)) ? name : "")),
+    ),
+  );
+  const [format, ...others] = [...new Set(matches.filter(Boolean))];
+  if (!format || others.length) return { ambiguous: others.length > 0, prefill: {} };
+  const prefill = (await formatOf(format).uploadDetection?.prefill?.(files)) ?? {};
+  return { format, ambiguous: false, prefill };
+}
+
 const installOrder: Record<Repository["type"], number> = { group: 0, hosted: 1, proxy: 2 };
 
 export function installRepository(format: string, repos: Repository[] | undefined): Repository | undefined {

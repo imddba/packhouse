@@ -97,7 +97,7 @@
     },
     "upload": {
       "items": {
-        "where": "On the <upload>Upload</upload> page pick an npm hosted repository and add a tarball made by <code>npm pack</code>; name and version are read from <code>package/package.json</code>.",
+        "where": "On the <upload>Upload</upload> page, pick the tarball made by <code>npm pack</code> (.tgz) first; the page detects npm and lists the hosted repositories you can upload to. The name and version are read from <code>package/package.json</code>.",
         "tag": "Optionally enter the dist-tag to point at the uploaded version; it defaults to <code>latest</code>."
       }
     },

@@ -22,9 +22,15 @@ const nextId = () => ++counter;
 
 type FileRow = MavenFile & { id: number };
 
-export function MavenUploadForm({ repository, picker }: UploadFormProps) {
+function initialRows(files: File[] | undefined, artifactId = "", version = ""): FileRow[] {
+  return (files ?? []).map((file) => ({ id: nextId(), file, ...guessFile(file.name, artifactId, version) }));
+}
+
+export function MavenUploadForm({ repository, picker, files: chosen, prefill = {} }: UploadFormProps) {
   const { t } = useTranslation("maven");
-  const [files, setFiles] = useState<FileRow[]>([]);
+  const [files, setFiles] = useState<FileRow[]>(() =>
+    initialRows(chosen, prefill.artifactId, prefill.version),
+  );
   const [missingFiles, setMissingFiles] = useState(false);
   const state = usePortalUpload(repository, () => setFiles([]));
 
@@ -43,10 +49,10 @@ export function MavenUploadForm({ repository, picker }: UploadFormProps) {
   const form = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: {
-      groupId: "",
-      artifactId: "",
-      version: "",
-      packaging: "jar",
+      groupId: prefill.groupId ?? "",
+      artifactId: prefill.artifactId ?? "",
+      version: prefill.version ?? "",
+      packaging: prefill.packaging ?? "jar",
       generatePom: true,
     },
   });

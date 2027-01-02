@@ -58,7 +58,7 @@
     },
     "upload": {
       "items": {
-        "where": "On the <upload>Upload</upload> page pick a release or mixed hosted repository, enter groupId, artifactId and version, and add the files.",
+        "where": "On the <upload>Upload</upload> page, pick the files first; the page detects Maven and lists the release or mixed hosted repositories. With a POM among the files the coordinates are read from it; otherwise fill in groupId, artifactId and version.",
         "release": "Only release versions can be uploaded in the portal; deploy snapshots with <code>mvn deploy</code>.",
         "files": "Leave the classifier empty for the main artifact; <code>sources</code> and <code>javadoc</code> are the usual classifiers. Extensions come from the file names.",
         "pom": "Without a POM file, tick “Generate a POM when none is uploaded” to create a minimal one."

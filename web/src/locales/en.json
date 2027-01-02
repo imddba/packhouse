@@ -367,16 +367,29 @@
     "size": "Size"
   },
   "upload": {
-    "title": "Upload a component",
+    "title": "Upload a package",
+    "step1": "Choose the files to upload",
+    "step1Hint": "Pick the files first. Packhouse detects the format from their extensions and contents and then lists the repositories you can upload to: .jar and .pom are Maven, .tgz is npm, a .zip with a module@version/ directory and go.mod are Go.",
+    "chooseFiles": "Select files to upload",
+    "chooseOther": "Choose other files",
+    "detected": "Detected format: {{format}}.",
+    "undetected": "The format could not be detected from the files. Choose it below.",
+    "ambiguous": "These files belong to different formats. Upload one package at a time, or choose the format below.",
+    "format": "Format",
+    "formatHint": "Usually nothing to change; choose here if the detection is wrong.",
+    "formatAuto": "Detect from files",
+    "formatDetected": "Detect from files ({{format}})",
+    "chooseFirst": "Choose files or a format to see the repositories you can upload to.",
+    "noTargetsOfFormat": "There is no {{format}} repository you can upload to.",
     "description": "Upload packages from the browser. Repository version and redeploy policies apply, metadata and checksums are generated.",
-    "noTargets": "There is no repository you can upload to. You need write access to a Maven release or Go hosted repository.",
+    "noTargets": "There is no repository you can upload to. You need write access to a hosted Maven release, npm or Go repository.",
     "repository": "Target repository",
     "files": "Files",
     "removeFile": "Remove {{name}}",
     "submit": "Upload",
     "done_one": "Uploaded {{count}} file to {{repository}}",
     "done_other": "Uploaded {{count}} files to {{repository}}",
-    "viewComponent": "View component"
+    "viewComponent": "View package"
   },
   "namespaceStatus": { "pending": "Pending", "approved": "Approved" },
   "namespaces": {

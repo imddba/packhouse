@@ -11,7 +11,19 @@ export type SettingsValues = Record<string, string>;
 
 export type SetupPanelProps = { repo: Repository; canPublish: boolean };
 
-export type UploadFormProps = { repository: string; picker: ReactNode };
+export type UploadPrefill = Record<string, string>;
+
+export type UploadFormProps = {
+  repository: string;
+  picker: ReactNode;
+  files?: File[];
+  prefill?: UploadPrefill;
+};
+
+export type UploadDetection = {
+  matches: (file: File) => Promise<boolean>;
+  prefill?: (files: File[]) => Promise<UploadPrefill>;
+};
 
 export type RepositoryFieldsProps = {
   type: RepositoryType;
@@ -62,6 +74,7 @@ export type FormatDescriptor = {
   allowedNamesHintKey: string;
   SetupPanel: ComponentType<SetupPanelProps>;
   UploadForm?: ComponentType<UploadFormProps>;
+  uploadDetection?: UploadDetection;
   acceptsUpload?: (hosted: Repository) => boolean;
   policyKey?: (repo: Repository) => string | undefined;
   usageSnippets?: (name: string, version: string) => UsageSnippet[];

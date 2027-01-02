@@ -62,7 +62,7 @@ describe("npm upload form", () => {
     await user.type(tag, "next");
     await user.click(screen.getByRole("button", { name: "Upload" }));
     expect(await screen.findByText("Uploaded 1 file to npm-hosted")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "View component" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "View package" })).toHaveAttribute(
       "href",
       "/search?q=%40company%2Fui",
     );

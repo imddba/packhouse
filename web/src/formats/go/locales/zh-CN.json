@@ -12,6 +12,7 @@
   "upload": {
     "module": "模块",
     "modulePath": "模块路径",
+    "version": "版本",
     "versionHint": "规范的语义化版本，例如 v1.2.3 或 v1.2.3-rc.1。",
     "invalidModule": "模块路径不合法",
     "invalidVersion": "请使用以 v 开头的语义化版本，例如 v1.2.3",
@@ -61,7 +62,7 @@
     },
     "upload": {
       "items": {
-        "where": "在<upload>上传</upload>页面选择 Go 的 hosted 仓库并添加模块 zip，模块路径和版本从 zip 中读出。",
+        "where": "在<upload>上传</upload>页面先选择模块 zip（可以同时选 go.mod），页面识别为 Go 后列出可上传的 hosted 仓库；模块路径和版本从 zip 中读出。",
         "layout": "zip 里每个条目都必须以 <code>模块@版本/</code> 开头。go.mod 可以不填，不填时使用 zip 里的 go.mod。",
         "cli": "手工打 zip 容易出错；<code>packhouse go-publish</code> 一步完成打包和上传。"
       }
