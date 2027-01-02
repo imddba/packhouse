@@ -20,6 +20,7 @@ type componentSummary struct {
 	Name          string `json:"name"`
 	Namespace     string `json:"namespace"`
 	LatestVersion string `json:"latest_version"`
+	Description   string `json:"description"`
 	VersionCount  int    `json:"version_count"`
 }
 

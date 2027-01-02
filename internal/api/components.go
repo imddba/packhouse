@@ -15,7 +15,7 @@ import (
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/engine"
 	"example.com/packhouse/internal/format"
-	"example.com/packhouse/internal/model"
+	"example.com/packhouse/internal/obs"
 	"example.com/packhouse/internal/pkgmeta"
 )
 
@@ -154,10 +154,29 @@ func (s *Server) SearchComponents(w http.ResponseWriter, r *http.Request, params
 	out := gen.ComponentPage{Items: make([]gen.ComponentSummary, 0, len(page.Items)), NextCursor: strPtr(page.NextCursor)}
 	for _, it := range page.Items {
 		if repo, ok := byID[it.RepositoryID]; ok && s.packageAllows(ctx, p, repo, it.Package, engine.ActionRead) {
-			out.Items = append(out.Items, toComponentSummary(it))
+			out.Items = append(out.Items, toComponentSummary(s.currentSummary(ctx, it)))
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) currentSummary(ctx context.Context, it engine.PackageSummary) engine.PackageSummary {
+	if it.LatestCurrent {
+		return it
+	}
+	store := s.eng.Store()
+	full, err := store.GetPackageSummary(ctx, it.ID)
+	if err == nil {
+		_, err = format.RefreshLatest(ctx, s.formats, store, full.Format, full.Package)
+	}
+	if err == nil {
+		full, err = store.GetPackageSummary(ctx, it.ID)
+	}
+	if err != nil {
+		s.log.WarnContext(ctx, "refresh latest version failed", obs.FieldPackage, it.Name, obs.FieldError, err)
+		return it
+	}
+	return full
 }
 
 func toComponentSummary(it engine.PackageSummary) gen.ComponentSummary {
@@ -173,7 +192,7 @@ type componentView struct {
 	repo     engine.Repository
 	versions []engine.Version
 	details  format.Details
-	releases format.Versions
+	resolved format.PackageVersions
 	view     format.PackageView
 	latest   *engine.Version
 }
@@ -196,28 +215,24 @@ func (s *Server) loadComponent(r *http.Request, id int64) (*componentView, error
 	if err != nil {
 		return nil, err
 	}
-	c := &componentView{summary: sum, repo: repo, versions: versions}
-	if v, ok := format.Capability[format.Versions](s.formats, repo.Format); ok {
-		slices.SortStableFunc(versions, func(a, b engine.Version) int { return -v.CompareVersions(a.Version, b.Version) })
-		c.releases = v
-	}
+	c := &componentView{summary: sum, repo: repo}
 	c.details, _ = format.Capability[format.Details](s.formats, repo.Format)
-	if c.details != nil {
-		c.view = c.details.PackageView(sum.Package)
+	c.resolved = format.ResolveVersions(s.formats, repo.Format, sum.Package, versions)
+	c.versions, c.view, c.latest = c.resolved.Versions, c.resolved.View, c.resolved.LatestVersion()
+	if !sum.LatestCurrent {
+		s.saveLatest(ctx, sum.Package, c.latest)
 	}
-	c.view.Tags = visibleTags(c.view.Tags, versions)
-	c.latest = c.pickLatest()
 	return c, nil
 }
 
-func visibleTags(tags map[string]string, versions []engine.Version) map[string]string {
-	out := make(map[string]string, len(tags))
-	for tag, version := range tags {
-		if slices.ContainsFunc(versions, func(v engine.Version) bool { return v.Version == version }) {
-			out[tag] = version
-		}
+func (s *Server) saveLatest(ctx context.Context, pkg engine.Package, latest *engine.Version) {
+	version := ""
+	if latest != nil {
+		version = latest.Version
 	}
-	return out
+	if err := s.eng.Store().SetLatestVersion(ctx, pkg.ID, pkg.Revision, version); err != nil {
+		s.log.WarnContext(ctx, "record latest version failed", obs.FieldPackage, pkg.Name, obs.FieldError, err)
+	}
 }
 
 func (s *Server) packageAllows(ctx context.Context, p engine.Principal, repo engine.Repository, pkg engine.Package, action engine.Action) bool {
@@ -228,28 +243,8 @@ func (s *Server) packageAllows(ctx context.Context, p engine.Principal, repo eng
 	return s.authz.Can(ctx, p, repo, path, action)
 }
 
-func (c *componentView) pickLatest() *engine.Version {
-	if len(c.versions) == 0 {
-		return nil
-	}
-	if c.view.LatestVersion != "" {
-		for i, v := range c.versions {
-			if v.Version == c.view.LatestVersion {
-				return &c.versions[i]
-			}
-		}
-	}
-	for i, v := range c.versions {
-		if v.Status == engine.VersionYanked || c.prerelease(v.Version) {
-			continue
-		}
-		return &c.versions[i]
-	}
-	return &c.versions[0]
-}
-
 func (c *componentView) prerelease(version string) bool {
-	return c.releases != nil && c.releases.ReleaseType(version) != model.ReleaseStable
+	return c.resolved.Prerelease(version)
 }
 
 func (c *componentView) latestDetails(ctx context.Context, store engine.Store) (engine.VersionDetails, error) {
@@ -343,7 +338,7 @@ func (s *Server) ListComponentVersions(w http.ResponseWriter, r *http.Request, i
 			s.fail(w, r, err)
 			return
 		}
-		start = c.indexAfter(after, s.formats)
+		start = c.indexAfter(after)
 	}
 	end := min(start+limit, len(c.versions))
 	page := c.versions[start:end]
@@ -378,18 +373,18 @@ func (s *Server) ListComponentVersions(w http.ResponseWriter, r *http.Request, i
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (c *componentView) indexAfter(after string, formats *format.Registry) int {
+func (c *componentView) indexAfter(after string) int {
 	for i, v := range c.versions {
 		if v.Version == after {
 			return i + 1
 		}
 	}
-	cmp, ok := format.Capability[format.Versions](formats, c.repo.Format)
-	if !ok {
-		return len(c.versions)
-	}
 	for i, v := range c.versions {
-		if cmp.CompareVersions(v.Version, after) < 0 {
+		cmp, ok := c.resolved.Compare(v.Version, after)
+		if !ok {
+			return len(c.versions)
+		}
+		if cmp < 0 {
 			return i
 		}
 	}

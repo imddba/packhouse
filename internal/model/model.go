@@ -272,6 +272,7 @@ type PackageSummary struct {
 	RepositoryName string
 	Format         Format
 	LatestVersion  string
+	LatestCurrent  bool
 	Description    string
 	VersionCount   int
 	UpdatedAt      time.Time

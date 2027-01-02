@@ -724,7 +724,7 @@ func TestJobsAPI(t *testing.T) {
 	for _, j := range list.Items {
 		names = append(names, j.Name)
 	}
-	want := []string{jobs.JobAuditLog, jobs.JobCleanup, jobs.JobScrub, jobs.JobMetadataExport, jobs.JobOrphanScan, jobs.JobPendingUploads, jobs.JobRecycle, jobs.JobReindex, jobs.JobRepoStats}
+	want := []string{jobs.JobAuditLog, jobs.JobCleanup, jobs.JobScrub, jobs.JobLatestVersions, jobs.JobMetadataExport, jobs.JobOrphanScan, jobs.JobPendingUploads, jobs.JobRecycle, jobs.JobReindex, jobs.JobRepoStats}
 	slices.Sort(want)
 	if !slices.Equal(names, want) {
 		t.Fatalf("jobs = %v", names)
@@ -751,6 +751,20 @@ func TestJobsAPI(t *testing.T) {
 	}
 	if status := f.admin.JSON(http.MethodGet, "/api/v1/repositories/"+releases, nil, &repo); status != http.StatusOK || repo.Stats != nil {
 		t.Fatalf("no stats before the job ran: %d %+v", status, repo.Stats)
+	}
+	stale, err := f.env.App.Store.ListStaleLatest(f.ctx(), 0, 10)
+	testkit.NoErr(t, err, "list stale latest versions")
+	if len(stale) != 1 || stale[0].Name != "com.acme:lib" || stale[0].Format != model.FormatMaven {
+		t.Fatalf("stale latest versions = %+v", stale)
+	}
+	f.run(jobs.JobLatestVersions)
+	if stale, err = f.env.App.Store.ListStaleLatest(f.ctx(), 0, 10); err != nil || len(stale) != 0 {
+		t.Fatalf("stale after the job = %+v %v", stale, err)
+	}
+	pkg, err := f.env.App.Store.FindPackage(f.ctx(), f.repo(releases).ID, "com.acme:lib")
+	testkit.NoErr(t, err, "find package")
+	if sum, err := f.env.App.Store.GetPackageSummary(f.ctx(), pkg.ID); err != nil || sum.LatestVersion != "1.0" || !sum.LatestCurrent {
+		t.Fatalf("summary after the job = %+v %v", sum, err)
 	}
 	f.run(jobs.JobRepoStats)
 	if status := f.admin.JSON(http.MethodGet, "/api/v1/repositories/"+releases, nil, &repo); status != http.StatusOK || repo.Stats == nil || repo.Stats.Packages != 1 || repo.Stats.Files != 1 || repo.Stats.Bytes != int64(len("lib 1.0")) {

@@ -23,6 +23,7 @@ const (
 	JobOrphanScan     = "orphan_scan"
 	JobScrub          = "data_scrub"
 	JobRepoStats      = "repository_stats"
+	JobLatestVersions = "latest_versions"
 	systemActor       = "system"
 )
 
@@ -55,6 +56,9 @@ type Store interface {
 	DeleteCleanupPolicy(ctx context.Context, id int64) error
 	ListPackagesAfter(ctx context.Context, repoID, afterID int64, limit int) ([]model.Package, error)
 	ListVersionStats(ctx context.Context, packageIDs []int64) ([]model.VersionStat, error)
+	ListStaleLatest(ctx context.Context, afterID int64, limit int) ([]model.PackageSummary, error)
+	ListVersionKeys(ctx context.Context, packageID int64) ([]model.Version, error)
+	SetLatestVersion(ctx context.Context, packageID, revision int64, version string) error
 	MarkVersionAssetsDeleted(ctx context.Context, versionID int64, at time.Time) ([]model.Asset, error)
 	ListProxyEntriesAfter(ctx context.Context, repoID, afterID int64, limit int) ([]model.ProxyEntry, error)
 	ListProxyEntriesByDownload(ctx context.Context, repoID int64, after model.DownloadCursor, limit int) ([]model.ProxyEntry, error)
@@ -191,6 +195,7 @@ func (s *Service) Jobs(sc Schedules) []Job {
 		{Name: JobPendingUploads, Schedule: sc.Recycle, Run: s.PendingUploads},
 		{Name: JobReindex, Run: s.Reindex},
 		{Name: JobRepoStats, Schedule: sc.Stats, Run: s.RepositoryStats},
+		{Name: JobLatestVersions, Schedule: sc.Stats, Run: s.LatestVersions},
 	}
 	if sc.CleanupJobs {
 		out = append(out, Job{Name: JobCleanup, Schedule: sc.Daily, Run: s.CleanupPolicies})
