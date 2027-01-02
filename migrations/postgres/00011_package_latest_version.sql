@@ -1,7 +1,10 @@
 -- +goose Up
-ALTER TABLE package ADD COLUMN latest_version varchar(255) COLLATE "C" NOT NULL DEFAULT '';
-ALTER TABLE package ADD COLUMN latest_revision bigint NOT NULL DEFAULT -1;
+CREATE TABLE package_latest (
+    package_id bigint NOT NULL REFERENCES package (id) ON DELETE CASCADE,
+    version varchar(255) COLLATE "C" NOT NULL,
+    revision bigint NOT NULL,
+    CONSTRAINT pk_package_latest PRIMARY KEY (package_id)
+);
 
 -- +goose Down
-ALTER TABLE package DROP COLUMN latest_revision;
-ALTER TABLE package DROP COLUMN latest_version;
+DROP TABLE package_latest;

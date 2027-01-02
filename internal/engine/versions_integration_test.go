@@ -25,9 +25,9 @@ func TestDeleteAndRestoreVersion(t *testing.T) {
 	if _, err := h.eng.FindVisibleAsset(h.ctx, repo, "g/a/1.0/a-1.0.jar"); !apperr.Is(err, apperr.NotFound) {
 		t.Fatalf("deleted file still visible: %v", err)
 	}
-	gone := must(h.raw.GetAsset(h.ctx, repo.ID, deleted[0].ID))(t)
-	if gone.DeletedBy != "bob" || gone.DeletedAt == nil {
-		t.Fatalf("deleted asset = %+v", gone)
+	bin := must(h.raw.ListRecycleBin(h.ctx, engine.RecycleBinQuery{PackageID: pkg.ID}))(t)
+	if len(bin.Items) != 2 || bin.Items[0].DeletedBy != "bob" || bin.Items[0].DeletedAt == nil {
+		t.Fatalf("recycle bin = %+v", bin.Items)
 	}
 	_, err := h.eng.DeleteVersion(h.ctx, ref)
 	wantErrCode(t, err, apperr.NotFound)

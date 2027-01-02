@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/model"
@@ -203,9 +204,10 @@ func (s *Store) packageSummaries(db *gorm.DB, ids []int64, withMetadata bool) (m
 		Select(`p.id, p.repository_id, p.name, p.namespace, p.revision, `+metadata+`, p.download_count, p.last_downloaded_at, p.created_at, p.updated_at,
 			r.name AS repository_name, r.format AS format,
 			(SELECT count(*) FROM version v WHERE v.package_id = p.id AND v.status <> 'purged') AS version_count,
-			p.latest_version, p.latest_revision,
-			(SELECT d.description FROM version v JOIN version_details d ON d.version_id = v.id WHERE v.package_id = p.id AND v.version = p.latest_version) AS description`).
+			COALESCE(pl.version, '') AS latest_version, COALESCE(pl.revision, -1) AS latest_revision,
+			(SELECT d.description FROM version v JOIN version_details d ON d.version_id = v.id WHERE v.package_id = p.id AND v.version = pl.version) AS description`).
 		Joins("JOIN repository r ON r.id = p.repository_id").
+		Joins("LEFT JOIN package_latest pl ON pl.package_id = p.id").
 		Where("p.id IN ?", ids).Scan(&rows).Error
 	if err != nil {
 		return nil, translate(err, "package")
@@ -245,12 +247,28 @@ func (s *Store) GetPackageSummary(ctx context.Context, id int64) (model.PackageS
 	return sum, nil
 }
 
+type packageLatestRow struct {
+	PackageID int64 `gorm:"primaryKey"`
+	Version   string
+	Revision  int64
+}
+
+func (packageLatestRow) TableName() string { return "package_latest" }
+
 func (s *Store) SetLatestVersion(ctx context.Context, packageID, revision int64, version string) error {
 	ctx, cancel := s.ctx(ctx)
 	defer cancel()
-	err := s.db.WithContext(ctx).Exec(`UPDATE package SET latest_version = ?, latest_revision = ? WHERE id = ? AND revision = ?`,
-		version, revision, packageID, revision).Error
-	return translate(err, "package")
+	var current []int64
+	if err := s.db.WithContext(ctx).Table("package").Where("id = ?", packageID).Pluck("revision", &current).Error; err != nil {
+		return translate(err, "package")
+	}
+	if len(current) == 0 || current[0] != revision {
+		return nil
+	}
+	return translate(s.db.WithContext(ctx).Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "package_id"}},
+		DoUpdates: clause.AssignmentColumns([]string{"version", "revision"}),
+	}).Create(&packageLatestRow{PackageID: packageID, Version: version, Revision: revision}).Error, "package")
 }
 
 func (s *Store) ListStaleLatest(ctx context.Context, afterID int64, limit int) ([]model.PackageSummary, error) {
@@ -267,7 +285,8 @@ func (s *Store) ListStaleLatest(ctx context.Context, afterID int64, limit int) (
 	var rows []row
 	err := s.db.WithContext(ctx).Table("package p").Select("p.id, p.repository_id, p.name, p.revision, p.metadata, r.format").
 		Joins("JOIN repository r ON r.id = p.repository_id").
-		Where("p.id > ? AND p.latest_revision <> p.revision", afterID).Order("p.id").Limit(limit).Scan(&rows).Error
+		Joins("LEFT JOIN package_latest pl ON pl.package_id = p.id").
+		Where("p.id > ? AND (pl.package_id IS NULL OR pl.revision <> p.revision)", afterID).Order("p.id").Limit(limit).Scan(&rows).Error
 	if err != nil {
 		return nil, translate(err, "package")
 	}

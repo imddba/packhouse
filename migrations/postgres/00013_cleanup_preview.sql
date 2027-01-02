@@ -12,7 +12,7 @@ CREATE TABLE cleanup_preview (
     total_bytes bigint NOT NULL DEFAULT 0,
     truncated boolean NOT NULL DEFAULT false,
     items jsonb,
-    error varchar(1000) NOT NULL DEFAULT '',
+    error varchar(1000) COLLATE "C" NOT NULL DEFAULT '',
     updated_at timestamptz NOT NULL,
     CONSTRAINT pk_cleanup_preview PRIMARY KEY (policy_id)
 );

@@ -1,13 +1,11 @@
 -- +goose Up
-SET SESSION innodb_ft_enable_stopword = OFF;
-
-ALTER TABLE package ADD COLUMN latest_version VARCHAR(255) NOT NULL DEFAULT '', ADD COLUMN latest_revision BIGINT NOT NULL DEFAULT -1;
-
-SET SESSION innodb_ft_enable_stopword = ON;
+CREATE TABLE package_latest (
+    package_id BIGINT NOT NULL,
+    version VARCHAR(255) NOT NULL,
+    revision BIGINT NOT NULL,
+    CONSTRAINT pk_package_latest PRIMARY KEY (package_id),
+    CONSTRAINT fk_package_latest_package FOREIGN KEY (package_id) REFERENCES package (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
 
 -- +goose Down
-SET SESSION innodb_ft_enable_stopword = OFF;
-
-ALTER TABLE package DROP COLUMN latest_revision, DROP COLUMN latest_version;
-
-SET SESSION innodb_ft_enable_stopword = ON;
+DROP TABLE package_latest;
