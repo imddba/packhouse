@@ -3,8 +3,13 @@ package gomod
 import (
 	"archive/zip"
 	"context"
+	"go/build/constraint"
+	"go/doc"
+	"go/parser"
+	"go/token"
 	"io"
 	"path"
+	"slices"
 	"strings"
 
 	"golang.org/x/mod/modfile"
@@ -20,6 +25,8 @@ import (
 const (
 	maxLicenseScan = 64 << 10
 	maxBundledFile = 16 << 20
+	maxSourceScan  = 64 << 10
+	maxDocSources  = 20
 )
 
 var licenseSignatures = []struct {
@@ -108,6 +115,7 @@ func ZipDetails(zr *zip.Reader, mod, version string, goMod []byte, componentID i
 	d := ModDetails(goMod)
 	root := mod + "@" + version + "/"
 	links := bundledLinks(zr, root, componentID, version)
+	d.Description = PackageSynopsis(zr, root)
 	readmeRank, licenseRank := 0, 0
 	for _, f := range zr.File {
 		name, ok := strings.CutPrefix(f.Name, root)
@@ -134,6 +142,56 @@ func ZipDetails(zr *zip.Reader, mod, version string, goMod []byte, componentID i
 		}
 	}
 	return d, nil
+}
+
+func PackageSynopsis(zr *zip.Reader, root string) string {
+	var sources []*zip.File
+	for _, f := range zr.File {
+		name, ok := strings.CutPrefix(f.Name, root)
+		if ok && !strings.Contains(name, "/") && strings.HasSuffix(name, ".go") && !strings.HasSuffix(name, "_test.go") {
+			sources = append(sources, f)
+		}
+	}
+	slices.SortFunc(sources, func(a, b *zip.File) int {
+		ad, bd := strings.HasSuffix(a.Name, "/doc.go"), strings.HasSuffix(b.Name, "/doc.go")
+		if ad != bd {
+			if ad {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
+	for _, f := range sources[:min(len(sources), maxDocSources)] {
+		data, err := readZipFile(f, maxSourceScan)
+		if err != nil {
+			continue
+		}
+		if s := sourceSynopsis(f.Name, data); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+func sourceSynopsis(name string, src []byte) string {
+	file, err := parser.ParseFile(token.NewFileSet(), name, src, parser.PackageClauseOnly|parser.ParseComments)
+	if err != nil || file.Doc == nil || file.Name == nil || file.Name.Name == "documentation" {
+		return ""
+	}
+	for _, group := range file.Comments {
+		if group.Pos() >= file.Package {
+			break
+		}
+		for _, c := range group.List {
+			if constraint.IsGoBuild(c.Text) {
+				if expr, err := constraint.Parse(c.Text); err == nil && !expr.Eval(func(tag string) bool { return tag != "ignore" }) {
+					return ""
+				}
+			}
+		}
+	}
+	return new(doc.Package).Synopsis(file.Doc.Text())
 }
 
 func readmeFileRank(lower string) int {

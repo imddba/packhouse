@@ -69,12 +69,13 @@
     },
     "metadata": {
       "items": {
+        "description": "描述：模块根目录包的包注释的第一句（package 子句上方的 <code>// Package 名称 ...</code> 注释，优先取 <code>doc.go</code>），与 pkg.go.dev 的做法相同。测试文件和标了 <code>//go:build ignore</code> 的文件不算。",
         "readme": "README：zip 中模块根目录下的 <code>README.md</code>（或 README.markdown、README、README.txt）。",
         "readmeLinks": "README 里指向模块 zip 内文件的相对链接和图片（如 <code>docs/guide.md</code>、<code>img/arch.png</code>）会从 Packhouse 打开这些文件。指向 zip 以外文件的引用只保留文字，其他图片必须是 https 地址。",
         "license": "许可证：从模块根目录的 LICENSE、LICENCE 或 COPYING 文件识别（Apache-2.0、MIT、BSD-2-Clause、BSD-3-Clause、ISC、MPL-2.0、GPL-2.0、GPL-3.0、LGPL-3.0），识别不了时留空。",
         "dependencies": "依赖：go.mod 的 <code>require</code>，间接依赖会标出。",
         "deprecated": "module 行上方的 <code>// Deprecated:</code> 注释把模块标为已弃用；最新版本里的 <code>retract</code> 把列出的版本标为已撤回。",
-        "empty": "go.mod 没有描述、主页和源码仓库字段，这几项留空。"
+        "empty": "go.mod 没有主页和源码仓库字段，这两项留空。"
       }
     },
     "clients": {

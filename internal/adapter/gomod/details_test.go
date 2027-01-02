@@ -106,6 +106,45 @@ func TestZipDetailsLinksFilesOfTheModule(t *testing.T) {
 	}
 }
 
+func TestPackageSynopsis(t *testing.T) {
+	t.Parallel()
+	root := "example.com/lib@v1.2.0/"
+	cases := []struct {
+		name  string
+		files map[string]string
+		want  string
+	}{
+		{"doc.go wins over other files", map[string]string{
+			root + "a.go":   "// Package lib is from a.go.\npackage lib\n",
+			root + "doc.go": "// Copyright 2027 Example.\n\n// Package lib parses widgets. It is fast.\npackage lib\n",
+		}, "Package lib parses widgets."},
+		{"first file with a doc comment", map[string]string{
+			root + "a.go":           "package lib\n",
+			root + "b.go":           "// Package lib builds things\n// for you.\npackage lib\n\nfunc broken( {",
+			root + "b_test.go":      "// Package lib is a test.\npackage lib\n",
+			root + "sub/doc.go":     "// Package sub is nested.\npackage sub\n",
+			"other@v1.0.0/doc.go":   "// Package other is elsewhere.\npackage other\n",
+			root + "ignored_gen.go": "//go:build ignore\n\n// Package main generates code.\npackage main\n",
+		}, "Package lib builds things for you."},
+		{"build ignored files are skipped", map[string]string{
+			root + "gen.go": "//go:build ignore\n\n// Package main generates code.\npackage main\n",
+		}, ""},
+		{"no doc comment", map[string]string{root + "lib.go": "package lib\n", root + "README.md": "# Lib"}, ""},
+		{"documentation package is skipped", map[string]string{root + "doc.go": "// Package documentation is not code.\npackage documentation\n"}, ""},
+		{"copyright notices are not synopses", map[string]string{root + "doc.go": "// Copyright 2027 Example.\npackage lib\n"}, ""},
+		{"not go source", map[string]string{root + "doc.go": "this is not go"}, ""},
+	}
+	for _, tc := range cases {
+		if got := PackageSynopsis(testZip(t, tc.files), root); got != tc.want {
+			t.Errorf("%s: synopsis = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	d, err := ZipDetails(testZip(t, cases[0].files), "example.com/lib", "v1.2.0", nil, 0)
+	if err != nil || d.Description != "Package lib parses widgets." {
+		t.Fatalf("details = %+v, %v", d, err)
+	}
+}
+
 func TestDetectLicense(t *testing.T) {
 	t.Parallel()
 	for text, want := range map[string]string{
