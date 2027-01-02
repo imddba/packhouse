@@ -2,7 +2,9 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-: "${PKG_URL:?}" "${PKG_TOKEN:?}" "${COUNT:?}" "${PUBLIC:?}" "${TRY_OUT:?}" "${TRY_CACHE:?}"
+: "${PKG_URL:?}" "${PKG_TOKEN:?}" "${COUNT:?}" "${PUBLIC:?}" "${TRY_OUT:?}" "${TRY_CACHE:?}" "${TRY_LIB:?}"
+# shellcheck source=dev/try/lib/readme.sh
+. "$TRY_LIB/readme.sh"
 command -v mvn >/dev/null || { echo "mvn is not installed" >&2; exit 1; }
 command -v java >/dev/null || { echo "java is not installed" >&2; exit 1; }
 
@@ -37,6 +39,20 @@ latest_version() {
   esac
 }
 
+public_dependency() {
+  [ "$PUBLIC" = 1 ] || return 0
+  cat <<EOF
+  <dependencies>
+    <dependency>
+      <groupId>org.apache.commons</groupId>
+      <artifactId>commons-lang3</artifactId>
+      <version>3.17.0</version>
+      <optional>true</optional>
+    </dependency>
+  </dependencies>
+EOF
+}
+
 write_module() {
   local i="$1" v="$2" dir="$3" a pkg cls
   a="$(artifact "$i")"
@@ -51,7 +67,26 @@ write_module() {
   <artifactId>$a</artifactId>
   <version>$v</version>
   <packaging>jar</packaging>
-  <description>Sample package uploaded by make try</description>
+  <name>$a</name>
+  <description>$(try_description "$group_id:$a" "$v")</description>
+  <url>https://example.com/packhouse-try/$a</url>
+  <licenses>
+    <license>
+      <name>MIT</name>
+      <url>https://opensource.org/license/mit</url>
+    </license>
+  </licenses>
+  <developers>
+    <developer>
+      <id>make-try</id>
+      <name>Packhouse make try</name>
+    </developer>
+  </developers>
+  <scm>
+    <url>https://github.com/example/packhouse-try</url>
+    <connection>scm:git:https://github.com/example/packhouse-try.git</connection>
+  </scm>
+$(public_dependency)
   <properties>
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>

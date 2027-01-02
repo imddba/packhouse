@@ -77,6 +77,13 @@ registry=http://localhost:8080/repository/npm-group/
 
 可以反复执行，每次每个测试包多一个版本。结果表里 `upgrade` 一列是第一个测试包这次从哪个版本升到哪个版本。
 
+每个版本都带着门户要显示的内容，方便在门户上检查 README、元数据、依赖和版本列表：
+
+- **README**（Go、npm）：包里带 `README.md`，内容有标题、描述、安装命令代码块、表格、列表、任务列表、https 徽章图片、一个相对链接、会被过滤掉的 `<script>` 和 `onclick`，以及列出到当前版本为止的 Changelog。升级发布的版本描述和 Changelog 都会变，门户显示的是新版本的 README，版本页显示各自的 README。Maven 仓库里没有 README，门户只显示 POM 里的元数据。
+- **元数据**：Maven 的 POM 写了 description、url、licenses（MIT）、developers 和 scm；npm 的 package.json 写了 description、keywords、author、license（MIT）、homepage 和 repository（含 `directory`）；Go 模块带 MIT 的 `LICENSE` 文件。
+- **依赖**：`PUBLIC=1` 时每个测试包依赖那个公网包（Maven 的 commons-lang3 标为 optional，npm 的 is-number 是可选的 peerDependency，Go 在 go.mod 里 require `github.com/google/uuid`），都不会让应用额外下载；`PUBLIC=0` 时不写依赖。
+- **门户检查**：发布和升级完成后，用管理接口（`/api/v1/components`）找到第一个测试包，检查最新版本、README 渲染结果（有表格和 https 图片、含新版本号、没有 `<script>` 和 `onclick`）、许可证、描述等字段、至少两个版本和依赖数，打印一行摘要和门户地址，例如 `-- portal: README rendered, license MIT, 2 versions, 1 dependency, latest v1.0.1: http://localhost:8080/components/42`。结果表的 `readme` 一列是 `ok`、`missing` 或 `n/a`（Maven），检查不通过时命令以失败退出。
+
 ```sh
 make try                                  # 每种格式一个测试包
 make try FORMAT=maven                     # 只处理一种格式

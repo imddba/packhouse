@@ -171,11 +171,96 @@ image_failed() {
   fail "building image packhouse-try-$1 from $2 failed. If Docker Hub is unreachable, pull through a registry mirror with TRY_REGISTRY=<mirror host> (for example your company registry), set $var=<full image reference>, configure a registry mirror in OrbStack or Docker Desktop, or use RUNNER=host with local clients"
 }
 
+unescape_json() {
+  sed -e 's/\\u003c/</g' -e 's/\\u003e/>/g' -e 's/\\u0026/\&/g' -e 's/\\"/"/g'
+}
+
+json_field() {
+  sed -n -E "s/.*\"$1\":\"(([^\"\\\\]|\\\\.)*)\".*/\1/p" "$cache/api.out" | head -n 1
+}
+
+json_number() {
+  sed -n -E "s/.*\"$1\":([0-9]+).*/\1/p" "$cache/api.out" | head -n 1
+}
+
+portal_check() {
+  local want_version="$1" status id html field value part versions problems=() present=() deps plural=ies
+  status="$(api_status -H "Authorization: Bearer $token" -G "$url/api/v1/components" \
+    --data-urlencode "q=$PORTAL_NAME" --data-urlencode "repository=$PORTAL_REPOSITORY" --data-urlencode "limit=20")"
+  if [ "$status" != 200 ]; then
+    echo "-- portal: searching $PORTAL_NAME in $PORTAL_REPOSITORY: status $status: $(cat "$cache/api.out")" >&2
+    readme=missing
+    return 1
+  fi
+  id="$(grep -o '{[^{}]*}' "$cache/api.out" | grep -F "\"name\":\"$PORTAL_NAME\"" | sed -n -E 's/.*"id":([0-9]+).*/\1/p' | head -n 1)"
+  if [ -z "$id" ]; then
+    echo "-- portal: $PORTAL_NAME was not found in $PORTAL_REPOSITORY" >&2
+    readme=missing
+    return 1
+  fi
+  status="$(api_status -H "Authorization: Bearer $token" "$url/api/v1/components/$id")"
+  if [ "$status" != 200 ]; then
+    echo "-- portal: reading component $id: status $status: $(cat "$cache/api.out")" >&2
+    readme=missing
+    return 1
+  fi
+  html="$(json_field readme_html | unescape_json)"
+  if [ "$PORTAL_README" = 1 ]; then
+    readme=ok
+    for part in "<table" '<img src="https://' "$want_version"; do
+      grep -qF "$part" <<<"$html" || { readme=missing; problems+=("README lacks $part"); }
+    done
+    for part in "<script" "onclick="; do
+      if grep -qF "$part" <<<"$html"; then
+        readme=missing
+        problems+=("README still contains $part")
+      fi
+    done
+  else
+    readme=n/a
+  fi
+  value="$(json_field latest_version)"
+  [ "$value" = "$want_version" ] || problems+=("latest version is \"$value\", want $want_version")
+  value="$(json_field license)"
+  [ "$value" = MIT ] || problems+=("license is \"$value\", want MIT")
+  for field in $PORTAL_FIELDS; do
+    if [ -n "$(json_field "$field")" ]; then
+      present+=("$field")
+    else
+      problems+=("$field is empty")
+    fi
+  done
+  versions="$(json_number version_count)"
+  [ "${versions:-0}" -ge 2 ] || problems+=("$versions version(s), want at least 2")
+  deps="$(grep -o '"dependencies":\[[^]]*\]' "$cache/api.out" | grep -o '"name":' | wc -l | tr -d ' ')"
+  [ "$deps" -ge "$public" ] || problems+=("$deps dependencies, want $public")
+  [ "$deps" = 1 ] && plural=y
+  local summary="license MIT, ${versions:-0} versions, $deps dependenc$plural, latest $want_version"
+  if [ "${#present[@]}" -gt 0 ]; then
+    field="${present[*]}"
+    summary="${field// /, } set, $summary"
+  fi
+  if [ "$PORTAL_README" = 1 ]; then
+    summary="README $([ "$readme" = ok ] && echo rendered || echo missing), $summary"
+  else
+    summary="no README for this format, $summary"
+  fi
+  echo "-- portal: $summary: $url/components/$id"
+  if [ "${#problems[@]}" -gt 0 ]; then
+    printf -- '-- portal check failed: %s\n' "${problems[@]}" >&2
+    return 1
+  fi
+}
+
 results=()
 status=0
 for f in "${formats[@]}"; do
   dir="$here/formats/$f"
   NAMESPACE=""
+  PORTAL_NAME=""
+  PORTAL_REPOSITORY=""
+  PORTAL_README=1
+  PORTAL_FIELDS=""
   # shellcheck source=/dev/null
   . "$dir/format.env"
   BASE_IMAGE="$(sed -n 's/^ARG BASE_IMAGE=//p' "$dir/Dockerfile" | head -n 1)"
@@ -202,26 +287,31 @@ for f in "${formats[@]}"; do
       --user "$(id -u):$(id -g)" -e HOME=/tmp \
       -e PKG_URL="$container_url" -e PKG_TOKEN="$token" \
       -e COUNT="$count" -e PUBLIC="$public" \
-      -e TRY_OUT=/out/result -e TRY_CACHE=/cache -e TRY_PACKHOUSE=/opt/packhouse/packhouse \
-      -v "$dir:/try:ro" -v "$bin_dir:/opt/packhouse:ro" -v "$out:/out" -v "$work_cache:/cache" \
+      -e TRY_OUT=/out/result -e TRY_CACHE=/cache -e TRY_PACKHOUSE=/opt/packhouse/packhouse -e TRY_LIB=/try-lib \
+      -v "$dir:/try:ro" -v "$here/lib:/try-lib:ro" -v "$bin_dir:/opt/packhouse:ro" -v "$out:/out" -v "$work_cache:/cache" \
       "$image" /try/try.sh || ok=0
   else
     PKG_URL="$container_url" PKG_TOKEN="$token" COUNT="$count" PUBLIC="$public" \
-      TRY_OUT="$out/result" TRY_CACHE="$work_cache" TRY_PACKHOUSE="$bin_dir/packhouse" \
+      TRY_OUT="$out/result" TRY_CACHE="$work_cache" TRY_PACKHOUSE="$bin_dir/packhouse" TRY_LIB="$here/lib" \
       "$dir/try.sh" || ok=0
+  fi
+  readme=-
+  if [ "$ok" = 1 ] && [ -f "$out/result" ] && [ -n "$PORTAL_NAME" ]; then
+    read -r _ _ _ upgrade _ <"$out/result"
+    portal_check "${upgrade##*->}" || status=1
   fi
   elapsed=$((SECONDS - started))
   if [ "$ok" = 1 ] && [ -f "$out/result" ]; then
-    results+=("$f $(cat "$out/result") ${elapsed}s")
+    results+=("$f $(cat "$out/result") $readme ${elapsed}s")
   else
-    results+=("$f - - - - - failed ${elapsed}s")
+    results+=("$f - - - - - failed - ${elapsed}s")
     status=1
   fi
 done
 
 echo
-for row in "format packages published existing upgrade downloaded app time" "${results[@]}"; do
+for row in "format packages published existing upgrade downloaded app readme time" "${results[@]}"; do
   read -r -a cells <<<"$row"
-  printf '%-8s %-9s %-10s %-9s %-16s %-11s %-7s %s\n' "${cells[@]}"
+  printf '%-8s %-9s %-10s %-9s %-16s %-11s %-7s %-7s %s\n' "${cells[@]}"
 done
 exit "$status"

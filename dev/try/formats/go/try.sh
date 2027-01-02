@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "${PKG_URL:?}" "${PKG_TOKEN:?}" "${COUNT:?}" "${PUBLIC:?}" "${TRY_OUT:?}" "${TRY_CACHE:?}" "${TRY_PACKHOUSE:?}"
+: "${PKG_URL:?}" "${PKG_TOKEN:?}" "${COUNT:?}" "${PUBLIC:?}" "${TRY_OUT:?}" "${TRY_CACHE:?}" "${TRY_PACKHOUSE:?}" "${TRY_LIB:?}"
+# shellcheck source=dev/try/lib/readme.sh
+. "$TRY_LIB/readme.sh"
 command -v go >/dev/null || { echo "go is not installed" >&2; exit 1; }
 [ -x "$TRY_PACKHOUSE" ] || { echo "packhouse binary not found at $TRY_PACKHOUSE" >&2; exit 1; }
 
@@ -33,13 +35,44 @@ latest_version() {
   esac
 }
 
+mit_license() {
+  cat <<'EOF'
+MIT License
+
+Copyright (c) 2027 Packhouse make try
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+EOF
+}
+
 publish() {
   local i="$1" v="$2" p m dir
   p="$(pkg "$i")"
   m="$prefix/$p"
   dir="$work/publish/$p-$v"
   mkdir -p "$dir"
-  printf 'module %s\n\ngo 1.22\n' "$m" >"$dir/go.mod"
+  {
+    printf 'module %s\n\ngo 1.22\n' "$m"
+    [ "$PUBLIC" = 1 ] && printf '\nrequire github.com/google/uuid v1.6.0\n'
+  } >"$dir/go.mod"
+  try_readme "$dir/README.md" "$m" "$v" sh "go get $m@$v"
+  mit_license >"$dir/LICENSE"
   printf 'package %s\n\nfunc Hello() string {\n\treturn "%s %s"\n}\n' "$p" "$m" "$v" >"$dir/$p.go"
   echo "-- publishing $m@$v"
   PKG_TOKEN="$PKG_TOKEN" "$TRY_PACKHOUSE" go-publish --repository "$PKG_URL/repository/$hosted/" --dir "$dir" --version "$v" >/dev/null
