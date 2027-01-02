@@ -55,6 +55,14 @@ var readsMatches = map[string][]sqlstore.Driver{
 	"browse: proxy directory":                  {sqlstore.MySQL},
 }
 
+var usesIndex = map[string]string{
+	"search: no query, most recent first":                      "ix_package_repository_updated",
+	"search: no query, most downloaded first":                  "ix_package_repository_downloads",
+	"search: no query, next page":                              "ix_package_repository_updated",
+	"search: no query within the proxy":                        "ix_package_repository_updated",
+	"search: no query within the group, most downloaded first": "ix_package_repository_downloads",
+}
+
 var planScenarios = []planScenario{
 	{"publish", "publish to hosted", func(t *testing.T, s *planSuite) { s.publish(t, s.pkg) }},
 	{"publish", "portal upload through the group", func(t *testing.T, s *planSuite) { s.portalUpload(t) }},
@@ -192,8 +200,10 @@ func Plans(t *testing.T, fx Fixture) {
 	for _, sc := range planScenarios {
 		name := sc.path + ": " + sc.name
 		queries := collector.during(name, func() { sc.run(t, s) })
+		var used []string
 		for _, q := range dedupe(queries) {
 			problem, indexes := explain(t, db, driver, q)
+			used = append(used, indexes...)
 			if problem != "" {
 				failures = append(failures, fmt.Sprintf("%s\n  query: %s\n  %s", name, oneLine(q.sql), problem))
 			}
@@ -204,6 +214,9 @@ func Plans(t *testing.T, fx Fixture) {
 			if explainable(q.sql) {
 				t.Logf("plan | %s | %s | %d | %s", name, strings.Join(indexes, ", "), read, oneLine(q.sql))
 			}
+		}
+		if want := usesIndex[name]; want != "" && !slices.Contains(used, want) {
+			failures = append(failures, fmt.Sprintf("%s\n  does not use %s: %s", name, want, strings.Join(used, ", ")))
 		}
 		t.Logf("%s: %d queries", name, len(queries))
 	}

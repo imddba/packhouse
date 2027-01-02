@@ -170,18 +170,18 @@ func (s *Store) browseKeys(ctx context.Context, q model.SearchQuery, cursor *sea
 			continue
 		}
 		branch := s.db.Table("package p").Select("p.id, p.updated_at, p.download_count, "+strconv.Itoa(rank)+" AS rnk").
-			Where(visible).Where("p.repository_id = ?", repoID)
+			Where(visible).Where("p.repository_id BETWEEN ? AND ?", repoID, repoID)
 		branch = s.searchFilters(branch, model.SearchQuery{Namespace: q.Namespace, Name: q.Name})
 		if q.Sort == model.SortDownloads {
 			if cursor != nil {
 				branch = branch.Where("(p.download_count < ? OR (p.download_count = ? AND p.id < ?))", cursor.downloads, cursor.downloads, cursor.id)
 			}
-			branch = branch.Order("p.download_count DESC, p.id DESC")
+			branch = branch.Order("p.repository_id DESC, p.download_count DESC, p.id DESC")
 		} else {
 			if cursor != nil && rank == cursor.rank {
 				branch = branch.Where("(p.updated_at < ? OR (p.updated_at = ? AND p.id < ?))", cursor.updatedAt, cursor.updatedAt, cursor.id)
 			}
-			branch = branch.Order("p.updated_at DESC, p.id DESC")
+			branch = branch.Order("p.repository_id DESC, p.updated_at DESC, p.id DESC")
 		}
 		branches = append(branches, branch.Limit(limit+1))
 	}
