@@ -1,4 +1,4 @@
-import { adminUser, baseURL } from "./support/env";
+import { baseURL } from "./support/env";
 import { expect, test } from "./support/fixtures";
 
 test("creates a token whose secret is shown once and works against the API", async ({ page, playwright }) => {
@@ -17,12 +17,13 @@ test("creates a token whose secret is shown once and works against the API", asy
   await expect(page.getByRole("row").filter({ hasText: name })).toBeVisible();
 
   const api = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
-  const anonymous = await api.get("/api/v1/session");
+  const anonymous = await api.get("/api/v1/tokens");
   expect(anonymous.status()).toBe(401);
-  const withToken = await api.get("/api/v1/session", { headers: { Authorization: `Bearer ${secret}` } });
+  const withToken = await api.get("/api/v1/tokens", { headers: { Authorization: `Bearer ${secret}` } });
   expect(withToken.status(), await withToken.text()).toBe(200);
-  expect(((await withToken.json()) as { username: string }).username).toBe(adminUser);
-  const wrong = await api.get("/api/v1/session", { headers: { Authorization: `Bearer ${secret}x` } });
+  const listed = (await withToken.json()) as { items: { name: string }[] };
+  expect(listed.items.map((t) => t.name)).toContain(name);
+  const wrong = await api.get("/api/v1/tokens", { headers: { Authorization: `Bearer ${secret}x` } });
   expect(wrong.status()).toBe(401);
   await api.dispose();
 
