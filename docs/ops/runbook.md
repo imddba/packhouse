@@ -6,7 +6,17 @@
 
 - `packhouse` 命令以服务账号执行，配置文件是 `/etc/packhouse/packhouse.yaml`，环境变量（密钥）在 `/etc/packhouse/packhouse.env`。下文的 `packhouse ...` 都指 `runuser -u packhouse -- packhouse --config /etc/packhouse/packhouse.yaml ...`，执行前先导出 `packhouse.env` 里的变量。
 - 日志在 journald：`journalctl -u packhouse -o cat`，JSON 格式，每个请求一行访问日志，带 `request_id`；字段名见 `internal/obs`。
-- 所有配置项、默认值和说明用 `packhouse config-reference` 查看。
+- 所有配置项、默认值和说明用 `packhouse config-reference` 查看。运维常调的几项：
+
+| 配置项 | 默认 | 说明 |
+| --- | --- | --- |
+| `database.query_timeout` | 5s | 请求路径上单条查询的超时，超时返回 503（3.2） |
+| `s3.connect_timeout` | 5s | 建立到 S3 的连接的超时（3.3） |
+| `s3.response_timeout` | 20s | 每次尝试发出请求后等待 S3 开始响应的时间（3.3） |
+| `s3.max_attempts` | 3 | 可重试的 S3 错误的总尝试次数，含第一次（3.3） |
+| `jobs.stats_interval` | 15m | 仓库统计（门户的包数、文件数和大小，`pkg_repository_contents`）的间隔；服务启动后从未统计过时立即统计一次 |
+| `downloads.dir` | 空 | 额外提供下载的 `packhouse` 构建目录（4.4） |
+| `monitoring.grafana_url` | 空 | 门户“管理 → 概览”链接 Grafana 看板用的地址（4.6） |
 
 ## 1. 部署、升级、回滚和扩缩容
 
@@ -116,24 +126,25 @@
 
 ### 3.2 数据库主库切换
 
-- **影响**：切换完成前，发布、元数据请求、登录和管理接口失败（5xx）；公开仓库的不可变文件按路径直接从 S3 返回。已删除但还在回收站的文件这期间仍可能被下载。
-- **判断**：`PackhouseNotReady`（target=database）、`PackhouseDatabaseErrors`、`PackhouseHigh5xxRatio`；`/readyz` 的 `database` 字段有错误信息。
+- **影响**：切换完成前，所有需要数据库的请求返回 503（错误码 `unavailable`）：下载、发布、元数据请求、登录和管理接口都包括在内。1.0 没有实现功能设计 8.4 的“公开仓库的不可变文件直接从 S3 返回”（ADR 0050）。同时 `/readyz` 返回 503，负载均衡会摘除全部副本，客户端看到的可能是负载均衡自己的 502/503。连接被拒绝、重置、中断和查询超过 `database.query_timeout`（默认 5 秒）都按 503 处理，不会挂起，也不会返回 500。
+- **判断**：`PackhouseNotReady`（target=database）、`PackhouseDatabaseErrors`、`PackhouseHigh5xxRatio`；`/readyz` 的 `database` 字段有错误信息；访问日志里大量 `status=503`，审计和日志里的错误码是 `unavailable`。
 - **处理**：
   1. 确认 DBA 正在切换；服务不需要重启，连接池会自动重连。
   2. 数据库地址改变时（没有使用 VIP 或域名），修改 `database.dsn` 并逐台重启。
   3. 切换完成后观察 `pkg_db_query_errors_total` 归零。
-- **确认**：`/readyz` 返回 200；发布一个测试包成功。
-- 切换期间后台任务会失败，下次调度时自动重试；`PackhouseJobFailed` 可以在确认恢复后忽略。
+- **确认**：`/readyz` 返回 200；发布一个测试包成功。恢复后不需要重启，故障注入测试要求 30 秒内恢复正常（ADR 0050）。
+- 切换期间后台任务会失败，下次调度时自动重试；`PackhouseJobFailed` 可以在确认恢复后忽略。门户“管理 → 概览”列出最近一次失败的任务和审计里的失败，便于确认哪些操作需要重做。
 
 ### 3.3 SeaweedFS 单桶故障
 
-- **影响**：只影响放在这个桶里的仓库：下载和发布失败，`/readyz` 里这个桶报错，副本被负载均衡摘除（所有副本都会报同一个桶，注意全部被摘除的风险）。
+- **影响**：只影响放在这个桶里的仓库：下载和发布返回 503（错误码 `unavailable`），`/readyz` 的这个桶报错。只有部分桶失败时 `/readyz` 仍返回 200，负载均衡不会因为一个桶摘除副本；检查过的桶全部失败（S3 整体不可用）时 `/readyz` 返回 503，副本会被全部摘除。
+- **等待时间**：S3 不响应时请求不会挂起。每次尝试最多等 `s3.connect_timeout`（建立连接，默认 5 秒）加 `s3.response_timeout`（发出请求后等待响应开始，默认 20 秒），可重试的错误共尝试 `s3.max_attempts` 次（默认 3，含第一次），所以最坏约 75 秒后返回 503。客户端或负载均衡的超时比这个短时，用户看到的是客户端超时；需要更快失败时调小 `s3.response_timeout` 或 `s3.max_attempts`，但大文件上传、慢速存储上不要把响应超时调到几秒以内。连接被拒绝时立即失败，只受重试次数影响。
 - **判断**：`PackhouseNotReady`（target=`bucket:<桶名>`）、`PackhouseS3Errors`（bucket 标签）；看板“数据库和 S3”的按桶错误。
 - **处理**：
   1. 联系存储团队恢复这个桶。
   2. 如果负载均衡因为 `/readyz` 失败摘除了全部副本，而其他桶的仓库需要继续服务：临时把负载均衡的健康检查改为 `/healthz`，恢复后改回。
   3. 桶恢复后运行一次数据巡检（门户“后台任务”页“立即运行” `data_scrub`）；怀疑丢失对象时运行 `orphan_scan` 和按仓库 `reindex`。
-- **确认**：`/readyz` 所有桶为 `ok`，`pkg_s3_requests_total{result="error"}` 不再增长。
+- **确认**：`/readyz` 所有桶为 `ok`，`pkg_s3_requests_total{result="error"}` 不再增长。恢复后不需要重启。
 
 ### 3.4 SSO 故障
 
@@ -178,7 +189,18 @@
 
 Go 用户用 `packhouse go-publish` 发布模块，程序从 `/downloads/packhouse-<os>-<arch>` 下载，不需要登录（ADR 0092）。正在运行的程序总是可以下载；其他平台的构建（Release 附带的 `packhouse-darwin-amd64`、`packhouse-darwin-arm64` 等）放进 `downloads.dir` 指定的目录，每台副本都要放，升级时与服务一起替换。放入后不用重启，`GET /api/v1/system/info` 的 `downloads` 和门户 Go 使用手册会列出它们。
 
-### 4.5 已知限制和后续事项
+### 4.5 审计日志
+
+- 门户“管理 → 审计日志”可以按操作人、操作、仓库、结果和时间范围筛选，筛选条件在地址栏里，可以直接分享；点开一行看详情：路径、版本、失败原因和错误码、请求 ID。请求 ID 与响应头 `X-Request-Id` 和访问日志的 `request_id` 相同，用它在 journald 里找到对应的日志（ADR 0090）。
+- “导出 CSV”导出当前筛选范围，最多 100000 行，边查边写；超过上限时缩小时间范围分段导出。接口是 `GET /api/v1/audit/export`，参数与列表相同。
+- 审计日志按月分区，保留 `audit.retention`（默认 365 天）。
+
+### 4.6 管理概览和组
+
+- 门户“管理”的首页是概览（ADR 0093）：版本、提交、响应的副本、Grafana 看板链接（配置了 `monitoring.grafana_url` 时）、各存储桶用量、最近一次失败的后台任务、审计里最近的失败和待审批的命名空间申请。值班时先看这一页。
+- “管理 → 用户”下方是组列表：组来自本地账号的组和 SSO 登录时身份提供方给出的组，显示成员数；点开一个组查看成员、授予这个组的权限和它拥有的命名空间，可以添加或移出本地账号（SSO 用户的组每次登录时由身份提供方覆盖，不能在这里改）。成员变更写审计 `group_member_add`、`group_member_remove`。
+
+### 4.7 已知限制和后续事项
 
 - `restore-metadata` 恢复的是导出时刻（每天一次）的配置，之后的变更需要人工补上；密码、上游凭据和 webhook 密钥不在导出里（2.3）。
 - 限流状态在每台内存里，重启后清零。
