@@ -340,6 +340,65 @@ export interface paths {
         get: operations["getComponentVersion"];
         put?: never;
         post?: never;
+        /** Move every file of a version to the recycle bin, like `npm unpublish <package>@<version>`. Requires delete access to the package. The version disappears from the package metadata at once and can be restored until the retention period ends; dist-tags pointing at it are hidden meanwhile and come back with a restore. */
+        delete: operations["deleteComponentVersion"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/components/{id}/versions/{version}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+                version: components["parameters"]["VersionName"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore the files of a version from the recycle bin. Requires delete access to the package. Restoring brings back the same files with the same checksums, so it is allowed in repositories that never reuse a version number; purged versions cannot be restored. */
+        post: operations["restoreComponentVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/components/{id}/versions/{version}/deprecation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+                version: components["parameters"]["VersionName"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Deprecate a version with a message that clients show when they install it, like `npm deprecate`. Requires write access to the package. Only formats whose clients understand deprecation support it (npm); others answer invalid_argument, and `can_deprecate` on the component tells the portal whether to offer it. */
+        put: operations["deprecateComponentVersion"];
+        post?: never;
+        /** Withdraw the deprecation of a version. Requires write access to the package. */
+        delete: operations["undeprecateComponentVersion"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recycle-bin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Files in the recycle bin of hosted repositories, most recently deleted first. Lists only files the caller may delete; a page can hold fewer items than the limit when files are filtered out, keep following `next_cursor`. Files stay for the retention period (`recycle.retention`) and are then removed for good. */
+        get: operations["listRecycleBin"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1360,7 +1419,10 @@ export interface components {
             message: string;
         };
         ComponentDetail: components["schemas"]["ComponentSummary"] & {
+            /** @description The caller may move versions to the recycle bin and restore them. */
             can_delete: boolean;
+            /** @description The format supports deprecation and the caller may write to the package. */
+            can_deprecate: boolean;
             /** @description Distribution tags such as npm dist-tags, tag name to version. */
             tags: {
                 [key: string]: string;
@@ -1392,6 +1454,44 @@ export interface components {
             /** @description The version has more files than listed; browse the repository for the rest. */
             more_assets: boolean;
             can_delete: boolean;
+            can_deprecate: boolean;
+        };
+        DeprecationInput: {
+            /** @description Shown by clients that install the version. */
+            message: string;
+        };
+        RecycleBinEntry: {
+            /**
+             * Format: int64
+             * @description File id; restore the file with POST /repositories/{name}/assets/{id}/restore.
+             */
+            id: number;
+            repository: string;
+            path: string;
+            /** Format: int64 */
+            size: number;
+            /**
+             * Format: int64
+             * @description Package of the file, when it belongs to one.
+             */
+            component_id?: number;
+            package?: string;
+            version?: string;
+            /** @description User who deleted the file; `system` for cleanup policies; empty for files deleted before the deleting user was recorded. */
+            deleted_by: string;
+            /** Format: date-time */
+            deleted_at: string;
+            /**
+             * Format: date-time
+             * @description When the recycle job removes the file for good.
+             */
+            expires_at: string;
+            /** @description The caller may purge the file at once from the portal. */
+            can_purge: boolean;
+        };
+        RecycleBinPage: {
+            items: components["schemas"]["RecycleBinEntry"][];
+            next_cursor?: string;
         };
         /** @description The server rejects scopes it does not know when a token is created; new scopes may be added. */
         TokenScope: string;
@@ -1967,6 +2067,7 @@ export interface components {
         ID: number;
         Cursor: string;
         Limit: number;
+        VersionName: string;
     };
     requestBodies: never;
     headers: never;
@@ -2516,6 +2617,128 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ComponentVersionDetail"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteComponentVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    restoreComponentVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+                version: components["parameters"]["VersionName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restored. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deprecateComponentVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+                version: components["parameters"]["VersionName"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeprecationInput"];
+            };
+        };
+        responses: {
+            /** @description Deprecated. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    undeprecateComponentVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+                version: components["parameters"]["VersionName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No longer deprecated. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listRecycleBin: {
+        parameters: {
+            query?: {
+                /** @description Only this repository. */
+                repository?: string;
+                /** @description Only packages whose name contains this text, case insensitive. */
+                package?: string;
+                /** @description Only this package, by component id. */
+                component?: number;
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of deleted files. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecycleBinPage"];
                 };
             };
             default: components["responses"]["Error"];

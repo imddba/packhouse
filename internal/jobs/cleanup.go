@@ -268,7 +268,7 @@ func (s *Service) applyPolicy(ctx context.Context, run *Run, repo model.Reposito
 
 func (s *Service) removeCandidate(ctx context.Context, repo model.Repository, c Candidate) (int64, int64, error) {
 	if repo.Type == model.TypeHosted {
-		assets, err := s.store.MarkVersionAssetsDeleted(ctx, c.versionID, s.clock.Now())
+		assets, err := s.store.MarkVersionAssetsDeleted(ctx, c.versionID, s.clock.Now(), systemActor)
 		if err != nil {
 			return 0, 0, err
 		}

@@ -43,6 +43,9 @@ func ResolveVersions(reg *Registry, f model.Format, pkg model.Package, versions 
 	}
 	out.View.Tags = visibleTags(out.View.Tags, versions)
 	out.Latest = out.pickLatest()
+	if out.View.LatestTag && out.Latest >= 0 {
+		out.View.Tags["latest"] = versions[out.Latest].Version
+	}
 	return out
 }
 

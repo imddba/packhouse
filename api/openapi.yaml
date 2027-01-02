@@ -432,6 +432,86 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ComponentVersionDetail" }
         default: { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [components]
+      operationId: deleteComponentVersion
+      summary: >-
+        Move every file of a version to the recycle bin, like `npm unpublish <package>@<version>`. Requires delete access
+        to the package. The version disappears from the package metadata at once and can be restored until the
+        retention period ends; dist-tags pointing at it are hidden meanwhile and come back with a restore.
+      responses:
+        "204": { description: Deleted. }
+        default: { $ref: "#/components/responses/Error" }
+  /components/{id}/versions/{version}/restore:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+      - $ref: "#/components/parameters/VersionName"
+    post:
+      tags: [components]
+      operationId: restoreComponentVersion
+      summary: >-
+        Restore the files of a version from the recycle bin. Requires delete access to the package. Restoring brings back
+        the same files with the same checksums, so it is allowed in repositories that never reuse a version number;
+        purged versions cannot be restored.
+      responses:
+        "204": { description: Restored. }
+        default: { $ref: "#/components/responses/Error" }
+  /components/{id}/versions/{version}/deprecation:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+      - $ref: "#/components/parameters/VersionName"
+    put:
+      tags: [components]
+      operationId: deprecateComponentVersion
+      summary: >-
+        Deprecate a version with a message that clients show when they install it, like `npm deprecate`. Requires write
+        access to the package. Only formats whose clients understand deprecation support it (npm); others answer
+        invalid_argument, and `can_deprecate` on the component tells the portal whether to offer it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeprecationInput" }
+      responses:
+        "204": { description: Deprecated. }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [components]
+      operationId: undeprecateComponentVersion
+      summary: Withdraw the deprecation of a version. Requires write access to the package.
+      responses:
+        "204": { description: No longer deprecated. }
+        default: { $ref: "#/components/responses/Error" }
+  /recycle-bin:
+    get:
+      tags: [components]
+      operationId: listRecycleBin
+      summary: >-
+        Files in the recycle bin of hosted repositories, most recently deleted first. Lists only files the caller may
+        delete; a page can hold fewer items than the limit when files are filtered out, keep following `next_cursor`.
+        Files stay for the retention period (`recycle.retention`) and are then removed for good.
+      parameters:
+        - name: repository
+          in: query
+          description: Only this repository.
+          schema: { type: string }
+        - name: package
+          in: query
+          description: Only packages whose name contains this text, case insensitive.
+          schema: { type: string }
+        - name: component
+          in: query
+          description: Only this package, by component id.
+          schema: { type: integer, format: int64 }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of deleted files.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecycleBinPage" }
+        default: { $ref: "#/components/responses/Error" }
   /components/{id}/versions/{version}/files:
     parameters:
       - $ref: "#/components/parameters/ID"
@@ -1165,6 +1245,11 @@ components:
       name: limit
       in: query
       schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    VersionName:
+      name: version
+      in: path
+      required: true
+      schema: { type: string }
   responses:
     Error:
       description: Error.
@@ -1564,9 +1649,10 @@ components:
       allOf:
         - $ref: "#/components/schemas/ComponentSummary"
         - type: object
-          required: [can_delete, tags]
+          required: [can_delete, can_deprecate, tags]
           properties:
-            can_delete: { type: boolean }
+            can_delete: { type: boolean, description: The caller may move versions to the recycle bin and restore them. }
+            can_deprecate: { type: boolean, description: The format supports deprecation and the caller may write to the package. }
             tags:
               type: object
               description: Distribution tags such as npm dist-tags, tag name to version.
@@ -1596,12 +1682,39 @@ components:
       allOf:
         - $ref: "#/components/schemas/ComponentVersionSummary"
         - type: object
-          required: [details, assets, more_assets, can_delete]
+          required: [details, assets, more_assets, can_delete, can_deprecate]
           properties:
             details: { $ref: "#/components/schemas/VersionDetails" }
             assets: { type: array, items: { $ref: "#/components/schemas/Asset" } }
             more_assets: { type: boolean, description: The version has more files than listed; browse the repository for the rest. }
             can_delete: { type: boolean }
+            can_deprecate: { type: boolean }
+    DeprecationInput:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string, minLength: 1, maxLength: 1000, description: Shown by clients that install the version. }
+    RecycleBinEntry:
+      type: object
+      required: [id, repository, path, size, deleted_by, deleted_at, expires_at, can_purge]
+      properties:
+        id: { type: integer, format: int64, description: "File id; restore the file with POST /repositories/{name}/assets/{id}/restore." }
+        repository: { type: string }
+        path: { type: string }
+        size: { type: integer, format: int64 }
+        component_id: { type: integer, format: int64, description: "Package of the file, when it belongs to one." }
+        package: { type: string }
+        version: { type: string }
+        deleted_by: { type: string, description: "User who deleted the file; `system` for cleanup policies; empty for files deleted before the deleting user was recorded." }
+        deleted_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time, description: When the recycle job removes the file for good. }
+        can_purge: { type: boolean, description: The caller may purge the file at once from the portal. }
+    RecycleBinPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/RecycleBinEntry" } }
+        next_cursor: { type: string }
     TokenScope:
       type: string
       description: The server rejects scopes it does not know when a token is created; new scopes may be added.
@@ -1745,7 +1858,16 @@ components:
     WebhookEventType:
       type: string
       description: The server rejects event types it does not know when a webhook is saved; new event types may be added.
-      x-extensible-enum: [asset.published, asset.deleted, asset.restored, asset.purged, version.purged]
+      x-extensible-enum:
+        - asset.published
+        - asset.deleted
+        - asset.restored
+        - asset.purged
+        - version.purged
+        - version.deleted
+        - version.restored
+        - version.deprecated
+        - version.undeprecated
     WebhookInput:
       type: object
       required: [name, url, events]

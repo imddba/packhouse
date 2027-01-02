@@ -1,0 +1,8 @@
+title = "packhouse"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Code generated from api/openapi.yaml embeds the gzipped specification as base64, which looks like random keys"
+paths = ['''^internal/api/gen/api\.gen\.go$''']

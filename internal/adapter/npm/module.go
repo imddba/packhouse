@@ -27,6 +27,7 @@ var (
 	_ format.NexusFormats = (*Adapter)(nil)
 	_ format.GroupRules   = (*Adapter)(nil)
 	_ format.Details      = (*Adapter)(nil)
+	_ format.Deprecations = (*Adapter)(nil)
 )
 
 var BootstrapParams = []format.Param{

@@ -29,6 +29,7 @@ type assetRow struct {
 	Status           string
 	UploadedBy       string
 	DeletedAt        *time.Time
+	DeletedBy        string
 	LastDownloadedAt *time.Time
 	DownloadCount    int64
 	CreatedAt        time.Time
@@ -42,7 +43,7 @@ func (r assetRow) toEngine() model.Asset {
 		RepositoryID: r.RepositoryID, ID: r.ID, Path: r.Path, Size: r.Size,
 		Checksums:   model.Checksums{SHA256: r.SHA256, SHA1: r.SHA1, MD5: r.MD5, SHA512: r.SHA512},
 		ContentType: r.ContentType, PackageID: r.PackageID, VersionID: r.VersionID,
-		Status: model.AssetStatus(r.Status), UploadedBy: r.UploadedBy, DeletedAt: r.DeletedAt,
+		Status: model.AssetStatus(r.Status), UploadedBy: r.UploadedBy, DeletedAt: r.DeletedAt, DeletedBy: r.DeletedBy,
 		LastDownloadedAt: r.LastDownloadedAt, DownloadCount: r.DownloadCount,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
@@ -144,7 +145,7 @@ func (s *Store) CommitAsset(ctx context.Context, c model.CommitAsset) (model.Ass
 			"status": string(model.AssetVisible), "size": a.Size,
 			"sha256": a.Checksums.SHA256, "sha1": a.Checksums.SHA1, "md5": a.Checksums.MD5, "sha512": a.Checksums.SHA512,
 			"content_type": a.ContentType, "uploaded_by": a.UploadedBy,
-			"package_id": a.PackageID, "version_id": a.VersionID, "deleted_at": nil, "updated_at": c.Now,
+			"package_id": a.PackageID, "version_id": a.VersionID, "deleted_at": nil, "deleted_by": "", "updated_at": c.Now,
 		})
 		if res.Error != nil {
 			return translate(res.Error, "file")
@@ -282,7 +283,7 @@ func (s *Store) RemoveAssetRow(ctx context.Context, repoID, id int64) error {
 	return translate(s.db.WithContext(ctx).Where("repository_id = ? AND id = ?", repoID, id).Delete(&assetRow{}).Error, "file")
 }
 
-func (s *Store) setAssetStatus(ctx context.Context, repoID, id int64, from, to model.AssetStatus, deletedAt *time.Time, now time.Time) error {
+func (s *Store) setAssetStatus(ctx context.Context, repoID, id int64, from, to model.AssetStatus, deletedAt *time.Time, deletedBy string, now time.Time) error {
 	ctx, cancel := s.ctx(ctx)
 	defer cancel()
 	return s.transaction(ctx, func(tx *gorm.DB) error {
@@ -291,7 +292,7 @@ func (s *Store) setAssetStatus(ctx context.Context, repoID, id int64, from, to m
 			return translate(err, "file")
 		}
 		if err := tx.Model(&assetRow{}).Where("repository_id = ? AND id = ?", repoID, id).
-			Updates(map[string]any{"status": string(to), "deleted_at": deletedAt, "updated_at": now}).Error; err != nil {
+			Updates(map[string]any{"status": string(to), "deleted_at": deletedAt, "deleted_by": deletedBy, "updated_at": now}).Error; err != nil {
 			return translate(err, "file")
 		}
 		if row.PackageID != nil {
@@ -303,12 +304,12 @@ func (s *Store) setAssetStatus(ctx context.Context, repoID, id int64, from, to m
 	})
 }
 
-func (s *Store) MarkAssetDeleted(ctx context.Context, repoID, id int64, at time.Time) error {
-	return s.setAssetStatus(ctx, repoID, id, model.AssetVisible, model.AssetDeleted, &at, at)
+func (s *Store) MarkAssetDeleted(ctx context.Context, repoID, id int64, at time.Time, by string) error {
+	return s.setAssetStatus(ctx, repoID, id, model.AssetVisible, model.AssetDeleted, &at, by, at)
 }
 
 func (s *Store) RestoreAsset(ctx context.Context, repoID, id int64, at time.Time) error {
-	return s.setAssetStatus(ctx, repoID, id, model.AssetDeleted, model.AssetVisible, nil, at)
+	return s.setAssetStatus(ctx, repoID, id, model.AssetDeleted, model.AssetVisible, nil, "", at)
 }
 
 func (s *Store) MarkAssetPurging(ctx context.Context, repoID, id int64, at time.Time) (model.Asset, error) {

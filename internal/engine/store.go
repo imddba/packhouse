@@ -21,8 +21,11 @@ type AssetStore interface {
 	InsertPendingAsset(ctx context.Context, a Asset) (Asset, error)
 	CommitAsset(ctx context.Context, c CommitAsset) (Asset, error)
 	RemoveAssetRow(ctx context.Context, repoID, id int64) error
-	MarkAssetDeleted(ctx context.Context, repoID, id int64, at time.Time) error
+	MarkAssetDeleted(ctx context.Context, repoID, id int64, at time.Time, by string) error
 	RestoreAsset(ctx context.Context, repoID, id int64, at time.Time) error
+	MarkVersionAssetsDeleted(ctx context.Context, versionID int64, at time.Time, by string) ([]Asset, error)
+	RestoreVersionAssets(ctx context.Context, versionID int64, at time.Time) ([]Asset, error)
+	ListRecycleBin(ctx context.Context, q RecycleBinQuery) (Page[RecycleBinEntry], error)
 	MarkAssetPurging(ctx context.Context, repoID, id int64, at time.Time) (Asset, error)
 	MarkVersionPurged(ctx context.Context, versionID int64, at time.Time) ([]Asset, error)
 	RemovePurgedAsset(ctx context.Context, repoID, id int64) error

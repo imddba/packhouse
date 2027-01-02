@@ -303,7 +303,8 @@ func (s *Server) GetComponent(w http.ResponseWriter, r *http.Request, id gen.ID)
 		Id: sum.Id, Repository: sum.Repository, Format: sum.Format, Name: sum.Name, Namespace: sum.Namespace,
 		Description: sum.Description, VersionCount: len(c.versions), DownloadCount: sum.DownloadCount,
 		LastDownloadedAt: sum.LastDownloadedAt, UpdatedAt: sum.UpdatedAt, Tags: tags,
-		CanDelete: s.packageAllows(ctx, s.identity(r).Principal, c.repo, c.summary.Package, engine.ActionDelete),
+		CanDelete:    s.canDelete(ctx, s.identity(r).Principal, c.repo, c.summary.Package),
+		CanDeprecate: s.canDeprecate(ctx, s.identity(r).Principal, c.repo, c.summary.Package),
 	}
 	if c.latest != nil {
 		out.LatestVersion = strPtr(c.latest.Version)
@@ -431,7 +432,8 @@ func (s *Server) GetComponentVersion(w http.ResponseWriter, r *http.Request, id 
 		Version: sum.Version, Status: sum.Status, PublishedBy: sum.PublishedBy, PublishedAt: sum.PublishedAt,
 		Prerelease: sum.Prerelease, Tags: sum.Tags, Notice: sum.Notice, FileCount: sum.FileCount, Size: sum.Size,
 		DownloadCount: sum.DownloadCount, Details: toVersionDetails(details), MoreAssets: len(files) > maxVersionFiles,
-		CanDelete: s.packageAllows(ctx, s.identity(r).Principal, c.repo, c.summary.Package, engine.ActionDelete),
+		CanDelete:    s.canDelete(ctx, s.identity(r).Principal, c.repo, c.summary.Package),
+		CanDeprecate: s.canDeprecate(ctx, s.identity(r).Principal, c.repo, c.summary.Package),
 	}
 	files = files[:min(len(files), maxVersionFiles)]
 	out.Assets = make([]gen.Asset, 0, len(files))

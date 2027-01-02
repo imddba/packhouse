@@ -185,7 +185,7 @@ func (a *Adapter) recordDetails(ctx context.Context, repo engine.Repository, tar
 
 func (a *Adapter) PackageView(pkg model.Package) format.PackageView {
 	tags := parseMeta(pkg.Metadata).DistTags
-	return format.PackageView{LatestVersion: tags["latest"], Tags: tags}
+	return format.PackageView{LatestVersion: tags["latest"], Tags: tags, LatestTag: true}
 }
 
 func (a *Adapter) VersionNotice(v model.Version, _ model.VersionDetails) *format.Notice {
