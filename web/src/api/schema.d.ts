@@ -1236,9 +1236,22 @@ export interface components {
     schemas: {
         /** @description Stable error code. New codes may be added; treat an unknown code like its HTTP status. */
         ErrorCode: string;
+        /**
+         * @description Finer cause within a code, present where the server knows it, so clients can explain the
+         *     error and what to do next. New reasons may be added; treat an unknown or missing reason
+         *     like the code alone.
+         */
+        ErrorReason: string;
         Error: {
             code: components["schemas"]["ErrorCode"];
+            /** @description English description for logs and API clients; not localized. */
             message: string;
+            reason?: components["schemas"]["ErrorReason"];
+            /**
+             * @description Facts about the error that come with a reason, such as `repository`, `package`,
+             *     `version`, `path`, `prefix`, `upstream` or `max_days`. Keys depend on the reason and
+             *     may be absent.
+             */
             details?: {
                 [key: string]: unknown;
             };
@@ -1394,6 +1407,8 @@ export interface components {
              *     `allowed_names`) the same-name shield does not apply to. Omit to keep the current list.
              */
             same_name_shield_exceptions?: string[];
+            /** @description What the repository is for, shown in the repository list. An empty string removes it; omit to keep the current value. */
+            description?: string;
         };
         RepositoryInput: components["schemas"]["RepositorySettings"] & {
             name: string;
@@ -1412,6 +1427,8 @@ export interface components {
             name: string;
             format: string;
             type: components["schemas"]["RepositoryType"];
+            /** @description What the repository is for; absent when not set. */
+            description?: string;
             url: string;
             visibility: components["schemas"]["Visibility"];
             write_policy?: components["schemas"]["WritePolicy"];
@@ -1859,8 +1876,9 @@ export interface components {
         Job: {
             /** @description Job name such as `recycle` or `orphan_scan`. New jobs are added with new features; list them with GET /jobs. */
             name: string;
-            /** @description When the job runs, such as `every 1h0m0s`, `daily at 03:00 Local` or `on demand`. */
+            /** @description When the job runs, such as `every 1h0m0s`, `daily at 03:00 Local` or `on demand`. English; clients that show it to people use `timing`. */
             schedule: string;
+            timing?: components["schemas"]["JobTiming"];
             running: boolean;
             /** @description Replica holding the lease while the job runs. */
             owner?: string;
@@ -1890,6 +1908,22 @@ export interface components {
             };
             /** @description Bucket and key of the report or export written by the last run. */
             last_report?: string;
+        };
+        /** @description The schedule as structured fields, for clients that render it themselves. */
+        JobTiming: {
+            /** @description New kinds may be added; show `schedule` for a kind you do not know. */
+            kind: string;
+            /**
+             * Format: int64
+             * @description Interval between runs; present for `every`.
+             */
+            every_seconds?: number;
+            /** @description Time of day as HH:MM in `time_zone`; present for `daily` and `weekly`. */
+            at?: string;
+            /** @description Day of the week, 0 for Sunday; present for `weekly`. */
+            weekday?: number;
+            /** @description IANA name of the time zone of `at`, or `Local` for the time zone of the server; present for `daily` and `weekly`. */
+            time_zone?: string;
         };
         JobList: {
             items: components["schemas"]["Job"][];

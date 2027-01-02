@@ -46,12 +46,14 @@ func (s Settings) Raw() json.RawMessage {
 func (s Settings) Allows(n Name) error {
 	if n.Scope == "" {
 		if !s.Unscoped() {
-			return apperr.New(apperr.Forbidden, "this repository only accepts scoped packages such as @company/"+n.Base)
+			return apperr.New(apperr.Forbidden, "this repository only accepts scoped packages such as @company/"+n.Base).
+				WithReason(apperr.NameNotAllowed, map[string]any{"package": n.Full})
 		}
 		return nil
 	}
 	if len(s.AllowedScopes) > 0 && !slices.Contains(s.AllowedScopes, strings.ToLower(n.Scope)) {
-		return apperr.New(apperr.Forbidden, "scope "+n.Scope+" is not allowed in this repository; allowed scopes: "+strings.Join(s.AllowedScopes, ", "))
+		return apperr.New(apperr.Forbidden, "scope "+n.Scope+" is not allowed in this repository; allowed scopes: "+strings.Join(s.AllowedScopes, ", ")).
+			WithReason(apperr.NameNotAllowed, map[string]any{"package": n.Full, "allowed": strings.Join(s.AllowedScopes, ", ")})
 	}
 	return nil
 }

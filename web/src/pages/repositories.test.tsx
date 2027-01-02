@@ -92,6 +92,6 @@ describe("repositories", () => {
   it("shows server errors", async () => {
     server.use(http.get("*/api/v1/repositories", () => err(503, "unavailable", "down")));
     renderAt("/repositories");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Service temporarily unavailable");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The service is temporarily unavailable");
   });
 });

@@ -51,7 +51,7 @@ function DeleteVersionDialog({
   return (
     <Modal title={t("lifecycle.deleteTitle", { name: subject.name, version })}>
       <p className="text-sm">{t("lifecycle.deleteWarning")}</p>
-      <ErrorMessage error={del.error} />
+      <ErrorMessage error={del.error} context={{ operation: "delete" }} />
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={onClose}>
           {t("common.cancel")}
@@ -108,7 +108,7 @@ function DeprecateDialog({
           <span className="text-sm font-medium">{t("lifecycle.deprecateMessage")}</span>
           <Textarea value={message} maxLength={1000} onChange={(e) => setMessage(e.target.value)} />
         </label>
-        <ErrorMessage error={set.error} />
+        <ErrorMessage error={set.error} context={{ operation: "deprecate" }} />
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>
             {t("common.cancel")}
@@ -251,7 +251,9 @@ export function VersionActions({
           </MenuItem>
         </MoreMenu>
       ) : null}
-      {undeprecate.error ? <ErrorMessage error={undeprecate.error} /> : null}
+      {undeprecate.error ? (
+        <ErrorMessage error={undeprecate.error} context={{ operation: "deprecate" }} />
+      ) : null}
       {dialog === "delete" ? (
         <DeleteVersionDialog
           subject={subject}

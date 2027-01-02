@@ -45,7 +45,9 @@ func TestNamespaceRequestApprovalFlow(t *testing.T) {
 	if pending.Status != "pending" || pending.RequestedBy != "dev" || pending.ReviewedBy != nil || pending.Format != "maven" {
 		t.Fatalf("pending = %+v", pending)
 	}
-	expectError(t, admin, http.MethodPost, "/api/v1/namespaces", map[string]string{"format": "maven", "prefix": "com.a", "owner_group": "x"}, http.StatusConflict, apperr.Conflict)
+	if eb := expectReason(t, admin, http.MethodPost, "/api/v1/namespaces", map[string]string{"format": "maven", "prefix": "com.a", "owner_group": "x"}, http.StatusConflict, apperr.Conflict, apperr.NamespaceTaken); eb.Details["prefix"] == nil {
+		t.Fatalf("namespace conflict details = %v", eb.Details)
+	}
 
 	var goNS namespaceView
 	if status := admin.JSON(http.MethodPost, "/api/v1/namespaces", map[string]string{"format": "go", "prefix": "git.example.com/", "owner_group": "anyone"}, &goNS); status != http.StatusCreated {

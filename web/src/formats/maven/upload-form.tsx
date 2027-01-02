@@ -155,7 +155,7 @@ export function MavenUploadForm({ repository, picker }: UploadFormProps) {
           {missingFiles ? <p className="text-xs text-destructive">{t("upload.noFiles")}</p> : null}
         </CardContent>
       </Card>
-      <UploadFooter state={state} query={form.getValues("artifactId")} />
+      <UploadFooter format="maven" state={state} query={form.getValues("artifactId")} />
     </form>
   );
 }

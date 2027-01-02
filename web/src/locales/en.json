@@ -22,19 +22,91 @@
   },
   "errors": {
     "not_found": "Not found",
-    "conflict": "Conflict",
-    "invalid_argument": "Invalid request",
-    "unauthenticated": "Wrong username or password, or the session has expired",
-    "forbidden": "You do not have permission to do this",
-    "payload_too_large": "The file exceeds the size limit of the repository",
-    "method_not_allowed": "Operation not supported",
-    "unavailable": "Service temporarily unavailable, please retry later",
-    "bad_gateway": "The upstream repository failed",
-    "account_locked": "Too many failed attempts, the account is temporarily locked",
-    "password_change_required": "Please change your password first",
-    "checksum_mismatch": "Checksum mismatch",
-    "rate_limited": "Too many attempts from your address, please retry later",
-    "internal": "Internal server error"
+    "forbidden": "You do not have permission to do this"
+  },
+  "apiErrors": {
+    "details": "Details",
+    "serverMessage": "Server message",
+    "requestId": "Request ID",
+    "copyRequestId": "Copy request ID",
+    "network": "The server cannot be reached. Check your network and try again.",
+    "unknown": "The request failed ({{code}}, HTTP {{status}}). Try again later; if it keeps failing, give the request ID to the platform team.",
+    "codes": {
+      "not_found": "Not found. It may have been deleted, or you may not have access to it.",
+      "conflict": "The operation conflicts with the current state. Reload the page and try again.",
+      "invalid_argument": "The request is not valid. Fix it as described in the details and try again.",
+      "unauthenticated": "Your session has expired or you are not logged in. Please log in again.",
+      "forbidden": "You do not have permission to do this. Ask a repository administrator if you need it.",
+      "payload_too_large": "The file exceeds the size limit of the repository. Make it smaller or ask a repository administrator to raise the limit.",
+      "method_not_allowed": "The repository does not support this operation; for example, proxy repositories do not accept uploads. Use a hosted repository.",
+      "unavailable": "The service is temporarily unavailable. Try again later.",
+      "bad_gateway": "The upstream repository failed. Try again later.",
+      "account_locked": "Too many failed attempts; the account is temporarily locked. Try again later or ask an administrator to unlock it.",
+      "password_change_required": "Change your password before continuing.",
+      "checksum_mismatch": "The checksum does not match; the file may have been damaged in transfer. Upload it again.",
+      "rate_limited": "Too many requests from your address. Try again later.",
+      "internal": "Internal server error. Try again later; if it keeps failing, give the request ID to the platform team."
+    },
+    "login": {
+      "unauthenticated": "Wrong username or password.",
+      "forbidden": "This account cannot log in with a password right now. Use single sign-on or ask an administrator."
+    },
+    "password": {
+      "unauthenticated": "Your session has expired. Log in again, then change your password.",
+      "invalid_argument": "The password could not be changed. Check the current and the new password and try again."
+    },
+    "upload": {
+      "forbidden": "You may not publish to this repository, or the package name belongs to another group's namespace. Ask a repository administrator for access, or choose a repository you can write to.",
+      "conflict": "The upload conflicts with content already in the repository; see the details.",
+      "invalid_argument": "The upload is not valid. Fix it as described in the details and try again.",
+      "not_found": "The target repository does not exist any more. Reload the page and choose a repository again.",
+      "unavailable": "Storage is temporarily unavailable and the upload did not complete. Try again later."
+    },
+    "delete": {
+      "forbidden": "You do not have delete permission in this repository. Ask a repository administrator.",
+      "not_found": "What you tried to delete is already gone. Reload the page."
+    },
+    "restore": {
+      "forbidden": "Restoring needs delete permission. Ask a repository administrator.",
+      "not_found": "It is not in the recycle bin any more; it may have expired and been removed."
+    },
+    "deprecate": {
+      "forbidden": "Deprecating needs write permission. Ask a repository administrator."
+    },
+    "purge": {
+      "forbidden": "Only repository administrators can purge."
+    },
+    "token": {
+      "forbidden": "You can only create tokens for groups you belong to.",
+      "invalid_argument": "The token could not be created. Check its name, scopes and lifetime."
+    },
+    "namespace": {
+      "forbidden": "You can only request namespaces for groups you belong to."
+    },
+    "reasons": {
+      "version_exists": "Version {{version}} was already published and version numbers cannot be reused. Publish a new version.",
+      "version_exists_unnamed": "This file already exists and the repository does not allow overwriting it. Publish a new version.",
+      "version_purged": "Version {{version}} was purged and its number cannot be used again. Publish a new version.",
+      "version_purged_npm": "{{package}}@{{version}} was published and later removed; npm never reuses a version number. Restore it from the recycle bin or publish a new version.",
+      "version_purged_unnamed": "This version was purged and its number cannot be used again. Publish a new version.",
+      "upload_in_progress": "The same file is being uploaded right now. Wait for it to finish and try again.",
+      "purge_in_progress": "This file is being purged. Upload it again after the purge finishes.",
+      "repository_passthrough": "Repository {{repository}} is in passthrough mode, so uploads still go to Nexus. Ask an administrator to switch it to dual read or local first.",
+      "repository_read_only": "Repository {{repository}} is read-only. Choose another repository or ask an administrator.",
+      "name_not_allowed": "The package name {{package}} is not allowed in this repository. Use an allowed name or choose another repository.",
+      "exists_upstream": "Package {{package}} already exists upstream in {{upstream}}; publishing it risks dependency confusion. Register a namespace covering it on the namespaces page first, or pick another name.",
+      "namespace_taken": "The prefix {{prefix}} is already registered or requested. See the list for its owner group, or choose another prefix.",
+      "invalid_credentials": "Wrong username or password.",
+      "single_sign_on_account": "This account uses single sign-on. Log in with the single sign-on button.",
+      "password_login_off": "Password login is switched off. Use single sign-on.",
+      "management_network_only": "This account may only log in from the management network.",
+      "password_incorrect": "The current password is incorrect.",
+      "password_unchanged": "The new password must differ from the current one.",
+      "password_too_short": "The new password is too short; use at least {{min_length}} characters.",
+      "token_lifetime": "The lifetime is longer than allowed; the maximum is {{max_days}} days.",
+      "invalid_version": "{{version}} is not a valid semantic version; use a form like 1.2.3.",
+      "snapshot_upload": "Snapshot version {{version}} cannot be uploaded from the portal. Publish snapshots with mvn deploy."
+    }
   },
   "validation": { "required": "Required", "minLength": "At least {{count}} characters" },
   "login": {
@@ -702,6 +774,23 @@
     "lastRun": "Last run",
     "nextRun": "Next run",
     "onDemand": "On demand",
+    "timing": {
+      "every": "Every {{interval}}",
+      "daily": "Daily at {{at}} ({{zone}})",
+      "weekly": "Weekly on {{day}} at {{at}} ({{zone}})",
+      "serverZone": "server time zone",
+      "separator": " ",
+      "units": {
+        "day_one": "{{count}} day",
+        "day_other": "{{count}} days",
+        "hour_one": "{{count}} hour",
+        "hour_other": "{{count}} hours",
+        "minute_one": "{{count}} minute",
+        "minute_other": "{{count}} minutes",
+        "second_one": "{{count}} second",
+        "second_other": "{{count}} seconds"
+      }
+    },
     "running": "Running",
     "requested": "Requested",
     "neverRun": "Not run yet",

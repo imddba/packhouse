@@ -81,3 +81,19 @@ func TestHTTPStatus(t *testing.T) {
 		}
 	}
 }
+
+func TestReasonOf(t *testing.T) {
+	t.Parallel()
+	base := errors.New("boom")
+	typed := New(Conflict, "exists").WithReason(VersionExists, map[string]any{"version": "1.0.1"})
+	reason, details := ReasonOf(fmt.Errorf("ctx: %w", typed))
+	if reason != VersionExists || details["version"] != "1.0.1" {
+		t.Fatalf("ReasonOf = %q %v", reason, details)
+	}
+	if reason, details := ReasonOf(Wrap(Internal, "secret", base).WithReason(VersionExists, map[string]any{"x": 1})); reason != "" || details != nil {
+		t.Fatalf("internal errors must not expose a reason: %q %v", reason, details)
+	}
+	if reason, details := ReasonOf(base); reason != "" || details != nil {
+		t.Fatalf("plain errors have no reason: %q %v", reason, details)
+	}
+}

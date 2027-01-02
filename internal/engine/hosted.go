@@ -98,10 +98,11 @@ func (e *Engine) Put(ctx context.Context, req PutRequest) (Asset, error) {
 		return Asset{}, apperr.New(apperr.MethodNotAllowed, "only hosted repositories accept uploads")
 	}
 	if !req.Import && repo.MigrationState() == MigrationPassthrough {
-		return Asset{}, apperr.New(apperr.Conflict, "repository "+repo.Name+" is in passthrough mode; uploads go to Nexus until it is switched to dual_read or local")
+		return Asset{}, apperr.New(apperr.Conflict, "repository "+repo.Name+" is in passthrough mode; uploads go to Nexus until it is switched to dual_read or local").
+			WithReason(apperr.RepositoryPassthrough, map[string]any{"repository": repo.Name})
 	}
 	if !req.Import && repo.Config.WritePolicy == WriteReadOnly {
-		return Asset{}, apperr.New(apperr.Forbidden, "repository is read-only")
+		return Asset{}, apperr.New(apperr.Forbidden, "repository is read-only").WithReason(apperr.RepositoryReadOnly, map[string]any{"repository": repo.Name})
 	}
 	p, err := CleanPath(req.Path)
 	if err != nil {
@@ -111,7 +112,8 @@ func (e *Engine) Put(ctx context.Context, req PutRequest) (Asset, error) {
 		return Asset{}, apperr.New(apperr.Invalid, "upload path must name a file")
 	}
 	if req.Coordinates != nil && !NameAllowed(repo.Config.AllowedNames, req.Coordinates.Package) {
-		return Asset{}, apperr.New(apperr.Forbidden, "package name is not allowed in this repository")
+		return Asset{}, apperr.New(apperr.Forbidden, "package name is not allowed in this repository").
+			WithReason(apperr.NameNotAllowed, map[string]any{"repository": repo.Name, "package": req.Coordinates.Package})
 	}
 	if err := e.checkVersionReusable(ctx, req); err != nil {
 		return Asset{}, err
@@ -154,9 +156,9 @@ func (e *Engine) overwrite(ctx context.Context, req PutRequest, p string, existi
 	repo := req.Repo
 	switch existing.Status {
 	case AssetPending:
-		return Asset{}, apperr.New(apperr.Conflict, "an upload to this path is already in progress")
+		return Asset{}, apperr.New(apperr.Conflict, "an upload to this path is already in progress").WithReason(apperr.UploadInProgress, map[string]any{"path": p})
 	case AssetPurging:
-		return Asset{}, apperr.New(apperr.Conflict, "this file is being purged; finish the purge before uploading it again")
+		return Asset{}, apperr.New(apperr.Conflict, "this file is being purged; finish the purge before uploading it again").WithReason(apperr.PurgeInProgress, map[string]any{"path": p})
 	case AssetDeleted:
 		if err := e.store.RemoveAssetRow(ctx, repo.ID, existing.ID); err != nil {
 			return Asset{}, err
@@ -167,7 +169,8 @@ func (e *Engine) overwrite(ctx context.Context, req PutRequest, p string, existi
 		return existing, nil
 	}
 	if !req.Mutable && repo.Config.WritePolicy != WriteAllowRedeploy {
-		return Asset{}, apperr.New(apperr.Conflict, "file already exists and the repository does not allow redeployment")
+		return Asset{}, apperr.New(apperr.Conflict, "file already exists and the repository does not allow redeployment").
+			WithReason(apperr.VersionExists, versionDetails(repo, req.Coordinates, p))
 	}
 	sums, size, err := e.stagedUpload(ctx, repo, p, req)
 	if err != nil {
@@ -261,7 +264,8 @@ func (e *Engine) checkVersionReusable(ctx context.Context, req PutRequest) error
 		return err
 	}
 	if v.Status == VersionPurged {
-		return apperr.New(apperr.Conflict, "version "+v.Version+" of "+pkg.Name+" was purged and its version number cannot be published again; publish a new version")
+		return apperr.New(apperr.Conflict, "version "+v.Version+" of "+pkg.Name+" was purged and its version number cannot be published again; publish a new version").
+			WithReason(apperr.VersionPurged, map[string]any{"repository": req.Repo.Name, "package": pkg.Name, "version": v.Version})
 	}
 	return nil
 }
@@ -357,4 +361,12 @@ func NameAllowed(patterns []string, name string) bool {
 		}
 	}
 	return false
+}
+
+func versionDetails(repo Repository, c *Coordinates, path string) map[string]any {
+	out := map[string]any{"repository": repo.Name, "path": path}
+	if c != nil {
+		out["package"], out["version"] = c.Package, c.Version
+	}
+	return out
 }

@@ -100,7 +100,8 @@ func (e *Engine) CheckPackageName(ctx context.Context, c NameCheck) error {
 				obs.FieldRule, RuleUpstreamNameExists, obs.FieldRepo, repo.Name, obs.FieldFormat, string(repo.Format),
 				obs.FieldPackage, c.Package, obs.FieldUpstream, up.Name)
 			return apperr.New(apperr.Conflict, "package "+c.Package+" already exists upstream in "+up.Name+
-				"; register an internal namespace covering it before publishing")
+				"; register an internal namespace covering it before publishing").
+				WithReason(apperr.ExistsUpstream, map[string]any{"repository": repo.Name, "package": c.Package, "upstream": up.Name})
 		}
 	}
 	if unavailable != nil {

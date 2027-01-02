@@ -39,6 +39,7 @@ type repoView struct {
 	CanAdmin     *bool     `json:"can_admin"`
 	Proxy        *proxyOut `json:"proxy"`
 	MemberOf     *[]string `json:"member_of"`
+	Description  *string   `json:"description"`
 }
 
 type settings struct {
@@ -226,4 +227,14 @@ func expectError(t *testing.T, c *apptest.Client, method, path string, in any, s
 	if got != status || eb.Code != string(code) {
 		t.Fatalf("%s %s: status %d code %q (%s), want %d %q", method, path, got, eb.Code, eb.Message, status, code)
 	}
+}
+
+func expectReason(t *testing.T, c *apptest.Client, method, path string, in any, status int, code apperr.Code, reason apperr.Reason) apptest.ErrorBody {
+	t.Helper()
+	var eb apptest.ErrorBody
+	got := c.JSON(method, path, in, &eb)
+	if got != status || eb.Code != string(code) || eb.Reason != string(reason) {
+		t.Fatalf("%s %s: status %d code %q reason %q (%s), want %d %q %q", method, path, got, eb.Code, eb.Reason, eb.Message, status, code, reason)
+	}
+	return eb
 }

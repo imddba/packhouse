@@ -144,14 +144,15 @@ func discard(f *os.File) {
 	_ = os.Remove(f.Name())
 }
 
-func (a *Adapter) checkUnpublished(ctx context.Context, repo engine.Repository, zipPath string) error {
+func (a *Adapter) checkUnpublished(ctx context.Context, repo engine.Repository, mod, version, zipPath string) error {
 	_, err := a.eng.FindVisibleAsset(ctx, repo, zipPath)
 	switch {
 	case err == nil:
 		if repo.Config.WritePolicy == engine.WriteAllowRedeploy {
 			return nil
 		}
-		return apperr.New(apperr.Conflict, "this version is already published and the repository does not allow redeployment")
+		return apperr.New(apperr.Conflict, "this version is already published and the repository does not allow redeployment").
+			WithReason(apperr.VersionExists, map[string]any{"repository": repo.Name, "package": mod, "version": version, "path": zipPath})
 	case apperr.Is(err, apperr.NotFound):
 		return nil
 	}
@@ -178,7 +179,7 @@ func (a *Adapter) putMod(ctx context.Context, repo engine.Repository, pub Public
 	}
 	modPath, _ := FilePath(mod, version, ".mod")
 	zipPath, _ := FilePath(mod, version, ".zip")
-	if err := a.checkUnpublished(ctx, repo, zipPath); err != nil {
+	if err := a.checkUnpublished(ctx, repo, mod, version, zipPath); err != nil {
 		return engine.Asset{}, err
 	}
 	if !pub.Import {
@@ -210,7 +211,7 @@ func (a *Adapter) publish(ctx context.Context, repo engine.Repository, pub Publi
 	}
 	modPath, _ := FilePath(mod, version, ".mod")
 	zipPath, _ := FilePath(mod, version, ".zip")
-	if err := a.checkUnpublished(ctx, repo, zipPath); err != nil {
+	if err := a.checkUnpublished(ctx, repo, mod, version, zipPath); err != nil {
 		return nil, err
 	}
 	if !pub.Import {

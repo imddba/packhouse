@@ -90,7 +90,7 @@ function RequestForm({ groups }: { groups: string[] }) {
             </Select>
           </Field>
           <div className="md:col-span-3">
-            <ErrorMessage error={create.error} />
+            <ErrorMessage error={create.error} context={{ operation: "namespace" }} />
           </div>
           <div className="md:col-span-3">
             <Button type="submit" disabled={create.isPending}>

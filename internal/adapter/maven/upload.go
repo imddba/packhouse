@@ -68,7 +68,8 @@ func (c UploadCoordinates) validate() error {
 		}
 	}
 	if IsSnapshot(c.Version) {
-		return apperr.New(apperr.Invalid, "snapshot versions cannot be uploaded from the portal; use mvn deploy")
+		return apperr.New(apperr.Invalid, "snapshot versions cannot be uploaded from the portal; use mvn deploy").
+			WithReason(apperr.SnapshotUpload, map[string]any{"version": c.Version})
 	}
 	return nil
 }

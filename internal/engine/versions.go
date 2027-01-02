@@ -39,7 +39,8 @@ func (e *Engine) RestoreVersion(ctx context.Context, ref VersionRef) ([]Asset, e
 		return nil, apperr.New(apperr.Invalid, "versions can only be restored in hosted repositories")
 	}
 	if ref.Version.Status == VersionPurged {
-		return nil, apperr.New(apperr.Conflict, "version "+ref.Version.Version+" was purged and cannot be restored")
+		return nil, apperr.New(apperr.Conflict, "version "+ref.Version.Version+" was purged and cannot be restored").
+			WithReason(apperr.VersionPurged, map[string]any{"package": ref.Package.Name, "version": ref.Version.Version})
 	}
 	assets, err := e.store.RestoreVersionAssets(ctx, ref.Version.ID, e.clock.Now())
 	if err != nil {

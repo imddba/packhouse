@@ -10,12 +10,29 @@ import (
 	"example.com/packhouse/internal/model"
 )
 
+func toTiming(sc jobs.Schedule) *gen.JobTiming {
+	out := &gen.JobTiming{Kind: string(sc.Kind())}
+	switch sc.Kind() {
+	case jobs.KindEvery:
+		seconds := int64(sc.Every.Seconds())
+		out.EverySeconds = &seconds
+	case jobs.KindDaily, jobs.KindWeekly:
+		at, zone := sc.Clock(), sc.Zone()
+		out.At, out.TimeZone = &at, &zone
+		if sc.Kind() == jobs.KindWeekly {
+			day := int(sc.Weekday)
+			out.Weekday = &day
+		}
+	}
+	return out
+}
+
 func toJob(st jobs.Status) gen.Job {
 	out := gen.Job{
 		Name: st.Name, Schedule: st.Schedule, Running: st.Running, LastItems: st.LastItems, LastDurationMs: st.LastDurationMS,
 		LastSummary: st.LastSummary, LastError: strPtr(st.LastError), LastReport: strPtr(st.LastReport),
 		LastStartedAt: timePtr(st.LastStartedAt), LastFinishedAt: timePtr(st.LastFinishedAt), RequestedAt: timePtr(st.RequestedAt),
-		NextRunAt: timePtr(st.NextRun),
+		NextRunAt: timePtr(st.NextRun), Timing: toTiming(st.Timing),
 	}
 	if out.LastSummary == nil {
 		out.LastSummary = map[string]int64{}

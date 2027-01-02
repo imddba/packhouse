@@ -94,14 +94,43 @@ func (s Schedule) Next(last time.Time) *time.Time {
 	return &next
 }
 
-func (s Schedule) String() string {
-	at := fmt.Sprintf("%02d:%02d %s", int(s.At.Hours()), int(s.At.Minutes())%60, s.loc())
+type ScheduleKind string
+
+const (
+	KindEvery    ScheduleKind = "every"
+	KindDaily    ScheduleKind = "daily"
+	KindWeekly   ScheduleKind = "weekly"
+	KindOnDemand ScheduleKind = "on_demand"
+)
+
+func (s Schedule) Kind() ScheduleKind {
 	switch {
 	case s.Weekly:
-		return "weekly on " + s.Weekday.String() + " at " + at
+		return KindWeekly
 	case s.Daily:
-		return "daily at " + at
+		return KindDaily
 	case s.Every > 0:
+		return KindEvery
+	}
+	return KindOnDemand
+}
+
+func (s Schedule) Clock() string {
+	return fmt.Sprintf("%02d:%02d", int(s.At.Hours()), int(s.At.Minutes())%60)
+}
+
+func (s Schedule) Zone() string {
+	return s.loc().String()
+}
+
+func (s Schedule) String() string {
+	at := s.Clock() + " " + s.Zone()
+	switch s.Kind() {
+	case KindWeekly:
+		return "weekly on " + s.Weekday.String() + " at " + at
+	case KindDaily:
+		return "daily at " + at
+	case KindEvery:
 		return "every " + s.Every.String()
 	}
 	return "on demand"
@@ -279,6 +308,7 @@ func (r *Runner) Request(ctx context.Context, name string, state *string) (model
 type Status struct {
 	model.JobLease
 	Schedule string
+	Timing   Schedule
 	Running  bool
 	NextRun  *time.Time
 }
@@ -300,7 +330,7 @@ func (r *Runner) Status(ctx context.Context) ([]Status, error) {
 		if !ok {
 			l = model.JobLease{Name: name, CreatedAt: now}
 		}
-		st := Status{JobLease: l, Schedule: j.Schedule.String(), Running: l.Running(now)}
+		st := Status{JobLease: l, Schedule: j.Schedule.String(), Timing: j.Schedule, Running: l.Running(now)}
 		switch {
 		case l.RequestedAt != nil:
 			st.NextRun = l.RequestedAt

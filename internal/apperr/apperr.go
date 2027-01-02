@@ -24,10 +24,36 @@ const (
 	Internal               Code = "internal"
 )
 
+type Reason string
+
+const (
+	VersionExists         Reason = "version_exists"
+	VersionPurged         Reason = "version_purged"
+	UploadInProgress      Reason = "upload_in_progress"
+	PurgeInProgress       Reason = "purge_in_progress"
+	RepositoryPassthrough Reason = "repository_passthrough"
+	RepositoryReadOnly    Reason = "repository_read_only"
+	NameNotAllowed        Reason = "name_not_allowed"
+	ExistsUpstream        Reason = "exists_upstream"
+	NamespaceTaken        Reason = "namespace_taken"
+	InvalidCredentials    Reason = "invalid_credentials" //nolint:gosec
+	SingleSignOnAccount   Reason = "single_sign_on_account"
+	PasswordLoginOff      Reason = "password_login_off"
+	ManagementNetworkOnly Reason = "management_network_only"
+	PasswordIncorrect     Reason = "password_incorrect"
+	PasswordUnchanged     Reason = "password_unchanged"
+	PasswordTooShort      Reason = "password_too_short"
+	TokenLifetime         Reason = "token_lifetime"
+	InvalidVersion        Reason = "invalid_version"
+	SnapshotUpload        Reason = "snapshot_upload"
+)
+
 type Error struct {
 	Code    Code
 	Message string
 	Err     error
+	Reason  Reason
+	Details map[string]any
 }
 
 func (e *Error) Error() string {
@@ -47,6 +73,20 @@ func New(code Code, message string) *Error {
 
 func Wrap(code Code, message string, err error) *Error {
 	return &Error{Code: code, Message: message, Err: err}
+}
+
+func (e *Error) WithReason(reason Reason, details map[string]any) *Error {
+	e.Reason = reason
+	e.Details = details
+	return e
+}
+
+func ReasonOf(err error) (Reason, map[string]any) {
+	var e *Error
+	if !errors.As(err, &e) || e.Code == Internal {
+		return "", nil
+	}
+	return e.Reason, e.Details
 }
 
 func CodeOf(err error) Code {

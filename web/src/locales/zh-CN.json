@@ -22,19 +22,91 @@
   },
   "errors": {
     "not_found": "找不到该资源",
-    "conflict": "资源冲突",
-    "invalid_argument": "请求参数不正确",
-    "unauthenticated": "用户名或密码错误，或登录已过期",
-    "forbidden": "没有权限执行该操作",
-    "payload_too_large": "文件超过仓库允许的大小",
-    "method_not_allowed": "不支持该操作",
-    "unavailable": "服务暂时不可用，请稍后重试",
-    "bad_gateway": "上游仓库访问失败",
-    "account_locked": "登录失败次数过多，账号已暂时锁定",
-    "password_change_required": "请先修改密码",
-    "checksum_mismatch": "校验和不一致",
-    "rate_limited": "来自你所在地址的请求过多，请稍后再试",
-    "internal": "服务器内部错误"
+    "forbidden": "没有权限执行该操作"
+  },
+  "apiErrors": {
+    "details": "详细信息",
+    "serverMessage": "服务端信息",
+    "requestId": "请求 ID",
+    "copyRequestId": "复制请求 ID",
+    "network": "无法连接到服务器。请检查网络后重试。",
+    "unknown": "请求失败（{{code}}，HTTP {{status}}）。请稍后重试；仍然失败时，把请求 ID 提供给平台团队。",
+    "codes": {
+      "not_found": "找不到该资源，它可能已被删除，或者你没有查看权限。",
+      "conflict": "操作与当前状态冲突。请刷新页面后重试。",
+      "invalid_argument": "请求内容不符合要求，请根据详细信息修改后重试。",
+      "unauthenticated": "登录已过期或尚未登录，请重新登录。",
+      "forbidden": "没有权限执行该操作。需要权限时请联系仓库管理员。",
+      "payload_too_large": "文件超过仓库允许的大小。请减小文件，或请仓库管理员调高上限。",
+      "method_not_allowed": "该仓库不支持这个操作，例如 proxy 仓库不能上传。请改用 hosted 仓库。",
+      "unavailable": "服务暂时不可用，请稍后重试。",
+      "bad_gateway": "访问上游仓库失败，请稍后重试。",
+      "account_locked": "登录失败次数过多，账号已暂时锁定。请稍后再试，或联系管理员解锁。",
+      "password_change_required": "请先修改密码再继续。",
+      "checksum_mismatch": "文件校验和不一致，文件可能在传输中损坏。请重新上传。",
+      "rate_limited": "来自你所在地址的请求过多，请稍后再试。",
+      "internal": "服务器内部错误。请稍后重试；仍然失败时，把请求 ID 提供给平台团队。"
+    },
+    "login": {
+      "unauthenticated": "用户名或密码错误。",
+      "forbidden": "这个账号现在不能用密码登录，请改用单点登录或联系管理员。"
+    },
+    "password": {
+      "unauthenticated": "登录已过期，请重新登录后再修改密码。",
+      "invalid_argument": "无法修改密码，请检查当前密码和新密码后重试。"
+    },
+    "upload": {
+      "forbidden": "你没有向这个仓库发布的权限，或者包名属于其他组的命名空间。请联系仓库管理员授权，或选择你有写入权限的仓库。",
+      "conflict": "上传与仓库里已有的内容冲突，请查看详细信息。",
+      "invalid_argument": "上传的内容不符合要求，请根据详细信息修改后重试。",
+      "not_found": "目标仓库不存在或已被删除。请刷新页面后重新选择仓库。",
+      "unavailable": "存储暂时不可用，上传没有完成。请稍后重试。"
+    },
+    "delete": {
+      "forbidden": "你没有这个仓库的删除权限，请联系仓库管理员。",
+      "not_found": "要删除的内容已经不在了，请刷新页面。"
+    },
+    "restore": {
+      "forbidden": "恢复需要删除权限，请联系仓库管理员。",
+      "not_found": "回收站里找不到要恢复的内容，可能已经过期被清除。"
+    },
+    "deprecate": {
+      "forbidden": "弃用需要写入权限，请联系仓库管理员。"
+    },
+    "purge": {
+      "forbidden": "只有仓库管理员可以立即清除。"
+    },
+    "token": {
+      "forbidden": "只能为自己所在的组创建 Token。",
+      "invalid_argument": "无法创建 Token，请检查名称、权限和有效期。"
+    },
+    "namespace": {
+      "forbidden": "只能为自己所在的组申请命名空间。"
+    },
+    "reasons": {
+      "version_exists": "版本 {{version}} 已发布过，版本号不能复用，请发布新版本。",
+      "version_exists_unnamed": "这个文件已经存在，仓库不允许覆盖。请发布新版本。",
+      "version_purged": "版本 {{version}} 已被清除，版本号不能再次使用，请发布新版本。",
+      "version_purged_npm": "{{package}}@{{version}} 发布后被删除过，npm 不复用版本号。请从回收站恢复，或发布新版本。",
+      "version_purged_unnamed": "该版本已被清除，版本号不能再次使用，请发布新版本。",
+      "upload_in_progress": "同一个文件正在上传，请等它完成后再试。",
+      "purge_in_progress": "这个文件正在被清除，请等清除完成后再上传。",
+      "repository_passthrough": "仓库 {{repository}} 处于直通模式，上传仍然转到 Nexus。切换到双读或本地模式后才能在这里上传，请联系管理员。",
+      "repository_read_only": "仓库 {{repository}} 是只读的，不能上传。请选择其他仓库，或联系管理员。",
+      "name_not_allowed": "包名 {{package}} 不在这个仓库允许的范围内。请改用允许的名称，或选择其他仓库。",
+      "exists_upstream": "包 {{package}} 在上游 {{upstream}} 已经存在，直接发布会有依赖混淆的风险。请先在命名空间页面登记覆盖它的前缀，或者换一个包名。",
+      "namespace_taken": "前缀 {{prefix}} 已被登记或正在申请中。请在列表里查看归属组，或换一个前缀。",
+      "invalid_credentials": "用户名或密码错误。",
+      "single_sign_on_account": "这个账号使用单点登录，请点击单点登录按钮登录。",
+      "password_login_off": "密码登录已关闭，请使用单点登录。",
+      "management_network_only": "这个账号只能从管理网络登录。",
+      "password_incorrect": "当前密码不正确。",
+      "password_unchanged": "新密码不能与当前密码相同。",
+      "password_too_short": "新密码太短，至少需要 {{min_length}} 个字符。",
+      "token_lifetime": "有效期超过上限，最长 {{max_days}} 天。",
+      "invalid_version": "版本号 {{version}} 不是合法的语义化版本，应当形如 1.2.3。",
+      "snapshot_upload": "门户不能上传快照版本 {{version}}，请用 mvn deploy 发布快照。"
+    }
   },
   "validation": { "required": "必填", "minLength": "至少 {{count}} 个字符" },
   "login": {
@@ -698,6 +770,23 @@
     "lastRun": "上次运行",
     "nextRun": "下次运行",
     "onDemand": "按需",
+    "timing": {
+      "every": "每 {{interval}}",
+      "daily": "每天 {{at}}（{{zone}}）",
+      "weekly": "每{{day}} {{at}}（{{zone}}）",
+      "serverZone": "服务器时区",
+      "separator": " ",
+      "units": {
+        "day_one": "{{count}} 天",
+        "day_other": "{{count}} 天",
+        "hour_one": "{{count}} 小时",
+        "hour_other": "{{count}} 小时",
+        "minute_one": "{{count}} 分钟",
+        "minute_other": "{{count}} 分钟",
+        "second_one": "{{count}} 秒",
+        "second_other": "{{count}} 秒"
+      }
+    },
     "running": "运行中",
     "requested": "已请求",
     "neverRun": "尚未运行",

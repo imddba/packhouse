@@ -12,6 +12,8 @@ export type User = Schemas["User"];
 export type GrantInput = Schemas["GrantInput"];
 export type SessionInfo = Schemas["SessionInfo"];
 export type ErrorCode = Schemas["ErrorCode"];
+export type ErrorReason = Schemas["ErrorReason"];
+export type ErrorDetails = Record<string, unknown>;
 export type UploadResult = Schemas["UploadResult"];
 
 export const CLIENT_HEADER = "X-Pkg-Client";
@@ -20,13 +22,24 @@ export class ApiError extends Error {
   readonly code: ErrorCode;
   readonly status: number;
   readonly requestId?: string;
+  readonly reason?: ErrorReason;
+  readonly details: ErrorDetails;
 
-  constructor(status: number, code: ErrorCode, message: string, requestId?: string) {
+  constructor(
+    status: number,
+    code: ErrorCode,
+    message: string,
+    requestId?: string,
+    reason?: ErrorReason,
+    details?: ErrorDetails,
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.requestId = requestId;
+    this.reason = reason;
+    this.details = details ?? {};
   }
 }
 
@@ -42,7 +55,7 @@ type Result<T> = { data?: T; error?: unknown; response: Response };
 export function toApiError(status: number, body: unknown): ApiError {
   if (body && typeof body === "object" && "code" in body && "message" in body) {
     const e = body as Schemas["Error"];
-    return new ApiError(status, e.code, e.message, e.request_id);
+    return new ApiError(status, e.code, e.message, e.request_id, e.reason, e.details);
   }
   return new ApiError(status, status >= 500 ? "internal" : "invalid_argument", `HTTP ${status}`);
 }

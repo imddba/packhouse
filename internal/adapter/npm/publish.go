@@ -358,7 +358,8 @@ func (a *Adapter) release(ctx context.Context, target engine.Repository, rel rel
 		return engine.Asset{}, apperr.New(apperr.Invalid, "npm packages are published to hosted npm repositories")
 	}
 	if !ValidVersion(rel.Version) {
-		return engine.Asset{}, apperr.New(apperr.Invalid, "version "+strconvQuote(rel.Version)+" is not a valid semantic version")
+		return engine.Asset{}, apperr.New(apperr.Invalid, "version "+strconvQuote(rel.Version)+" is not a valid semantic version").
+			WithReason(apperr.InvalidVersion, map[string]any{"package": n.Full, "version": rel.Version})
 	}
 	if err := RepoSettings(target).Allows(n); err != nil {
 		return engine.Asset{}, err
@@ -442,7 +443,8 @@ func (a *Adapter) checkVersionReuse(ctx context.Context, target engine.Repositor
 	if err != nil || len(visible) > 0 {
 		return err
 	}
-	return apperr.New(apperr.Conflict, n.Full+"@"+version+" was published before and then unpublished or purged; npm never reuses a version number, publish a new version")
+	return apperr.New(apperr.Conflict, n.Full+"@"+version+" was published before and then unpublished or purged; npm never reuses a version number, publish a new version").
+		WithReason(apperr.VersionPurged, map[string]any{"repository": target.Name, "package": n.Full, "version": version})
 }
 
 func manifestJSON(manifest map[string]json.RawMessage, p string, sums engine.Checksums) json.RawMessage {

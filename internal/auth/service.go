@@ -122,9 +122,13 @@ func (s *Service) Audit(ctx context.Context, e AuditEntry) {
 	}
 }
 
+func invalidCredentials() error {
+	return apperr.New(apperr.Unauthenticated, "invalid username or password").WithReason(apperr.InvalidCredentials, nil)
+}
+
 func (s *Service) ValidatePassword(p string) error {
 	if len([]rune(p)) < s.cfg.PasswordMinLength {
-		return apperr.New(apperr.Invalid, "password is too short")
+		return apperr.New(apperr.Invalid, "password is too short").WithReason(apperr.PasswordTooShort, map[string]any{"min_length": s.cfg.PasswordMinLength})
 	}
 	return nil
 }
@@ -145,30 +149,30 @@ func (s *Service) Login(ctx context.Context, username, password, remote, userAge
 	if emergency && !s.fromEmergencyNetwork(remote) {
 		VerifyPassword(dummyHash, password)
 		s.loginFailure(ctx, MethodPassword, username, remote, "emergency_network", nil)
-		return LoginResult{}, apperr.New(apperr.Forbidden, "this account may only log in from the management network")
+		return LoginResult{}, apperr.New(apperr.Forbidden, "this account may only log in from the management network").WithReason(apperr.ManagementNetworkOnly, nil)
 	}
 	if !methods.Local && !emergency {
 		s.loginFailure(ctx, MethodPassword, username, remote, "method_disabled", nil)
-		return LoginResult{}, apperr.New(apperr.Forbidden, "password login is switched off")
+		return LoginResult{}, apperr.New(apperr.Forbidden, "password login is switched off").WithReason(apperr.PasswordLoginOff, nil)
 	}
 	u, err := s.store.GetUserByName(ctx, username)
 	if err != nil {
 		if apperr.Is(err, apperr.NotFound) {
 			VerifyPassword(dummyHash, password)
 			s.loginFailure(ctx, MethodPassword, username, remote, "unknown_user", nil)
-			return LoginResult{}, apperr.New(apperr.Unauthenticated, "invalid username or password")
+			return LoginResult{}, invalidCredentials()
 		}
 		return LoginResult{}, err
 	}
 	if u.Source != SourceLocal {
 		VerifyPassword(dummyHash, password)
 		s.loginFailure(ctx, MethodPassword, username, remote, "sso_account", nil)
-		return LoginResult{}, apperr.New(apperr.Unauthenticated, "this account logs in with single sign-on")
+		return LoginResult{}, apperr.New(apperr.Unauthenticated, "this account logs in with single sign-on").WithReason(apperr.SingleSignOnAccount, nil)
 	}
 	if u.Status != StatusActive {
 		VerifyPassword(dummyHash, password)
 		s.loginFailure(ctx, MethodPassword, username, remote, "inactive", nil)
-		return LoginResult{}, apperr.New(apperr.Unauthenticated, "invalid username or password")
+		return LoginResult{}, invalidCredentials()
 	}
 	if u.LockedUntil != nil && now.Before(*u.LockedUntil) {
 		s.observeLogin(MethodPassword, resultFailure)
@@ -179,7 +183,7 @@ func (s *Service) Login(ctx context.Context, username, password, remote, userAge
 			return LoginResult{}, err
 		}
 		s.loginFailure(ctx, MethodPassword, username, remote, "bad_password", nil)
-		return LoginResult{}, apperr.New(apperr.Unauthenticated, "invalid username or password")
+		return LoginResult{}, invalidCredentials()
 	}
 	current, err := s.store.RecordLoginSuccess(ctx, u.ID, u.PasswordHash, now)
 	if err != nil {
@@ -187,7 +191,7 @@ func (s *Service) Login(ctx context.Context, username, password, remote, userAge
 	}
 	if !current {
 		s.loginFailure(ctx, MethodPassword, username, remote, "changed_concurrently", nil)
-		return LoginResult{}, apperr.New(apperr.Unauthenticated, "invalid username or password")
+		return LoginResult{}, invalidCredentials()
 	}
 	u.FailedLogins = 0
 	u.LockedUntil = nil
@@ -359,10 +363,10 @@ func (s *Service) ChangePassword(ctx context.Context, userID int64, keepSession,
 		return apperr.New(apperr.Invalid, "only local accounts have passwords")
 	}
 	if !VerifyPassword(u.PasswordHash, current) {
-		return apperr.New(apperr.Invalid, "current password is incorrect")
+		return apperr.New(apperr.Invalid, "current password is incorrect").WithReason(apperr.PasswordIncorrect, nil)
 	}
 	if current == next {
-		return apperr.New(apperr.Invalid, "new password must differ from the current one")
+		return apperr.New(apperr.Invalid, "new password must differ from the current one").WithReason(apperr.PasswordUnchanged, nil)
 	}
 	if err := s.ValidatePassword(next); err != nil {
 		return err
@@ -426,7 +430,8 @@ func (s *Service) CreateToken(ctx context.Context, who engine.Principal, req Cre
 		req.ExpiresIn = def
 	}
 	if req.ExpiresIn > max {
-		return "", Token{}, apperr.New(apperr.Invalid, "token lifetime exceeds the allowed maximum")
+		return "", Token{}, apperr.New(apperr.Invalid, "token lifetime exceeds the allowed maximum").
+			WithReason(apperr.TokenLifetime, map[string]any{"max_days": int(max / (24 * time.Hour))})
 	}
 	secret, err := NewTokenSecret()
 	if err != nil {
