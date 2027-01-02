@@ -24,6 +24,31 @@ describe("admin", () => {
     expect(within(central as HTMLElement).queryByText("Counting…")).not.toBeInTheDocument();
   });
 
+  it("joins the default group when creating a hosted repository and lists the groups of an existing one", async () => {
+    const { router } = renderAt("/admin/repositories/new");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Name"), "go-private");
+    await user.selectOptions(screen.getByLabelText("Format"), "go");
+    expect(await screen.findByRole("checkbox", { name: "go-group" })).toBeChecked();
+    await user.selectOptions(screen.getByLabelText("Format"), "maven");
+    const mavenGroup = await screen.findByRole("checkbox", { name: "maven-public" });
+    expect(mavenGroup).toBeChecked();
+    await user.click(mavenGroup);
+    await user.selectOptions(screen.getByLabelText("Format"), "go");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/repositories"));
+    const req = db.requests.find((r) => r.method === "POST" && r.path === "/api/v1/repositories");
+    expect(req?.body).toMatchObject({ name: "go-private", format: "go", groups: ["go-group"] });
+    expect(db.repositories.find((r) => r.name === "go-group")?.members).toContain("go-private");
+
+    renderAt("/admin/repositories/maven-releases/edit");
+    expect(await screen.findByText("Included in groups")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "maven-public" })).toHaveAttribute(
+      "href",
+      "/admin/repositories/maven-public/edit",
+    );
+  });
+
   it("creates a hosted repository", async () => {
     const { router } = renderAt("/admin/repositories");
     const user = userEvent.setup();
@@ -56,7 +81,7 @@ describe("admin", () => {
       ),
     ).toBeInTheDocument();
     await user.click(check);
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save repository settings" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/admin/repositories"));
     const req = db.requests.find((r) => r.method === "PUT");
     expect(req?.body).toMatchObject({ upstream_name_check: false });
@@ -88,7 +113,7 @@ describe("admin", () => {
     await user.selectOptions(screen.getByLabelText("Add member"), "maven-snapshots");
     await user.click(screen.getByRole("button", { name: "Move maven-central down" }));
     await user.selectOptions(screen.getByLabelText("Write member"), "maven-snapshots");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save repository settings" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/admin/repositories"));
     const req = db.requests.find((r) => r.method === "PUT");
     expect(req?.body).toMatchObject({

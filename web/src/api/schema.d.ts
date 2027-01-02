@@ -1289,6 +1289,13 @@ export interface components {
             name: string;
             format: string;
             type: components["schemas"]["RepositoryType"];
+            /**
+             * @description Hosted and proxy repositories only. Group repositories of the same format the new
+             *     repository joins in the same transaction. A hosted repository is placed after the
+             *     existing hosted members of each group and a proxy after the existing proxies, so
+             *     local content keeps taking precedence over proxied content.
+             */
+            groups?: string[];
         };
         RepositoryUpdate: components["schemas"]["RepositorySettings"];
         Repository: {
@@ -1319,6 +1326,11 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             stats?: components["schemas"]["RepositoryStats"];
+            /**
+             * @description Hosted and proxy repositories, platform administrators only. Names of the group
+             *     repositories that contain this repository, sorted by name.
+             */
+            member_of?: string[];
         };
         /**
          * @description Contents of a hosted repository, recomputed by the `repository_stats` background job every

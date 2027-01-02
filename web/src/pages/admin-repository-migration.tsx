@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 
@@ -59,12 +59,20 @@ export function MigrationStateBadge({ state }: { state: MigrationState }) {
   );
 }
 
-export function RepositoryMigrationCard({ repository }: { repository: Repository }) {
+export function RepositoryMigrationCard({
+  repository,
+  onDirtyChange,
+}: {
+  repository: Repository;
+  onDirtyChange?: (dirty: boolean) => void;
+}) {
   const { t } = useTranslation();
   const save = useSetRepositoryMigration(repository.name);
   const [saved, setSaved] = useState(false);
   const form = useForm<Values>({ defaultValues: toValues(repository) });
   const state = useWatch({ control: form.control, name: "state" });
+  const dirty = form.formState.isDirty;
+  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
   const hosted = repository.type === "hosted";
 
   const onSubmit = form.handleSubmit((v) => {

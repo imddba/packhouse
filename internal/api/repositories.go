@@ -137,11 +137,22 @@ func (s *Server) ListRepositories(w http.ResponseWriter, r *http.Request) {
 	}
 	slices.SortFunc(repos, func(a, b engine.Repository) int { return strings.Compare(a.Name, b.Name) })
 	stats := s.repositoryStats(r.Context())
+	var groups map[int64][]string
+	if auth.ActsAsAdmin(p) {
+		groups = s.memberOf(r.Context())
+	}
 	items := make([]gen.Repository, 0, len(repos))
 	for _, repo := range repos {
 		if s.visibleTo(r.Context(), p, repo) {
 			out := s.toRepository(r.Context(), repo, p)
 			out.Stats = statsOut(stats[repo.ID])
+			if groups != nil && repo.Type != engine.TypeGroup {
+				in := groups[repo.ID]
+				if in == nil {
+					in = []string{}
+				}
+				out.MemberOf = &in
+			}
 			items = append(items, out)
 		}
 	}
@@ -166,7 +177,7 @@ func (s *Server) GetRepository(w http.ResponseWriter, r *http.Request, name gen.
 		s.fail(w, r, err)
 		return
 	}
-	out := s.toRepository(r.Context(), repo, p)
+	out := s.withMemberOf(r.Context(), s.toRepository(r.Context(), repo, p), repo, p)
 	out.Stats = statsOut(s.repositoryStats(r.Context())[repo.ID])
 	writeJSON(w, http.StatusOK, out)
 }
@@ -498,18 +509,89 @@ func (s *Server) CreateRepository(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	groups, err := s.groupsToJoin(r.Context(), repo, in.Groups)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	if err := ensureBucket(r.Context(), s.blobs, s.cfg.AutoCreateBuckets, repo.Bucket); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	created, err := s.eng.Store().CreateRepository(r.Context(), repo)
+	ids := make([]int64, 0, len(groups))
+	names := make([]string, 0, len(groups))
+	for _, g := range groups {
+		ids, names = append(ids, g.ID), append(names, g.Name)
+	}
+	created, err := s.eng.Store().CreateRepositoryInGroups(r.Context(), repo, ids)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	s.repos.Invalidate()
-	s.auth.Audit(r.Context(), auth.AuditEntry{Actor: p.Username, RemoteAddr: remoteAddr(r), Action: "repository_create", Repository: created.Name, Result: "success"})
-	writeJSON(w, http.StatusCreated, s.toRepository(r.Context(), created, p))
+	entry := auth.AuditEntry{Actor: p.Username, RemoteAddr: remoteAddr(r), Action: "repository_create", Repository: created.Name, Result: "success"}
+	if len(names) > 0 {
+		entry.Details = map[string]any{"groups": names}
+	}
+	s.auth.Audit(r.Context(), entry)
+	writeJSON(w, http.StatusCreated, s.withMemberOf(r.Context(), s.toRepository(r.Context(), created, p), created, p))
+}
+
+func (s *Server) groupsToJoin(ctx context.Context, repo engine.Repository, names *[]string) ([]engine.Repository, error) {
+	if names == nil || len(*names) == 0 {
+		return nil, nil
+	}
+	if repo.Type == engine.TypeGroup {
+		return nil, apperr.New(apperr.Invalid, "groups cannot contain other groups")
+	}
+	var out []engine.Repository
+	for _, name := range *names {
+		if slices.ContainsFunc(out, func(g engine.Repository) bool { return g.Name == name }) {
+			continue
+		}
+		g, err := s.eng.Store().GetRepository(ctx, name)
+		if err != nil {
+			return nil, apperr.New(apperr.Invalid, "group repository not found: "+name)
+		}
+		if g.Type != engine.TypeGroup || g.Format != repo.Format {
+			return nil, apperr.New(apperr.Invalid, name+" is not a "+string(repo.Format)+" group repository")
+		}
+		out = append(out, g)
+	}
+	return out, nil
+}
+
+func (s *Server) memberOf(ctx context.Context) map[int64][]string {
+	repos, err := s.repos.List(ctx)
+	if err != nil {
+		s.log.WarnContext(ctx, "list groups failed", obs.FieldError, err)
+		return nil
+	}
+	out := map[int64][]string{}
+	for _, g := range repos {
+		if g.Type != engine.TypeGroup {
+			continue
+		}
+		for _, m := range g.Members {
+			out[m.RepositoryID] = append(out[m.RepositoryID], g.Name)
+		}
+	}
+	for id := range out {
+		slices.Sort(out[id])
+	}
+	return out
+}
+
+func (s *Server) withMemberOf(ctx context.Context, out gen.Repository, repo engine.Repository, p engine.Principal) gen.Repository {
+	if repo.Type == engine.TypeGroup || !auth.ActsAsAdmin(p) {
+		return out
+	}
+	groups := s.memberOf(ctx)[repo.ID]
+	if groups == nil {
+		groups = []string{}
+	}
+	out.MemberOf = &groups
+	return out
 }
 
 func (s *Server) UpdateRepository(w http.ResponseWriter, r *http.Request, name gen.RepositoryName) {
@@ -539,7 +621,7 @@ func (s *Server) UpdateRepository(w http.ResponseWriter, r *http.Request, name g
 	}
 	s.repos.Invalidate()
 	s.auth.Audit(r.Context(), auth.AuditEntry{Actor: p.Username, RemoteAddr: remoteAddr(r), Action: "repository_update", Repository: name, Result: "success"})
-	writeJSON(w, http.StatusOK, s.toRepository(r.Context(), updated, p))
+	writeJSON(w, http.StatusOK, s.withMemberOf(r.Context(), s.toRepository(r.Context(), updated, p), updated, p))
 }
 
 func (s *Server) DeleteRepository(w http.ResponseWriter, r *http.Request, name gen.RepositoryName) {

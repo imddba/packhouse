@@ -69,8 +69,13 @@ type ProxyStore interface {
 	RecordProxyDownloads(ctx context.Context, counts []DownloadCount) error
 }
 
+type GroupJoinStore interface {
+	CreateRepositoryInGroups(ctx context.Context, r Repository, groupIDs []int64) (Repository, error)
+}
+
 type Store interface {
 	RepositoryStore
+	GroupJoinStore
 	AssetStore
 	PackageStore
 	ProxyStore

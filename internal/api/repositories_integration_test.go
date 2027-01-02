@@ -265,6 +265,55 @@ func TestProxyAndGroupRepositoryLifecycle(t *testing.T) {
 	}
 }
 
+func TestCreateRepositoryJoinsGroups(t *testing.T) {
+	env, _ := newEnv(t)
+	admin := env.Admin(t)
+	for name, body := range map[string]map[string]any{
+		"missing group":     {"name": "n1", "format": "npm", "type": "hosted", "groups": []string{"nope"}},
+		"other format":      {"name": "n1", "format": "npm", "type": "hosted", "groups": []string{"maven-public"}},
+		"not a group":       {"name": "n1", "format": "npm", "type": "hosted", "groups": []string{"npm-hosted"}},
+		"group joins group": {"name": "n1", "format": "npm", "type": "group", "groups": []string{"npm-group"}},
+	} {
+		if status := admin.JSON(http.MethodPost, "/api/v1/repositories", body, nil); status != http.StatusBadRequest {
+			t.Errorf("%s: status %d", name, status)
+		}
+	}
+	expectError(t, admin, http.MethodGet, "/api/v1/repositories/n1", nil, http.StatusNotFound, apperr.NotFound)
+	var private repoView
+	body := map[string]any{"name": "npm-private", "format": "npm", "type": "hosted", "groups": []string{"npm-group", "npm-group"}}
+	if status := admin.JSON(http.MethodPost, "/api/v1/repositories", body, &private); status != http.StatusCreated {
+		t.Fatalf("create hosted in group: %d", status)
+	}
+	if private.MemberOf == nil || strings.Join(*private.MemberOf, ",") != "npm-group" {
+		t.Fatalf("created = %+v", private)
+	}
+	var mirror repoView
+	body = map[string]any{"name": "npm-mirror", "format": "npm", "type": "proxy", "proxy": map[string]any{"upstream_url": "https://registry.example/"}, "groups": []string{"npm-group"}}
+	if status := admin.JSON(http.MethodPost, "/api/v1/repositories", body, &mirror); status != http.StatusCreated {
+		t.Fatalf("create proxy in group: %d", status)
+	}
+	var group repoView
+	if status := admin.JSON(http.MethodGet, "/api/v1/repositories/npm-group", nil, &group); status != http.StatusOK {
+		t.Fatalf("get group: %d", status)
+	}
+	if strings.Join(group.Members, ",") != "npm-hosted,npm-private,npm-proxy,npm-mirror" || group.MemberOf != nil {
+		t.Fatalf("members after joining = %v", group.Members)
+	}
+	var list repoList
+	if status := admin.JSON(http.MethodGet, "/api/v1/repositories", nil, &list); status != http.StatusOK {
+		t.Fatalf("list: %d", status)
+	}
+	for _, r := range list.Items {
+		if r.Name == "maven-central" && (r.MemberOf == nil || strings.Join(*r.MemberOf, ",") != "maven-public") {
+			t.Fatalf("maven-central member_of = %v", r.MemberOf)
+		}
+	}
+	var anon repoView
+	if status := env.Client(t).JSON(http.MethodGet, "/api/v1/repositories/npm-private", nil, &anon); status != http.StatusOK || anon.MemberOf != nil {
+		t.Fatalf("anonymous view = %d %+v", status, anon.MemberOf)
+	}
+}
+
 func TestCreateRepositoryFailsWhenBucketMissingAndAutoCreateDisabled(t *testing.T) {
 	env := apptest.New(t, apptest.Options{Clock: clock.NewFake(testkit.Epoch), Configure: func(c *config.Config) { c.S3.AutoCreateBuckets = false }})
 	admin := env.Admin(t)

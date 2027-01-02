@@ -1495,6 +1495,14 @@ components:
             name: { type: string }
             format: { type: string }
             type: { $ref: "#/components/schemas/RepositoryType" }
+            groups:
+              type: array
+              description: |
+                Hosted and proxy repositories only. Group repositories of the same format the new
+                repository joins in the same transaction. A hosted repository is placed after the
+                existing hosted members of each group and a proxy after the existing proxies, so
+                local content keeps taking precedence over proxied content.
+              items: { type: string }
     RepositoryUpdate:
       $ref: "#/components/schemas/RepositorySettings"
     Repository:
@@ -1526,6 +1534,12 @@ components:
         can_admin: { type: boolean }
         created_at: { type: string, format: date-time }
         stats: { $ref: "#/components/schemas/RepositoryStats" }
+        member_of:
+          type: array
+          description: |
+            Hosted and proxy repositories, platform administrators only. Names of the group
+            repositories that contain this repository, sorted by name.
+          items: { type: string }
     RepositoryStats:
       type: object
       description: |

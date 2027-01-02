@@ -428,7 +428,16 @@
     "methodLocal": "Username and password (local accounts)",
     "methodOidc": "Single sign-on (OIDC)",
     "oidcNotConfigured": "Single sign-on is not configured on the server (auth.oidc.*).",
-    "emergencyAdmin": "The emergency administrator {{name}} can always log in with a password from the management network."
+    "emergencyAdmin": "The emergency administrator {{name}} can always log in with a password from the management network.",
+    "joinGroups": "Join groups",
+    "joinGroupsHint": "Clients that install through a group only see repositories the group contains. Hosted repositories are placed after the group's other hosted members, proxies after its other proxies.",
+    "noGroups": "There is no group of this format yet.",
+    "memberOf": "Included in groups",
+    "memberOfNone": "No group contains this repository; clients that install through a group do not see it. Add it on the group's edit page.",
+    "saveSettings": "Save repository settings",
+    "settingsTab": "Repository settings",
+    "unsaved": "Unsaved changes",
+    "settingsSavedMigrationPending": "Repository settings saved. The Nexus migration tab still has unsaved changes; save them there or leave the page to discard them."
   },
   "purge": {
     "action": "Purge now",

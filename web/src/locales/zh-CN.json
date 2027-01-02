@@ -424,7 +424,16 @@
     "methodLocal": "用户名和密码（本地账号）",
     "methodOidc": "单点登录（OIDC）",
     "oidcNotConfigured": "服务端没有配置单点登录（auth.oidc.*）。",
-    "emergencyAdmin": "应急管理员 {{name}} 始终可以从管理网段用密码登录。"
+    "emergencyAdmin": "应急管理员 {{name}} 始终可以从管理网段用密码登录。",
+    "joinGroups": "加入 group",
+    "joinGroupsHint": "通过 group 安装的客户端只能看到 group 包含的仓库。hosted 仓库排在 group 里其他 hosted 成员之后，proxy 排在其他 proxy 之后。",
+    "noGroups": "还没有这种格式的 group。",
+    "memberOf": "被哪些 group 包含",
+    "memberOfNone": "没有 group 包含这个仓库，通过 group 安装的客户端看不到它。请在 group 的编辑页把它加为成员。",
+    "saveSettings": "保存仓库设置",
+    "settingsTab": "仓库设置",
+    "unsaved": "有未保存的修改",
+    "settingsSavedMigrationPending": "仓库设置已保存。Nexus 迁移标签页还有未保存的修改，请在那里保存，或离开本页放弃这些修改。"
   },
   "purge": {
     "action": "立即清除",
