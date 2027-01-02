@@ -47,7 +47,7 @@ export function PasswordPage() {
       <Card>
         <CardContent>
           <form className="grid gap-4" onSubmit={onSubmit} noValidate>
-            <ErrorMessage error={change.error} />
+            <ErrorMessage error={change.error} context={{ operation: "password" }} />
             <Field label={t("password.current")} error={errors.current?.message}>
               <Input type="password" autoComplete="current-password" {...form.register("current")} />
             </Field>

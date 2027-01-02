@@ -62,3 +62,5 @@
 | [0091](0091-restore-metadata-command.md) | 从元数据导出恢复配置：`packhouse restore-metadata` | 已接受 |
 | [0092](0092-packhouse-binary-downloads.md) | 由服务本身提供 `packhouse` 程序下载 | 已接受 |
 | [0093](0093-admin-overview-page.md) | 管理后台概览页 | 已接受 |
+| [0100](0100-localized-error-messages.md) | 门户按错误码和原因显示本地化的错误信息 | 已接受 |
+| [0101](0101-repository-description-in-config.md) | 仓库描述存放在仓库配置里，不加表或列 | 已接受 |

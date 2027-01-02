@@ -807,6 +807,12 @@ func TestJobsAPI(t *testing.T) {
 		Items []struct {
 			Name     string `json:"name"`
 			Schedule string `json:"schedule"`
+			Timing   struct {
+				Kind         string `json:"kind"`
+				EverySeconds *int64 `json:"every_seconds"`
+				At           string `json:"at"`
+				TimeZone     string `json:"time_zone"`
+			} `json:"timing"`
 		} `json:"items"`
 	}
 	if status := f.admin.JSON(http.MethodGet, "/api/v1/jobs", nil, &list); status != http.StatusOK {
@@ -815,6 +821,16 @@ func TestJobsAPI(t *testing.T) {
 	var names []string
 	for _, j := range list.Items {
 		names = append(names, j.Name)
+		switch j.Name {
+		case jobs.JobRecycle:
+			if j.Timing.Kind != "every" || j.Timing.EverySeconds == nil || *j.Timing.EverySeconds <= 0 {
+				t.Fatalf("recycle timing = %+v", j.Timing)
+			}
+		case jobs.JobReindex:
+			if j.Timing.Kind != "on_demand" || j.Timing.At != "" {
+				t.Fatalf("reindex timing = %+v", j.Timing)
+			}
+		}
 	}
 	want := []string{jobs.JobAuditLog, jobs.JobCleanup, jobs.JobCleanupPreview, jobs.JobScrub, jobs.JobLatestVersions, jobs.JobMetadataExport, jobs.JobOrphanScan, jobs.JobPendingUploads, jobs.JobRecycle, jobs.JobReindex, jobs.JobRepoStats}
 	slices.Sort(want)

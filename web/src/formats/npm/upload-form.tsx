@@ -91,7 +91,7 @@ export function NpmUploadForm({ repository, picker }: UploadFormProps) {
           </div>
         </CardContent>
       </Card>
-      <UploadFooter state={state} query={uploaded} />
+      <UploadFooter format="npm" state={state} query={uploaded} />
     </form>
   );
 }

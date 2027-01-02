@@ -41,12 +41,20 @@ function UploadProgress({ value }: { value: number }) {
   );
 }
 
-export function UploadFooter({ state, query }: { state: PortalUpload; query: string }) {
+export function UploadFooter({
+  state,
+  query,
+  format,
+}: {
+  state: PortalUpload;
+  query: string;
+  format: string;
+}) {
   const { t } = useTranslation();
   const { upload, progress } = state;
   return (
     <>
-      <ErrorMessage error={upload.error} />
+      <ErrorMessage error={upload.error} context={{ operation: "upload", format }} />
       {upload.isPending ? <UploadProgress value={progress} /> : null}
       {upload.data ? <UploadDone result={upload.data} query={query} /> : null}
       <div>

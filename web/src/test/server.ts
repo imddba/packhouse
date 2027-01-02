@@ -508,6 +508,7 @@ function initial(): Db {
       {
         name: "recycle",
         schedule: "every 1h0m0s",
+        timing: { kind: "every", every_seconds: 3600 },
         running: false,
         next_run_at: now,
         last_started_at: now,
@@ -520,6 +521,7 @@ function initial(): Db {
       {
         name: "metadata_export",
         schedule: "daily at 03:00 Local",
+        timing: { kind: "daily", at: "03:00", time_zone: "Local" },
         running: true,
         owner: "node-a",
         lease_until: now,
@@ -534,6 +536,7 @@ function initial(): Db {
       {
         name: "orphan_scan",
         schedule: "weekly on Sunday at 03:00 Local",
+        timing: { kind: "weekly", at: "03:00", weekday: 0, time_zone: "Asia/Shanghai" },
         running: false,
         requested_at: now,
         next_run_at: now,
@@ -544,6 +547,7 @@ function initial(): Db {
       {
         name: "reindex",
         schedule: "on demand",
+        timing: { kind: "on_demand" },
         running: false,
         last_items: 0,
         last_duration_ms: 0,

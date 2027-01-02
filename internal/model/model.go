@@ -98,6 +98,7 @@ func (c *GroupConfig) ShieldEnabled(formatDefault bool) bool {
 }
 
 type RepoConfig struct {
+	Description  string          `json:"description,omitempty"`
 	WritePolicy  WritePolicy     `json:"write_policy,omitempty"`
 	Visibility   Visibility      `json:"visibility"`
 	AllowedNames []string        `json:"allowed_names,omitempty"`

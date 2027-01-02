@@ -137,7 +137,7 @@ export function TokensPage() {
               </div>
               <span className="text-xs text-muted-foreground">{t("tokens.repositoriesHint")}</span>
             </fieldset>
-            <ErrorMessage error={create.error} />
+            <ErrorMessage error={create.error} context={{ operation: "token" }} />
             <div className="md:col-span-2">
               <Button type="submit" disabled={create.isPending}>
                 <KeyRound />

@@ -229,8 +229,10 @@ func (c *Client) JSON(method, path string, in, out any) int {
 }
 
 type ErrorBody struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
+	Code    string         `json:"code"`
+	Message string         `json:"message"`
+	Reason  string         `json:"reason"`
+	Details map[string]any `json:"details"`
 }
 
 func Contains(t testing.TB, body []byte, want string) {

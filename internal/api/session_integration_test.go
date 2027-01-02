@@ -84,7 +84,7 @@ func TestSessionLoginPasswordChangeAndLogout(t *testing.T) {
 		}
 	}
 	expectError(t, c, http.MethodPost, "/api/v1/session", map[string]string{"username": "admin", "password": "x", "extra": "y"}, http.StatusBadRequest, apperr.Invalid)
-	expectError(t, c, http.MethodPost, "/api/v1/session", map[string]string{"username": "admin", "password": "wrong"}, http.StatusUnauthorized, apperr.Unauthenticated)
+	expectReason(t, c, http.MethodPost, "/api/v1/session", map[string]string{"username": "admin", "password": "wrong"}, http.StatusUnauthorized, apperr.Unauthenticated, apperr.InvalidCredentials)
 	var sess struct {
 		UserID             int64    `json:"user_id"`
 		Username           string   `json:"username"`
@@ -118,8 +118,10 @@ func TestSessionLoginPasswordChangeAndLogout(t *testing.T) {
 	if status, _ := c.Get("/api/v1/system/info"); status != http.StatusOK {
 		t.Fatalf("system info during forced change: %d", status)
 	}
-	expectError(t, c, http.MethodPut, "/api/v1/session/password", map[string]string{"current_password": "wrong", "new_password": "another-long-password"}, http.StatusBadRequest, apperr.Invalid)
-	expectError(t, c, http.MethodPut, "/api/v1/session/password", map[string]string{"current_password": apptest.AdminPassword, "new_password": "short"}, http.StatusBadRequest, apperr.Invalid)
+	expectReason(t, c, http.MethodPut, "/api/v1/session/password", map[string]string{"current_password": "wrong", "new_password": "another-long-password"}, http.StatusBadRequest, apperr.Invalid, apperr.PasswordIncorrect)
+	if eb := expectReason(t, c, http.MethodPut, "/api/v1/session/password", map[string]string{"current_password": apptest.AdminPassword, "new_password": "short"}, http.StatusBadRequest, apperr.Invalid, apperr.PasswordTooShort); eb.Details["min_length"] == nil {
+		t.Fatalf("too short details = %v", eb.Details)
+	}
 	expectError(t, c, http.MethodPut, "/api/v1/session/password", map[string]any{"current_password": 1}, http.StatusBadRequest, apperr.Invalid)
 	if status := c.JSON(http.MethodPut, "/api/v1/session/password", map[string]string{"current_password": apptest.AdminPassword, "new_password": apptest.AdminNewPass}, nil); status != http.StatusNoContent {
 		t.Fatalf("change password: %d", status)

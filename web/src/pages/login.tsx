@@ -46,7 +46,7 @@ function LocalLoginForm({ next }: { next: string }) {
 
   return (
     <form className="grid gap-4" onSubmit={onSubmit} noValidate>
-      <ErrorMessage error={login.error} />
+      <ErrorMessage error={login.error} context={{ operation: "login" }} />
       <Field label={t("login.username")} error={form.formState.errors.username && t("validation.required")}>
         <Input autoComplete="username" {...form.register("username")} />
       </Field>

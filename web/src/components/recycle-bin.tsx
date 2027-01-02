@@ -48,7 +48,7 @@ function RestoreButton({ group }: { group: RecycleBinGroup }) {
         <ArchiveRestore />
         {t("recycleBin.restoreShort")}
       </Button>
-      <ErrorMessage error={restoreVersion.error ?? restoreFiles.error} />
+      <ErrorMessage error={restoreVersion.error ?? restoreFiles.error} context={{ operation: "restore" }} />
     </>
   );
 }

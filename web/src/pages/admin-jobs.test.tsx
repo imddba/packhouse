@@ -13,19 +13,21 @@ describe("background jobs", () => {
     renderAt("/admin/jobs");
     const recycle = (await screen.findByText("Empty expired recycle bin")).closest("tr")!;
     expect(within(recycle).getByText("Succeeded")).toBeInTheDocument();
-    expect(within(recycle).getByText("every 1h0m0s")).toBeInTheDocument();
+    expect(within(recycle).getByText("Every 1 hour")).toBeInTheDocument();
     expect(within(recycle).getByText("deleted: 12")).toBeInTheDocument();
     expect(within(recycle).getByText("1.5 s")).toBeInTheDocument();
     const exportRow = screen.getByText("Metadata export").closest("tr")!;
     expect(within(exportRow).getByText("Running")).toBeInTheDocument();
+    expect(within(exportRow).getByText("Daily at 03:00 (server time zone)")).toBeInTheDocument();
     expect(within(exportRow).getByText("node-a")).toBeInTheDocument();
     expect(within(exportRow).getByText("storage unavailable")).toBeInTheDocument();
     expect(within(exportRow).getByRole("button", { name: "Run metadata_export now" })).toBeDisabled();
     const scan = screen.getByText("Orphaned object scan").closest("tr")!;
     expect(within(scan).getByText("Requested")).toBeInTheDocument();
+    expect(within(scan).getByText("Weekly on Sunday at 03:00 (Asia/Shanghai)")).toBeInTheDocument();
     const reindex = screen.getByText("Rebuild index", { selector: "span" }).closest("tr")!;
     expect(within(reindex).getByText("Not run yet")).toBeInTheDocument();
-    expect(within(reindex).getByText("On demand")).toBeInTheDocument();
+    expect(within(reindex).getAllByText("On demand")).toHaveLength(2);
     expect(within(reindex).queryByRole("button")).not.toBeInTheDocument();
   });
 

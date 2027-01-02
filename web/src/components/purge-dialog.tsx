@@ -81,7 +81,7 @@ export function PurgeDialog({ title, request, confirmations, allowDeny, onClose,
               {t("purge.deny")}
             </Label>
           ) : null}
-          <ErrorMessage error={purge.error} />
+          <ErrorMessage error={purge.error} context={{ operation: "purge" }} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={onClose}>
               {t("common.cancel")}

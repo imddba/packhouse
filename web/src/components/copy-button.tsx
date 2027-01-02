@@ -4,7 +4,15 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 
-export function CopyButton({ value, label }: { value: string; label?: string }) {
+export function CopyButton({
+  value,
+  label,
+  ariaLabel,
+}: {
+  value: string;
+  label?: string;
+  ariaLabel?: string;
+}) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const copy = async () => {
@@ -13,7 +21,7 @@ export function CopyButton({ value, label }: { value: string; label?: string }) 
     setTimeout(() => setCopied(false), 1500);
   };
   return (
-    <Button variant="ghost" size="sm" onClick={copy} aria-label={label ?? t("common.copy")}>
+    <Button variant="ghost" size="sm" onClick={copy} aria-label={ariaLabel ?? label ?? t("common.copy")}>
       {copied ? <Check /> : <Copy />}
       {label}
     </Button>

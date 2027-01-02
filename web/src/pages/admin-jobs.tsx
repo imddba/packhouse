@@ -20,6 +20,7 @@ import {
   type Job,
 } from "@/features/jobs";
 import { useRepositories } from "@/features/repositories";
+import { scheduleText } from "@/lib/job-timing";
 import { formatBytes, formatDate } from "@/lib/utils";
 
 const KNOWN_JOBS = new Set([
@@ -87,7 +88,9 @@ function JobsTable() {
                     </span>
                     <span className="block font-mono text-xs text-muted-foreground">{j.name}</span>
                   </TableCell>
-                  <TableCell className="text-xs">{j.schedule}</TableCell>
+                  <TableCell className="text-xs" title={j.schedule}>
+                    {scheduleText(t, j, i18n.language)}
+                  </TableCell>
                   <TableCell>
                     <JobStatus job={j} />
                     {j.running && j.owner ? (

@@ -26,8 +26,8 @@ func TestScheduleEvery(t *testing.T) {
 	if got := s.Next(now); !got.Equal(at("2026-06-01T13:30:00Z")) {
 		t.Fatalf("next = %s", got)
 	}
-	if s.String() != "every 1h0m0s" {
-		t.Fatalf("string = %q", s.String())
+	if s.String() != "every 1h0m0s" || s.Kind() != KindEvery {
+		t.Fatalf("string = %q, kind = %q", s.String(), s.Kind())
 	}
 }
 
@@ -67,8 +67,8 @@ func TestScheduleDailyInTimeZone(t *testing.T) {
 	if got := s.Next(at("2026-06-01T19:30:00Z")); !got.Equal(at("2026-06-02T19:30:00Z")) {
 		t.Fatalf("next = %s", got)
 	}
-	if s.String() != "daily at 03:30 Asia/Shanghai" {
-		t.Fatalf("string = %q", s.String())
+	if s.String() != "daily at 03:30 Asia/Shanghai" || s.Kind() != KindDaily || s.Clock() != "03:30" || s.Zone() != "Asia/Shanghai" {
+		t.Fatalf("string = %q, kind = %q, clock = %q, zone = %q", s.String(), s.Kind(), s.Clock(), s.Zone())
 	}
 }
 
@@ -85,8 +85,8 @@ func TestScheduleWeekly(t *testing.T) {
 	if got := s.Next(now); !got.Equal(at("2026-06-07T04:00:00Z")) {
 		t.Fatalf("next from midweek = %s", got)
 	}
-	if s.String() != "weekly on Sunday at 04:00 UTC" {
-		t.Fatalf("string = %q", s.String())
+	if s.String() != "weekly on Sunday at 04:00 UTC" || s.Kind() != KindWeekly || s.Zone() != "UTC" {
+		t.Fatalf("string = %q, kind = %q, zone = %q", s.String(), s.Kind(), s.Zone())
 	}
 }
 
@@ -102,8 +102,8 @@ func TestScheduleOnDemand(t *testing.T) {
 	if s.Next(at("2026-06-01T12:00:00Z")) != nil {
 		t.Fatal("on-demand jobs have no next run")
 	}
-	if s.String() != "on demand" {
-		t.Fatalf("string = %q", s.String())
+	if s.String() != "on demand" || s.Kind() != KindOnDemand {
+		t.Fatalf("string = %q, kind = %q", s.String(), s.Kind())
 	}
 }
 

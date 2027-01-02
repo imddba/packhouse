@@ -88,7 +88,7 @@ export function AssetRow({
             <Flame className="text-destructive" />
           </Button>
         ) : null}
-        {del.error ? <ErrorMessage error={del.error} /> : null}
+        {del.error ? <ErrorMessage error={del.error} context={{ operation: "delete" }} /> : null}
       </TableCell>
     </TableRow>
   );

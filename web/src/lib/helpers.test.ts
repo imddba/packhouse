@@ -24,10 +24,13 @@ describe("helpers", () => {
 
   it("maps API errors", async () => {
     const t = ((key: string, opts?: { defaultValue?: string }) =>
-      key === "errors.forbidden" ? "No" : (opts?.defaultValue ?? key)) as never;
+      key === "apiErrors.codes.forbidden"
+        ? "No"
+        : key === "apiErrors.unknown"
+          ? "Failed"
+          : (opts?.defaultValue ?? key)) as never;
     expect(errorText(t, new ApiError(403, "forbidden", "x"))).toBe("No");
-    expect(errorText(t, new ApiError(409, "conflict", "exists"))).toBe("exists");
-    expect(errorText(t, new ApiError(500, "internal", "boom"))).toBe("boom");
+    expect(errorText(t, new ApiError(409, "conflict", "exists"))).toBe("Failed");
     expect(errorText(t, new Error("plain"))).toBe("plain");
     expect(errorText(t, "text")).toBe("text");
     expect(toApiError(502, null).code).toBe("internal");

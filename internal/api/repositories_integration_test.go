@@ -129,8 +129,19 @@ func TestHostedRepositoryLifecycle(t *testing.T) {
 	if status := admin.JSON(http.MethodPut, "/api/v1/repositories/team-libs", map[string]any{"visibility": "private", "write_policy": "read_only"}, &updated); status != http.StatusOK {
 		t.Fatalf("update: %d", status)
 	}
-	if updated.Visibility != "private" || *updated.WritePolicy != "read_only" {
+	if updated.Visibility != "private" || *updated.WritePolicy != "read_only" || updated.Description != nil {
 		t.Fatalf("updated = %+v", updated)
+	}
+	if status := admin.JSON(http.MethodPut, "/api/v1/repositories/team-libs", map[string]any{"description": "  Team A libraries  "}, &updated); status != http.StatusOK || updated.Description == nil || *updated.Description != "Team A libraries" {
+		t.Fatalf("describe: %d %+v", status, updated)
+	}
+	if status := admin.JSON(http.MethodPut, "/api/v1/repositories/team-libs", map[string]any{"visibility": "private"}, &updated); status != http.StatusOK || updated.Description == nil || *updated.Description != "Team A libraries" {
+		t.Fatalf("omitted description must be kept: %d %+v", status, updated)
+	}
+	expectError(t, admin, http.MethodPut, "/api/v1/repositories/team-libs", map[string]any{"description": strings.Repeat("描", 501)}, http.StatusBadRequest, apperr.Invalid)
+	var cleared repoView
+	if status := admin.JSON(http.MethodPut, "/api/v1/repositories/team-libs", map[string]any{"description": ""}, &cleared); status != http.StatusOK || cleared.Description != nil {
+		t.Fatalf("clear description: %d %+v", status, cleared)
 	}
 	expectError(t, anon, http.MethodGet, "/api/v1/repositories/team-libs", nil, http.StatusNotFound, apperr.NotFound)
 	expectError(t, anon, http.MethodGet, "/api/v1/repositories/team-libs/browse", nil, http.StatusNotFound, apperr.NotFound)
@@ -365,8 +376,13 @@ func TestMavenUploadFromPortal(t *testing.T) {
 		t.Fatalf("multi paths = %+v", mres.Assets)
 	}
 	status, _, eb = upload(t, admin, "maven-releases", append(coords("com.acme", "widget", "1.0.0"), file("widget.jar", "again"))...)
-	if status != http.StatusConflict || eb.Code != string(apperr.Conflict) {
+	if status != http.StatusConflict || eb.Code != string(apperr.Conflict) || eb.Reason != string(apperr.VersionExists) ||
+		eb.Details["version"] != "1.0.0" || eb.Details["repository"] != "maven-releases" {
 		t.Fatalf("redeploy: %d %+v", status, eb)
+	}
+	status, _, eb = upload(t, admin, "maven-releases", append(coords("com.acme", "w", "1.0-SNAPSHOT"), file("w.jar", "x"))...)
+	if status != http.StatusBadRequest || eb.Reason != string(apperr.SnapshotUpload) || eb.Details["version"] != "1.0-SNAPSHOT" {
+		t.Fatalf("snapshot upload: %d %+v", status, eb)
 	}
 	type failure struct {
 		repo   string

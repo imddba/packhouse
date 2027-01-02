@@ -146,7 +146,8 @@ func (n *Namespaces) Request(ctx context.Context, r NamespaceRequest) (Namespace
 	created, err := n.store.CreateNamespace(ctx, ns)
 	if err != nil {
 		if apperr.Is(err, apperr.Conflict) {
-			return Namespace{}, apperr.Wrap(apperr.Conflict, "namespace "+prefix+" is already registered or requested", err)
+			return Namespace{}, apperr.Wrap(apperr.Conflict, "namespace "+prefix+" is already registered or requested", err).
+				WithReason(apperr.NamespaceTaken, map[string]any{"prefix": prefix})
 		}
 		return Namespace{}, err
 	}

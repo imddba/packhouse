@@ -1426,13 +1426,46 @@ components:
         - checksum_mismatch
         - rate_limited
         - internal
+    ErrorReason:
+      type: string
+      description: |
+        Finer cause within a code, present where the server knows it, so clients can explain the
+        error and what to do next. New reasons may be added; treat an unknown or missing reason
+        like the code alone.
+      x-extensible-enum:
+        - version_exists
+        - version_purged
+        - upload_in_progress
+        - purge_in_progress
+        - repository_passthrough
+        - repository_read_only
+        - name_not_allowed
+        - exists_upstream
+        - namespace_taken
+        - invalid_credentials
+        - single_sign_on_account
+        - password_login_off
+        - management_network_only
+        - password_incorrect
+        - password_unchanged
+        - password_too_short
+        - token_lifetime
+        - invalid_version
+        - snapshot_upload
     Error:
       type: object
       required: [code, message, request_id]
       properties:
         code: { $ref: "#/components/schemas/ErrorCode" }
-        message: { type: string }
-        details: { type: object, additionalProperties: true }
+        message: { type: string, description: English description for logs and API clients; not localized. }
+        reason: { $ref: "#/components/schemas/ErrorReason" }
+        details:
+          type: object
+          additionalProperties: true
+          description: |
+            Facts about the error that come with a reason, such as `repository`, `package`,
+            `version`, `path`, `prefix`, `upstream` or `max_days`. Keys depend on the reason and
+            may be absent.
         request_id: { type: string }
     LoginRequest:
       type: object
@@ -1622,6 +1655,10 @@ components:
             Group repositories only. Package name patterns (`*` and `?` wildcards, as in
             `allowed_names`) the same-name shield does not apply to. Omit to keep the current list.
           items: { type: string }
+        description:
+          type: string
+          maxLength: 500
+          description: What the repository is for, shown in the repository list. An empty string removes it; omit to keep the current value.
     RepositoryInput:
       allOf:
         - $ref: "#/components/schemas/RepositorySettings"
@@ -1648,6 +1685,7 @@ components:
         name: { type: string }
         format: { type: string }
         type: { $ref: "#/components/schemas/RepositoryType" }
+        description: { type: string, description: What the repository is for; absent when not set. }
         url: { type: string }
         visibility: { $ref: "#/components/schemas/Visibility" }
         write_policy: { $ref: "#/components/schemas/WritePolicy" }
@@ -2144,7 +2182,8 @@ components:
       required: [name, schedule, running, last_items, last_duration_ms, last_summary]
       properties:
         name: { type: string, description: "Job name such as `recycle` or `orphan_scan`. New jobs are added with new features; list them with GET /jobs." }
-        schedule: { type: string, description: "When the job runs, such as `every 1h0m0s`, `daily at 03:00 Local` or `on demand`." }
+        schedule: { type: string, description: "When the job runs, such as `every 1h0m0s`, `daily at 03:00 Local` or `on demand`. English; clients that show it to people use `timing`." }
+        timing: { $ref: "#/components/schemas/JobTiming" }
         running: { type: boolean }
         owner: { type: string, description: Replica holding the lease while the job runs. }
         lease_until: { type: string, format: date-time }
@@ -2161,6 +2200,19 @@ components:
           additionalProperties: { type: integer, format: int64 }
           description: Counters of the last run, such as deleted, failed, bytes or mismatch.
         last_report: { type: string, description: "Bucket and key of the report or export written by the last run." }
+    JobTiming:
+      type: object
+      description: The schedule as structured fields, for clients that render it themselves.
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          description: New kinds may be added; show `schedule` for a kind you do not know.
+          x-extensible-enum: [every, daily, weekly, on_demand]
+        every_seconds: { type: integer, format: int64, description: Interval between runs; present for `every`. }
+        at: { type: string, description: "Time of day as HH:MM in `time_zone`; present for `daily` and `weekly`." }
+        weekday: { type: integer, minimum: 0, maximum: 6, description: "Day of the week, 0 for Sunday; present for `weekly`." }
+        time_zone: { type: string, description: "IANA name of the time zone of `at`, or `Local` for the time zone of the server; present for `daily` and `weekly`." }
     JobList:
       type: object
       required: [items]

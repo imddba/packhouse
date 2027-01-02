@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"example.com/packhouse/internal/api/gen"
 	"example.com/packhouse/internal/apperr"
@@ -21,6 +22,8 @@ import (
 )
 
 var repoNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
+
+const maxRepositoryDescription = 500
 
 func (s *Server) repoURL(name string) string {
 	return strings.TrimSuffix(s.cfg.BaseURL, "/") + "/repository/" + name + "/"
@@ -33,6 +36,7 @@ func (s *Server) toRepository(ctx context.Context, r engine.Repository, p engine
 		Visibility: gen.Visibility(c.Visibility), MigrationState: gen.MigrationState(r.MigrationState()), CreatedAt: r.CreatedAt.UTC(),
 	}
 	out.Settings = settingsOut(r.Format, c.Settings)
+	out.Description = strPtr(c.Description)
 	if r.Type == engine.TypeHosted {
 		wp := gen.WritePolicy(c.WritePolicy)
 		out.WritePolicy = &wp
@@ -271,6 +275,13 @@ func (s *Server) applySettings(ctx context.Context, repo *engine.Repository, in 
 	default:
 		return apperr.New(apperr.Invalid, "type must be hosted, proxy or group")
 	}
+	if in.Description != nil {
+		d := strings.TrimSpace(*in.Description)
+		if utf8.RuneCountInString(d) > maxRepositoryDescription {
+			return apperr.New(apperr.Invalid, "description must be at most 500 characters")
+		}
+		c.Description = d
+	}
 	defaultWrite, err := s.applyFormatSettings(repo, in.Settings)
 	if err != nil {
 		return err
@@ -503,7 +514,7 @@ func (s *Server) CreateRepository(w http.ResponseWriter, r *http.Request) {
 	settings := gen.RepositorySettings{
 		AllowedNames: in.AllowedNames, MaxFileSize: in.MaxFileSize, Members: in.Members, Proxy: in.Proxy, UpstreamNameCheck: in.UpstreamNameCheck,
 		Settings: in.Settings, Visibility: in.Visibility, WriteMember: in.WriteMember, WritePolicy: in.WritePolicy,
-		SameNameShield: in.SameNameShield, SameNameShieldExceptions: in.SameNameShieldExceptions,
+		SameNameShield: in.SameNameShield, SameNameShieldExceptions: in.SameNameShieldExceptions, Description: in.Description,
 	}
 	if err := s.applySettings(r.Context(), &repo, settings); err != nil {
 		s.fail(w, r, err)

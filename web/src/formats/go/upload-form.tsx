@@ -185,7 +185,7 @@ export function GoUploadForm({ repository, picker }: UploadFormProps) {
           ) : null}
         </CardContent>
       </Card>
-      <UploadFooter state={state} query={form.getValues("module")} />
+      <UploadFooter format="go" state={state} query={form.getValues("module")} />
     </form>
   );
 }

@@ -134,7 +134,7 @@ describe("migration job detail", () => {
 
   it("reports a missing job and links back to the list", async () => {
     renderAt("/admin/migrations/999");
-    expect(await screen.findByText("Not found")).toBeInTheDocument();
+    expect(await screen.findByText(/^Not found\./)).toBeInTheDocument();
     const { router } = renderAt("/admin/migrations/2");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("link", { name: "All migrations" }));

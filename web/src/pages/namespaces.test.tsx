@@ -154,7 +154,7 @@ describe("namespaces", () => {
     const user = userEvent.setup();
     await screen.findByText("com.company");
     await user.click(within(row("com.company")).getByRole("button", { name: "Delete" }));
-    expect(await screen.findByText("You do not have permission to do this")).toBeInTheDocument();
+    expect(await screen.findByText(/^You do not have permission to do this/)).toBeInTheDocument();
     db.namespaces = [];
     await user.selectOptions(screen.getByLabelText("Status"), "pending");
     expect(await screen.findByText("No namespaces yet")).toBeInTheDocument();
@@ -163,6 +163,6 @@ describe("namespaces", () => {
   it("reports list failures", async () => {
     server.use(http.get("*/api/v1/namespaces", () => err(500, "internal", "boom")));
     renderAt("/namespaces");
-    expect(await screen.findByText("Internal server error")).toBeInTheDocument();
+    expect(await screen.findByText(/^Internal server error/)).toBeInTheDocument();
   });
 });
