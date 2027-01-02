@@ -163,7 +163,7 @@ func (s *Store) SearchPackages(ctx context.Context, q model.SearchQuery) (model.
 	for _, k := range keys {
 		ids = append(ids, k.ID)
 	}
-	byID, err := s.packageSummaries(s.db.WithContext(ctx), ids)
+	byID, err := s.packageSummaries(s.db.WithContext(ctx), ids, false)
 	if err != nil {
 		return model.Page[model.PackageSummary]{}, err
 	}
@@ -175,13 +175,14 @@ func (s *Store) SearchPackages(ctx context.Context, q model.SearchQuery) (model.
 	return page, nil
 }
 
-func (s *Store) packageSummaries(db *gorm.DB, ids []int64) (map[int64]model.PackageSummary, error) {
+func (s *Store) packageSummaries(db *gorm.DB, ids []int64, withMetadata bool) (map[int64]model.PackageSummary, error) {
 	type row struct {
 		ID               int64
 		RepositoryID     int64
 		Name             string
 		Namespace        string
 		Revision         int64
+		Metadata         []byte
 		DownloadCount    int64
 		LastDownloadedAt *time.Time
 		CreatedAt        time.Time
@@ -192,9 +193,13 @@ func (s *Store) packageSummaries(db *gorm.DB, ids []int64) (map[int64]model.Pack
 		LatestVersion    *string
 		Description      *string
 	}
+	metadata := "NULL AS metadata"
+	if withMetadata {
+		metadata = "p.metadata"
+	}
 	var rows []row
 	err := db.Table("package p").
-		Select(`p.id, p.repository_id, p.name, p.namespace, p.revision, p.download_count, p.last_downloaded_at, p.created_at, p.updated_at,
+		Select(`p.id, p.repository_id, p.name, p.namespace, p.revision, `+metadata+`, p.download_count, p.last_downloaded_at, p.created_at, p.updated_at,
 			r.name AS repository_name, r.format AS format,
 			(SELECT count(*) FROM version v WHERE v.package_id = p.id AND v.status <> 'purged') AS version_count,
 			(SELECT v.version FROM version v WHERE v.package_id = p.id AND v.status <> 'purged' ORDER BY v.published_at DESC, v.id DESC LIMIT 1) AS latest_version,
@@ -208,7 +213,7 @@ func (s *Store) packageSummaries(db *gorm.DB, ids []int64) (map[int64]model.Pack
 	for _, r := range rows {
 		out[r.ID] = model.PackageSummary{
 			Package: model.Package{
-				ID: r.ID, RepositoryID: r.RepositoryID, Name: r.Name, Namespace: r.Namespace, Revision: r.Revision,
+				ID: r.ID, RepositoryID: r.RepositoryID, Name: r.Name, Namespace: r.Namespace, Revision: r.Revision, Metadata: r.Metadata,
 				DownloadCount: r.DownloadCount, LastDownloadedAt: r.LastDownloadedAt, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 			},
 			RepositoryName: r.RepositoryName, Format: model.Format(r.Format),
@@ -228,7 +233,7 @@ func deref(s *string) string {
 func (s *Store) GetPackageSummary(ctx context.Context, id int64) (model.PackageSummary, error) {
 	ctx, cancel := s.ctx(ctx)
 	defer cancel()
-	byID, err := s.packageSummaries(s.db.WithContext(ctx), []int64{id})
+	byID, err := s.packageSummaries(s.db.WithContext(ctx), []int64{id}, true)
 	if err != nil {
 		return model.PackageSummary{}, err
 	}

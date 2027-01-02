@@ -205,8 +205,19 @@ func (s *Server) loadComponent(r *http.Request, id int64) (*componentView, error
 	if c.details != nil {
 		c.view = c.details.PackageView(sum.Package)
 	}
+	c.view.Tags = visibleTags(c.view.Tags, versions)
 	c.latest = c.pickLatest()
 	return c, nil
+}
+
+func visibleTags(tags map[string]string, versions []engine.Version) map[string]string {
+	out := make(map[string]string, len(tags))
+	for tag, version := range tags {
+		if slices.ContainsFunc(versions, func(v engine.Version) bool { return v.Version == version }) {
+			out[tag] = version
+		}
+	}
+	return out
 }
 
 func (s *Server) packageAllows(ctx context.Context, p engine.Principal, repo engine.Repository, pkg engine.Package, action engine.Action) bool {
@@ -293,9 +304,6 @@ func (s *Server) GetComponent(w http.ResponseWriter, r *http.Request, id gen.ID)
 	}
 	sum := toComponentSummary(c.summary)
 	tags := c.view.Tags
-	if tags == nil {
-		tags = map[string]string{}
-	}
 	out := gen.ComponentDetail{
 		Id: sum.Id, Repository: sum.Repository, Format: sum.Format, Name: sum.Name, Namespace: sum.Namespace,
 		Description: sum.Description, VersionCount: len(c.versions), DownloadCount: sum.DownloadCount,
