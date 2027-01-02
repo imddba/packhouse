@@ -168,14 +168,14 @@ func (s *Store) ListVersionStats(ctx context.Context, packageIDs []int64) ([]mod
 }
 
 func (s *Store) MarkVersionAssetsDeleted(ctx context.Context, versionID int64, at time.Time, by string) ([]model.Asset, error) {
-	return s.moveVersionAssets(ctx, versionID, model.AssetVisible, map[string]any{"status": string(model.AssetDeleted), "deleted_at": at, "deleted_by": by, "updated_at": at}, at)
+	return s.moveVersionAssets(ctx, versionID, model.AssetVisible, map[string]any{"status": string(model.AssetDeleted), "deleted_at": at, "updated_at": at}, by, at)
 }
 
 func (s *Store) RestoreVersionAssets(ctx context.Context, versionID int64, at time.Time) ([]model.Asset, error) {
-	return s.moveVersionAssets(ctx, versionID, model.AssetDeleted, map[string]any{"status": string(model.AssetVisible), "deleted_at": nil, "deleted_by": "", "updated_at": at}, at)
+	return s.moveVersionAssets(ctx, versionID, model.AssetDeleted, map[string]any{"status": string(model.AssetVisible), "deleted_at": nil, "updated_at": at}, "", at)
 }
 
-func (s *Store) moveVersionAssets(ctx context.Context, versionID int64, from model.AssetStatus, changes map[string]any, at time.Time) ([]model.Asset, error) {
+func (s *Store) moveVersionAssets(ctx context.Context, versionID int64, from model.AssetStatus, changes map[string]any, deletedBy string, at time.Time) ([]model.Asset, error) {
 	ctx, cancel := s.ctx(ctx)
 	defer cancel()
 	var out []assetRow
@@ -192,6 +192,9 @@ func (s *Store) moveVersionAssets(ctx context.Context, versionID int64, from mod
 				return translate(res.Error, "file")
 			}
 			if res.RowsAffected == 1 {
+				if err := recordDeletion(tx, r.RepositoryID, r.ID, deletedBy); err != nil {
+					return err
+				}
 				r.Status = changes["status"].(string)
 				out = append(out, r)
 				if r.PackageID != nil {
@@ -233,7 +236,8 @@ func (s *Store) ListRecycleBin(ctx context.Context, q model.RecycleBinQuery) (mo
 		Version      *string
 	}
 	query := s.db.WithContext(ctx).Table("asset a").
-		Select("a.repository_id, a.id, a.path, a.size, a.package_id, a.version_id, a.deleted_by, a.deleted_at, p.name AS package, v.version AS version").
+		Select("a.repository_id, a.id, a.path, a.size, a.package_id, a.version_id, COALESCE(ad.deleted_by, '') AS deleted_by, a.deleted_at, p.name AS package, v.version AS version").
+		Joins("LEFT JOIN asset_deletion ad ON ad.repository_id = a.repository_id AND ad.asset_id = a.id").
 		Joins("LEFT JOIN package p ON p.id = a.package_id").
 		Joins("LEFT JOIN version v ON v.id = a.version_id").
 		Where("a.status = ?", string(model.AssetDeleted))

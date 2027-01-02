@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/model"
@@ -29,7 +30,6 @@ type assetRow struct {
 	Status           string
 	UploadedBy       string
 	DeletedAt        *time.Time
-	DeletedBy        string
 	LastDownloadedAt *time.Time
 	DownloadCount    int64
 	CreatedAt        time.Time
@@ -43,7 +43,7 @@ func (r assetRow) toEngine() model.Asset {
 		RepositoryID: r.RepositoryID, ID: r.ID, Path: r.Path, Size: r.Size,
 		Checksums:   model.Checksums{SHA256: r.SHA256, SHA1: r.SHA1, MD5: r.MD5, SHA512: r.SHA512},
 		ContentType: r.ContentType, PackageID: r.PackageID, VersionID: r.VersionID,
-		Status: model.AssetStatus(r.Status), UploadedBy: r.UploadedBy, DeletedAt: r.DeletedAt, DeletedBy: r.DeletedBy,
+		Status: model.AssetStatus(r.Status), UploadedBy: r.UploadedBy, DeletedAt: r.DeletedAt,
 		LastDownloadedAt: r.LastDownloadedAt, DownloadCount: r.DownloadCount,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
@@ -145,7 +145,7 @@ func (s *Store) CommitAsset(ctx context.Context, c model.CommitAsset) (model.Ass
 			"status": string(model.AssetVisible), "size": a.Size,
 			"sha256": a.Checksums.SHA256, "sha1": a.Checksums.SHA1, "md5": a.Checksums.MD5, "sha512": a.Checksums.SHA512,
 			"content_type": a.ContentType, "uploaded_by": a.UploadedBy,
-			"package_id": a.PackageID, "version_id": a.VersionID, "deleted_at": nil, "deleted_by": "", "updated_at": c.Now,
+			"package_id": a.PackageID, "version_id": a.VersionID, "deleted_at": nil, "updated_at": c.Now,
 		})
 		if res.Error != nil {
 			return translate(res.Error, "file")
@@ -292,8 +292,11 @@ func (s *Store) setAssetStatus(ctx context.Context, repoID, id int64, from, to m
 			return translate(err, "file")
 		}
 		if err := tx.Model(&assetRow{}).Where("repository_id = ? AND id = ?", repoID, id).
-			Updates(map[string]any{"status": string(to), "deleted_at": deletedAt, "deleted_by": deletedBy, "updated_at": now}).Error; err != nil {
+			Updates(map[string]any{"status": string(to), "deleted_at": deletedAt, "updated_at": now}).Error; err != nil {
 			return translate(err, "file")
+		}
+		if err := recordDeletion(tx, repoID, id, deletedBy); err != nil {
+			return err
 		}
 		if row.PackageID != nil {
 			if err := tx.Exec(`UPDATE package SET revision = revision + 1, updated_at = ? WHERE id = ?`, now, *row.PackageID).Error; err != nil {
@@ -302,6 +305,24 @@ func (s *Store) setAssetStatus(ctx context.Context, repoID, id int64, from, to m
 		}
 		return nil
 	})
+}
+
+type assetDeletionRow struct {
+	RepositoryID int64 `gorm:"primaryKey"`
+	AssetID      int64 `gorm:"primaryKey"`
+	DeletedBy    string
+}
+
+func (assetDeletionRow) TableName() string { return "asset_deletion" }
+
+func recordDeletion(tx *gorm.DB, repoID, id int64, by string) error {
+	if by == "" {
+		return translate(tx.Where("repository_id = ? AND asset_id = ?", repoID, id).Delete(&assetDeletionRow{}).Error, "file")
+	}
+	return translate(tx.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "repository_id"}, {Name: "asset_id"}},
+		DoUpdates: clause.AssignmentColumns([]string{"deleted_by"}),
+	}).Create(&assetDeletionRow{RepositoryID: repoID, AssetID: id, DeletedBy: by}).Error, "file")
 }
 
 func (s *Store) MarkAssetDeleted(ctx context.Context, repoID, id int64, at time.Time, by string) error {
