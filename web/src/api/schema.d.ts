@@ -109,6 +109,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/system/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Facts for the admin overview page. Platform administrators only. */
+        get: operations["getSystemOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repositories": {
         parameters: {
             query?: never;
@@ -1225,6 +1242,14 @@ export interface components {
             oidc_display_name?: string;
             /** @description Builds of the packhouse binary served under /downloads/<name>, used by go-publish. The build of the running server is always listed; others come from downloads.dir. */
             downloads?: components["schemas"]["Download"][];
+        };
+        SystemOverview: {
+            version: string;
+            commit: string;
+            /** @description Identifier of the replica that answered */
+            replica: string;
+            /** @description Base URL of Grafana from monitoring.grafana_url; absent when it is not configured. */
+            grafana_url?: string;
         };
         Download: {
             /** @description File name under /downloads/ */
@@ -2398,6 +2423,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SystemInfo"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getSystemOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Build and monitoring facts of this replica. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemOverview"];
                 };
             };
             default: components["responses"]["Error"];

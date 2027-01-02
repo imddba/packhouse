@@ -158,6 +158,7 @@ func New(o Options) (*App, error) {
 			BaseURL: cfg.HTTP.BaseURL, BucketPrefix: cfg.S3.BucketPrefix, AutoCreateBuckets: cfg.S3.AutoCreateBuckets,
 			SecureCookies: cfg.Auth.SecureCookies, Version: buildinfo.Version, Commit: buildinfo.Commit,
 			OIDCDisplayName: cfg.Auth.OIDC.DisplayName, EmergencyAdmin: cfg.Auth.EmergencyAdmin,
+			Replica: nodeID, GrafanaURL: cfg.Monitor.GrafanaURL,
 		},
 		Engine: eng, Repos: repos, Blobs: blobs, Auth: authSvc, OIDC: oidcClient, Authorizer: authz, Audit: store, Formats: formats,
 		Webhooks: hooks, Migrations: migrations, Jobs: background, Downloads: catalog, Clock: o.Clock, Logger: o.Logger,

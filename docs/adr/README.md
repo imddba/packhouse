@@ -61,3 +61,4 @@
 | [0090](0090-audit-log-filters-and-export.md) | 审计日志的筛选、详情和导出 | 已接受 |
 | [0091](0091-restore-metadata-command.md) | 从元数据导出恢复配置：`packhouse restore-metadata` | 已接受 |
 | [0092](0092-packhouse-binary-downloads.md) | 由服务本身提供 `packhouse` 程序下载 | 已接受 |
+| [0093](0093-admin-overview-page.md) | 管理后台概览页 | 已接受 |

@@ -46,6 +46,28 @@ func TestSystemInfoIsPublic(t *testing.T) {
 	}
 }
 
+func TestSystemOverviewIsForAdministrators(t *testing.T) {
+	env := apptest.New(t, apptest.Options{
+		Clock: clock.NewFake(testkit.Epoch), NodeID: "replica-a",
+		Configure: func(c *config.Config) { c.Monitor.GrafanaURL = "https://grafana.example.com/" },
+	})
+	admin := env.Admin(t)
+	var out struct {
+		Version    string `json:"version"`
+		Replica    string `json:"replica"`
+		GrafanaURL string `json:"grafana_url"`
+	}
+	if status := admin.JSON(http.MethodGet, "/api/v1/system/overview", nil, &out); status != http.StatusOK {
+		t.Fatalf("overview: %d", status)
+	}
+	if out.Version == "" || out.Replica != "replica-a" || out.GrafanaURL != "https://grafana.example.com" {
+		t.Fatalf("overview = %+v", out)
+	}
+	expectError(t, env.Client(t), http.MethodGet, "/api/v1/system/overview", nil, http.StatusUnauthorized, apperr.Unauthenticated)
+	dev, _ := newUser(t, env, admin, "dev1", "team-a")
+	expectError(t, dev, http.MethodGet, "/api/v1/system/overview", nil, http.StatusForbidden, apperr.Forbidden)
+}
+
 func TestSessionLoginPasswordChangeAndLogout(t *testing.T) {
 	env, _ := newEnv(t)
 	c := env.Client(t)

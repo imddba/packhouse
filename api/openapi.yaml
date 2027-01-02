@@ -178,6 +178,18 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SystemInfo" }
         default: { $ref: "#/components/responses/Error" }
+  /system/overview:
+    get:
+      tags: [system]
+      operationId: getSystemOverview
+      summary: Facts for the admin overview page. Platform administrators only.
+      responses:
+        "200":
+          description: Build and monitoring facts of this replica.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SystemOverview" }
+        default: { $ref: "#/components/responses/Error" }
   /repositories:
     get:
       tags: [repositories]
@@ -1444,6 +1456,14 @@ components:
           type: array
           description: Builds of the packhouse binary served under /downloads/<name>, used by go-publish. The build of the running server is always listed; others come from downloads.dir.
           items: { $ref: "#/components/schemas/Download" }
+    SystemOverview:
+      type: object
+      required: [version, commit, replica]
+      properties:
+        version: { type: string }
+        commit: { type: string }
+        replica: { type: string, description: Identifier of the replica that answered, the same value jobs show as their owner. }
+        grafana_url: { type: string, description: Base URL of Grafana from monitoring.grafana_url; absent when it is not configured. }
     Download:
       type: object
       required: [name, os, arch, size]

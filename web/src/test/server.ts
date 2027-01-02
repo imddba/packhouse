@@ -23,6 +23,7 @@ type Db = {
   migrationItems: Schemas["MigrationItem"][];
   requests: { method: string; path: string; body?: unknown; headers: Headers }[];
   systemInfo: Schemas["SystemInfo"];
+  systemOverview: Schemas["SystemOverview"];
   authSettings: Schemas["AuthSettings"];
   jobs: Schemas["Job"][];
   orphanReport: Schemas["OrphanReport"] | null;
@@ -485,6 +486,7 @@ function initial(): Db {
       migrationItem(4, "imported", { checksum: "mismatch", path: "com/company/lib/broken.jar" }),
     ],
     requests: [],
+    systemOverview: { version: "0.1.0", commit: "abc", replica: "node-a" },
     systemInfo: {
       version: "0.1.0",
       commit: "abc",
@@ -691,6 +693,7 @@ const handlers = [
     });
   }),
   http.get("*/api/v1/system/info", () => HttpResponse.json(db.systemInfo)),
+  http.get("*/api/v1/system/overview", () => HttpResponse.json(db.systemOverview)),
   http.get("*/api/v1/settings/auth", () => HttpResponse.json(db.authSettings)),
   http.put("*/api/v1/settings/auth", async ({ request }) => {
     const body = (await request.json()) as Schemas["LoginMethods"];

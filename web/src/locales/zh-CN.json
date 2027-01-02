@@ -892,5 +892,36 @@
       "rate_limited": "触发限流",
       "restore_metadata": "从导出恢复元数据"
     }
+  },
+  "overview": {
+    "tab": "概览",
+    "title": "概览",
+    "description": "一眼看清本实例的状态：版本、存储、失败和等待处理的申请。",
+    "service": "服务",
+    "version": "版本",
+    "commit": "提交",
+    "replica": "响应的副本",
+    "grafana": "Grafana",
+    "grafanaUnset": "配置 monitoring.grafana_url 后，这里会链接到 Grafana 看板。",
+    "dashboards": {
+      "overview": "总览",
+      "repository": "仓库",
+      "storage": "存储",
+      "jobs": "后台任务",
+      "proxy": "代理"
+    },
+    "storage": "各存储桶用量",
+    "bucket": "存储桶",
+    "files": "文件数",
+    "size": "大小",
+    "noHosted": "没有 hosted 仓库",
+    "failedJobs": "失败的后台任务",
+    "noFailedJobs": "所有后台任务最近一次都没有失败",
+    "failedAudit": "审计日志里最近的失败",
+    "noFailedAudit": "没有失败记录",
+    "pendingNamespaces": "待审批的命名空间申请",
+    "noPendingNamespaces": "没有待审批的申请",
+    "requestedBy": "{{user}} 为 {{group}} 申请",
+    "viewAll": "查看全部"
   }
 }
