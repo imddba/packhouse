@@ -27,6 +27,7 @@ export function SearchPage() {
   const { data: info } = useSystemInfo();
   const search = useSearch({ q, repository, format, sort });
   const items = search.data?.pages.flatMap((p) => p.items) ?? [];
+  const proxy = repos.data?.find((r) => r.name === repository && r.type === "proxy");
 
   const update = (next: Partial<Record<"q" | "repository" | "format" | "sort", string>>) => {
     const p = new URLSearchParams(params);
@@ -96,11 +97,19 @@ export function SearchPage() {
           {t("search.submit")}
         </Button>
       </form>
+      <p className="-mt-4 mb-6 text-sm text-muted-foreground">{t("search.scope")}</p>
       <ErrorMessage error={search.error} />
       <Card className="py-2">
         <CardContent className="px-2">
           {search.isPending ? (
             <Loading />
+          ) : items.length === 0 && proxy ? (
+            <Empty>
+              {t("search.proxyNotIndexed", { name: proxy.name })}{" "}
+              <Link className="underline" to={`/repositories/${encodeURIComponent(proxy.name)}`}>
+                {t("search.browseRepository", { name: proxy.name })}
+              </Link>
+            </Empty>
           ) : items.length === 0 ? (
             <Empty>{t("search.empty")}</Empty>
           ) : (

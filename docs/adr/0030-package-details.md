@@ -1,6 +1,6 @@
 # 0030 发布时提取包的元数据
 
-- 状态：已接受；`format.Details` 的 `Prerelease` 被 0062 去掉，预发布判断改用 `format.Versions` 的 `ReleaseType`
+- 状态：已接受；`format.Details` 的 `Prerelease` 被 0062 去掉，预发布判断改用 `format.Versions` 的 `ReleaseType`；proxy 缓存不建包和版本记录一条在 1.0 保留，理由和门户的说明见 0065
 - 日期：2027-01-01
 
 ## 背景

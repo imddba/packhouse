@@ -234,7 +234,10 @@
     "sortRelevance": "Best match",
     "sortDownloads": "Most downloaded",
     "downloads": "Downloads",
-    "groupOption": "{{name}} (group)"
+    "groupOption": "{{name}} (group)",
+    "scope": "Search covers packages published to hosted repositories, including those reached through a group. Packages cached by proxy repositories are not indexed yet; browse the proxy repository to find them.",
+    "proxyNotIndexed": "{{name}} is a proxy repository and its cached packages are not indexed for search yet.",
+    "browseRepository": "Browse {{name}}"
   },
   "component": {
     "usage": "Dependency",
