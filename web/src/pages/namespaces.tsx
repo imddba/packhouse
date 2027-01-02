@@ -5,6 +5,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
+import type { Schemas } from "@/api/client";
 import { ErrorMessage } from "@/components/error-message";
 import { Empty, Field, Loading, PageHeader } from "@/components/page";
 import { Alert } from "@/components/ui/alert";
@@ -25,7 +26,57 @@ import {
 import { useSession } from "@/features/session";
 import { defaultFormat, formatOf, namespaceFormats } from "@/formats";
 
-function RequestForm({ groups }: { groups: string[] }) {
+type Namespace = Schemas["Namespace"];
+
+function namespaceConflicts(format: string, prefix: string, existing: Namespace[]) {
+  const rules = formatOf(format).namespace;
+  const wanted = prefix.trim();
+  if (!rules || !wanted) return { exact: undefined, overlaps: [] };
+  const path = rules.pathPrefix(wanted);
+  const same = existing.filter((n) => n.format === format);
+  const exact = same.find((n) => rules.pathPrefix(n.prefix) === path);
+  const overlaps = same.filter((n) => {
+    const other = rules.pathPrefix(n.prefix);
+    return n !== exact && (other.startsWith(path) || path.startsWith(other));
+  });
+  return { exact, overlaps };
+}
+
+function ConflictHints({
+  format,
+  prefix,
+  existing,
+}: {
+  format: string;
+  prefix: string;
+  existing: Namespace[];
+}) {
+  const { t } = useTranslation();
+  const { exact, overlaps } = namespaceConflicts(format, prefix, existing);
+  if (!exact && overlaps.length === 0) return null;
+  return (
+    <Alert variant={exact ? "destructive" : "default"} className="grid gap-1 md:col-span-3">
+      {exact ? (
+        <p>
+          {t(exact.status === "approved" ? "namespaces.conflictApproved" : "namespaces.conflictPending", {
+            prefix: exact.prefix,
+            group: exact.owner_group,
+          })}
+        </p>
+      ) : null}
+      {overlaps.map((n) => (
+        <p key={n.id}>
+          {t(n.status === "approved" ? "namespaces.overlapApproved" : "namespaces.overlapPending", {
+            prefix: n.prefix,
+            group: n.owner_group,
+          })}
+        </p>
+      ))}
+    </Alert>
+  );
+}
+
+function RequestForm({ groups, existing }: { groups: string[]; existing: Namespace[] }) {
   const { t } = useTranslation();
   const create = useRequestNamespace();
   const schema = z.object({
@@ -39,7 +90,8 @@ function RequestForm({ groups }: { groups: string[] }) {
     resolver: zodResolver(schema),
     defaultValues: { format: defaultFormat, prefix: "", ownerGroup: "" },
   });
-  const rules = formatOf(useWatch({ control: form.control, name: "format" })).namespace;
+  const [format, prefix] = useWatch({ control: form.control, name: ["format", "prefix"] });
+  const rules = formatOf(format).namespace;
   const errors = form.formState.errors;
 
   const onSubmit = form.handleSubmit((v) =>
@@ -89,6 +141,7 @@ function RequestForm({ groups }: { groups: string[] }) {
               ))}
             </Select>
           </Field>
+          <ConflictHints format={format} prefix={prefix} existing={existing} />
           <div className="md:col-span-3">
             <ErrorMessage error={create.error} context={{ operation: "namespace" }} />
           </div>
@@ -111,6 +164,7 @@ export function NamespacesPage() {
   const allGroups = useGroups(admin);
   const [status, setStatus] = useState<NamespaceStatus | "">("");
   const namespaces = useNamespaces(status || undefined);
+  const all = useNamespaces();
   const approve = useApproveNamespace();
   const reject = useRejectNamespace();
   const del = useDeleteNamespace();
@@ -120,10 +174,18 @@ export function NamespacesPage() {
   return (
     <div className="grid gap-6">
       <PageHeader title={t("namespaces.title")} description={t("namespaces.description")} />
-      {groups.length ? <RequestForm groups={groups} /> : <Alert>{t("namespaces.noGroups")}</Alert>}
+      {groups.length ? (
+        <RequestForm groups={groups} existing={all.data ?? []} />
+      ) : (
+        <Alert>{t("namespaces.noGroups")}</Alert>
+      )}
       <Card className="py-2">
         <CardContent className="grid gap-2 px-2">
-          <div className="flex justify-end px-2 pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-2 pt-2">
+            <div>
+              <h2 className="font-semibold">{t("namespaces.listTitle")}</h2>
+              <p className="text-xs text-muted-foreground">{t("namespaces.listHint")}</p>
+            </div>
             <Select
               aria-label={t("namespaces.status")}
               className="w-40"

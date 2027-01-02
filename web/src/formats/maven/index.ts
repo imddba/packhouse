@@ -16,7 +16,15 @@ export const maven: FormatDescriptor = {
   acceptsUpload: (hosted) => versionPolicy(hosted) !== "snapshot",
   policyKey,
   usageSnippets,
-  namespace: { placeholder: "com.company.team", hintKey: "maven:namespace.prefixHint" },
+  namespace: {
+    placeholder: "com.company.team",
+    hintKey: "maven:namespace.prefixHint",
+    pathPrefix: (prefix) =>
+      `${prefix
+        .trim()
+        .replace(/^\.+|\.+$/g, "")
+        .replaceAll(".", "/")}/`,
+  },
   settings: { toValues, toSettings, Fields: MavenRepositoryFields },
   guide: mavenGuide,
 };

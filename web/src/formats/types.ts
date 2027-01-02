@@ -27,6 +27,7 @@ export type SettingsEditor = {
 export type NamespaceRules = {
   placeholder: string;
   hintKey: string;
+  pathPrefix: (prefix: string) => string;
 };
 
 export type UsageSnippet = {

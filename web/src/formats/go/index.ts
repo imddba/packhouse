@@ -14,7 +14,11 @@ export const go: FormatDescriptor = {
   SetupPanel: GoSetup,
   UploadForm: GoUploadForm,
   usageSnippets,
-  namespace: { placeholder: "git.example.com/team/", hintKey: "go:namespace.prefixHint" },
+  namespace: {
+    placeholder: "git.example.com/team/",
+    hintKey: "go:namespace.prefixHint",
+    pathPrefix: (prefix) => prefix.trim(),
+  },
   settings: { toValues, toSettings, Fields: GoRepositoryFields },
   guide: goGuide,
 };

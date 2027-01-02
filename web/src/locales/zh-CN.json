@@ -381,7 +381,13 @@
     "approve": "批准",
     "reject": "拒绝",
     "confirmReject": "拒绝 {{prefix}} 的申请？",
-    "confirmDelete": "删除命名空间 {{prefix}}？其下的包将不再受保护，可能被上游同名包覆盖。"
+    "confirmDelete": "删除命名空间 {{prefix}}？其下的包将不再受保护，可能被上游同名包覆盖。",
+    "listTitle": "已登记的命名空间",
+    "listHint": "所有登录用户都能看到已批准的命名空间和待审批的申请，以及它们的归属组。",
+    "conflictApproved": "{{prefix}} 已登记给 {{group}} 组。请找该组代为发布，或换一个前缀。",
+    "conflictPending": "{{group}} 组已经申请了 {{prefix}}，正在等待审批。",
+    "overlapApproved": "与 {{group}} 组的 {{prefix}} 重叠。包按最长匹配的前缀归属，请先与该组确认。",
+    "overlapPending": "与 {{group}} 组待审批的 {{prefix}} 重叠。"
   },
   "tokens": {
     "title": "访问令牌",
