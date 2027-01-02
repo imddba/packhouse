@@ -13,6 +13,23 @@ describe("repositories", () => {
     expect(screen.getAllByText("Hosted").length).toBeGreaterThan(0);
   });
 
+  it("shows descriptions, recommends groups and lists my permissions", async () => {
+    db.repositories[0] = {
+      ...db.repositories[0]!,
+      description: "Team releases",
+      can_write: true,
+      can_delete: false,
+      can_admin: false,
+    };
+    renderAt("/repositories");
+    const hosted = (await screen.findByRole("link", { name: db.repositories[0]!.name })).closest("tr")!;
+    expect(within(hosted).getByText("Team releases")).toBeInTheDocument();
+    expect(within(hosted).getByText("Read · Write")).toBeInTheDocument();
+    expect(within(hosted).queryByText("Recommended for installing")).not.toBeInTheDocument();
+    const group = screen.getByRole("link", { name: "maven-public" }).closest("tr")!;
+    expect(within(group).getByText("Recommended for installing")).toBeInTheDocument();
+  });
+
   it("shows an empty state", async () => {
     db.repositories = [];
     renderAt("/repositories");

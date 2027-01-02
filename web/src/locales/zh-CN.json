@@ -158,6 +158,8 @@
     "type": "类型",
     "policy": "版本策略",
     "url": "地址",
+    "permissions": "我的权限",
+    "recommended": "推荐安装用",
     "upstreamNameCheckOff": "未开启上游同名检查"
   },
   "repositoryType": { "hosted": "本地", "proxy": "代理", "group": "聚合" },
@@ -492,6 +494,8 @@
     "passwordReset": "密码已重置",
     "enable": "启用",
     "disable": "禁用",
+    "description": "描述",
+    "descriptionHint": "仓库的用途，显示在仓库列表里，最多 500 个字符。",
     "grantsDescription": "授权按“主体 × 仓库 × 路径前缀 × 动作”组合。写入和删除都包含读取，但删除不包含写入；管理包含读取、写入和删除。带路径前缀的授权只作用于该前缀下的包，仓库级的管理操作需要不带前缀的管理授权。已批准命名空间里的包只有归属组能写入（平台管理员除外），写入授权不改变这一点。",
     "newGrant": "新建授权",
     "subjectType": "主体类型",
