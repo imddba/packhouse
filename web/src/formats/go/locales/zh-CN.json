@@ -47,13 +47,13 @@
       "netrc": "读私有仓库时，在 <code>~/.netrc</code> 里配置 Token。它以 Basic 认证发送，用户名不校验，密码填 Token。"
     },
     "publish": {
-      "intro": "<code>packhouse</code> 二进制自带发布工具。它按 go 命令的规则把模块目录打成 zip，再上传 <code>.mod</code> 和 <code>.zip</code>：",
+      "intro": "<code>packhouse</code> 二进制自带发布工具。它按 go 命令的规则把模块目录打成 zip，再上传 <code>.mod</code> 和 <code>.zip</code>。",
+      "run": "然后发布模块：",
       "items": {
         "version": "<code>--version</code> 省略时取指向 HEAD 的语义化版本 Git 标签；子目录里的模块取 <code>sub/v1.2.3</code> 形式的标签。",
         "repository": "<code>--repository</code> 也可以用环境变量 <code>PKG_GO_REPOSITORY</code> 提供。Token 从 <code>PKG_TOKEN</code> 读取，需要写权限。",
         "dir": "<code>--dir</code> 是包含 go.mod 的模块根目录。嵌套的其他模块、<code>.git</code> 和 vendor 目录不会打进去。",
-        "checks": "服务端检查 zip 的结构、模块路径与主版本后缀是否匹配，以及 go.mod 的 module 行。发布已存在的版本返回 409。",
-        "binary": "<code>packhouse</code> 二进制的下载地址请询问平台团队，也可以预装在 CI 镜像里。"
+        "checks": "服务端检查 zip 的结构、模块路径与主版本后缀是否匹配，以及 go.mod 的 module 行。发布已存在的版本返回 409。"
       },
       "namespace": "先在<namespaces>命名空间</namespaces>页面登记模块前缀，例如 <code>git.example.com/</code>。否则新模块首次发布时会查询上游，上游已有同名模块时返回 409。",
       "curl": "不用工具时，可以用 curl 上传文件。模块路径里的大写字母写成 <code>!</code> 加小写字母，例如 <code>github.com/!team/lib</code>。只上传 <code>.zip</code> 也可以，服务端从其中取出 <code>.mod</code>。"
@@ -113,5 +113,13 @@
       "list": "<code>@v/list</code> 不含伪版本。<code>@latest</code> 先取最高的正式版，没有时取最高的预发布版，再没有时取最高的伪版本。",
       "cache": "公网模块第一次被请求时从上游拉取并缓存，之后的构建从缓存读取。"
     }
+  },
+  "download": {
+    "title": "用命令行发布",
+    "hint": "packhouse go-publish 按 go 命令的规则打包模块 zip 并上传，不需要手工打包。",
+    "intro": "从本服务下载包含 go-publish 的 packhouse 程序：",
+    "available": "本服务提供的版本：",
+    "none": "本服务没有提供 packhouse 程序下载，请向平台团队索取。",
+    "publish": "然后在模块根目录执行："
   }
 }

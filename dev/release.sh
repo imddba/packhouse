@@ -23,7 +23,7 @@ snapshot() {
   require goreleaser
   step "building a snapshot package into dist/"
   goreleaser release --snapshot --clean --skip=publish,announce
-  ls -l dist/*.tar.gz dist/*checksums.txt
+  ls -l dist/*.tar.gz dist/packhouse-{linux,darwin}-* dist/*checksums.txt
 }
 
 workflow_passed() {
@@ -69,7 +69,7 @@ release() {
   git tag -a "$version" -m "Packhouse $version"
   step "building the packages into dist/"
   goreleaser release --clean --skip=publish,announce
-  ls -l dist/*.tar.gz dist/*checksums.txt
+  ls -l dist/*.tar.gz dist/packhouse-{linux,darwin}-* dist/*checksums.txt
   cat <<EOF
 
 Tagged $version and built dist/. Publish it with:

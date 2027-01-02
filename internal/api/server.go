@@ -17,6 +17,7 @@ import (
 	"example.com/packhouse/internal/auth"
 	"example.com/packhouse/internal/clientaddr"
 	"example.com/packhouse/internal/clock"
+	"example.com/packhouse/internal/downloads"
 	"example.com/packhouse/internal/engine"
 	"example.com/packhouse/internal/format"
 	"example.com/packhouse/internal/jobs"
@@ -61,6 +62,7 @@ type Server struct {
 	webhooks   *webhook.Service
 	migrations *migration.Service
 	jobs       *jobs.Service
+	downloads  *downloads.Catalog
 	clock      clock.Clock
 	log        *slog.Logger
 }
@@ -78,6 +80,7 @@ type Deps struct {
 	Webhooks   *webhook.Service
 	Migrations *migration.Service
 	Jobs       *jobs.Service
+	Downloads  *downloads.Catalog
 	Clock      clock.Clock
 	Logger     *slog.Logger
 }
@@ -85,7 +88,8 @@ type Deps struct {
 func New(d Deps) *Server {
 	return &Server{
 		cfg: d.Config, eng: d.Engine, repos: d.Repos, blobs: d.Blobs, auth: d.Auth, oidc: d.OIDC, authz: d.Authorizer,
-		audit: d.Audit, formats: d.Formats, webhooks: d.Webhooks, migrations: d.Migrations, jobs: d.Jobs, clock: d.Clock, log: d.Logger,
+		audit: d.Audit, formats: d.Formats, webhooks: d.Webhooks, migrations: d.Migrations, jobs: d.Jobs, downloads: d.Downloads,
+		clock: d.Clock, log: d.Logger,
 	}
 }
 
@@ -206,6 +210,11 @@ func (s *Server) GetSystemInfo(w http.ResponseWriter, r *http.Request) {
 	if info.LoginMethods.Oidc {
 		info.OidcDisplayName = strPtr(s.cfg.OIDCDisplayName)
 	}
+	files := []gen.Download{}
+	for _, f := range s.downloads.List() {
+		files = append(files, gen.Download{Name: f.Name, Os: f.OS, Arch: f.Arch, Size: f.Size})
+	}
+	info.Downloads = &files
 	writeJSON(w, http.StatusOK, info)
 }
 

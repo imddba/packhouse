@@ -27,6 +27,7 @@ import (
 	"example.com/packhouse/internal/auth"
 	"example.com/packhouse/internal/clientaddr"
 	"example.com/packhouse/internal/clock"
+	"example.com/packhouse/internal/downloads"
 	"example.com/packhouse/internal/engine"
 	"example.com/packhouse/internal/format"
 	"example.com/packhouse/internal/obs"
@@ -53,6 +54,7 @@ type Deps struct {
 	Formats    *format.Registry
 	Nexus      Nexus
 	Portal     fs.FS
+	Downloads  *downloads.Catalog
 	ClientAddr clientaddr.Resolver
 	Limits     Limits
 	HSTS       bool
@@ -83,6 +85,8 @@ func (s *Server) Handler() http.Handler {
 	r.Handle("/metrics", promhttp.HandlerFor(s.d.Metrics.Registry, promhttp.HandlerOpts{}))
 	r.Handle("/repository/*", http.HandlerFunc(s.repository))
 	r.Handle("/repository", http.RedirectHandler("/", http.StatusFound))
+	r.Get("/downloads/{name}", s.download)
+	r.Head("/downloads/{name}", s.download)
 	apiHandler := s.d.API.Handler()
 	r.Handle("/api/*", s.limitAPI(s.apiIdentity(apiHandler)))
 	r.Handle("/*", s.portal())
@@ -193,6 +197,8 @@ func routeKind(p string) string {
 		return "api"
 	case p == "/healthz" || p == "/readyz" || p == "/metrics":
 		return "ops"
+	case strings.HasPrefix(p, "/downloads/"):
+		return "downloads"
 	}
 	return "portal"
 }
@@ -201,6 +207,24 @@ func annotate(r *http.Request, repo, format, user string) {
 	if info, ok := r.Context().Value(routeKey{}).(*routeInfo); ok {
 		info.repo, info.format, info.user = repo, format, user
 	}
+}
+
+func (s *Server) download(w http.ResponseWriter, r *http.Request) {
+	name := chi.URLParam(r, "name")
+	f, info, err := s.d.Downloads.Open(name)
+	if err != nil {
+		if !errors.Is(err, downloads.ErrNotFound) {
+			s.d.Logger.ErrorContext(r.Context(), "open download", obs.FieldPath, name, obs.FieldError, err)
+		}
+		http.Error(w, "no such download; the platform team can add it to downloads.dir", http.StatusNotFound)
+		return
+	}
+	defer func() { _ = f.Close() }()
+	h := w.Header()
+	h.Set("Content-Type", "application/octet-stream")
+	h.Set("Content-Disposition", `attachment; filename="packhouse`+path.Ext(name)+`"`)
+	h.Set("Cache-Control", "no-cache")
+	http.ServeContent(w, r, "", info.ModTime, f)
 }
 
 func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {

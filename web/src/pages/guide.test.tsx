@@ -151,8 +151,18 @@ describe("user guide", () => {
     expect(screen.getByText(/curl -fsS/, { selector: "pre" })).toHaveTextContent(
       "http://localhost:8080/repository/go-hosted/git.example.com/team/lib/@v/v1.2.3.mod",
     );
+    expect(await screen.findByText(/curl -fLo packhouse/, { selector: "pre" })).toHaveTextContent(
+      "http://localhost/downloads/packhouse-$(go env GOOS)-$(go env GOARCH)",
+    );
     expect(sectionIds(container)).toContain("metadata");
     expect(screen.getByRole("cell", { name: "1.21" })).toBeInTheDocument();
+  });
+
+  it("asks the platform team for the binary when the server offers no download", async () => {
+    db.systemInfo = { ...db.systemInfo, downloads: [] };
+    renderAt("/guide/go");
+    expect(await screen.findByText(/offers no build of the packhouse binary/)).toBeInTheDocument();
+    expect(screen.queryByText(/curl -fLo packhouse/)).not.toBeInTheDocument();
   });
 
   it("escapes upper-case letters in the Go curl snippet", async () => {

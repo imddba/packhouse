@@ -146,7 +146,7 @@ describe("npm format", () => {
     expect(screen.getByLabelText("Shield exceptions")).toHaveValue("@vendor/*");
     await user.selectOptions(shield, "off");
     await user.clear(screen.getByLabelText("Shield exceptions"));
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save repository settings" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/admin/repositories"));
     const req = db.requests.find((r) => r.method === "PUT");
     expect(req?.body).toMatchObject({ same_name_shield: false, same_name_shield_exceptions: [] });

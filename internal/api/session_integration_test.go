@@ -4,6 +4,7 @@ package api_test
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/clock"
 	"example.com/packhouse/internal/config"
+	"example.com/packhouse/internal/downloads"
 	"example.com/packhouse/internal/testkit"
 	"example.com/packhouse/internal/testkit/apptest"
 )
@@ -22,6 +24,11 @@ func TestSystemInfoIsPublic(t *testing.T) {
 		BaseURL           string   `json:"base_url"`
 		Formats           []string `json:"formats"`
 		PasswordMinLength int      `json:"password_min_length"`
+		Downloads         []struct {
+			Name string `json:"name"`
+			OS   string `json:"os"`
+			Size int64  `json:"size"`
+		} `json:"downloads"`
 	}
 	c := env.Client(t)
 	if status := c.JSON(http.MethodGet, "/api/v1/system/info", nil, &info); status != http.StatusOK {
@@ -29,6 +36,13 @@ func TestSystemInfoIsPublic(t *testing.T) {
 	}
 	if info.BaseURL != env.Config.HTTP.BaseURL || strings.Join(info.Formats, ",") != "maven,go,npm" || info.PasswordMinLength != 12 {
 		t.Fatalf("info = %+v", info)
+	}
+	if len(info.Downloads) != 1 || info.Downloads[0].Name != downloads.SelfName() || info.Downloads[0].Size == 0 {
+		t.Fatalf("downloads = %+v", info.Downloads)
+	}
+	status, _, header := c.Do(http.MethodHead, "/downloads/"+downloads.SelfName(), nil, nil)
+	if status != http.StatusOK || header.Get("Content-Length") != strconv.FormatInt(info.Downloads[0].Size, 10) {
+		t.Fatalf("download head = %d %v", status, header)
 	}
 }
 

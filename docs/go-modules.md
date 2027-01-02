@@ -22,7 +22,14 @@ machine pkg.example.com login token password pkg_xxxxxxxx
 
 发布就是把 `@v/<版本>.mod` 和 `@v/<版本>.zip` 用 HTTP PUT 传到 hosted 仓库（或指定了写入成员的 group）。服务端校验 ZIP 结构、模块路径和主版本后缀，生成 `.info`；已发布的版本再次上传返回 409。
 
-平台二进制自带发布工具，Token 需要对目标仓库有写权限：
+平台二进制自带发布工具，Token 需要对目标仓库有写权限。程序从 Packhouse 本身下载，不需要登录，也不需要访问 GitHub（ADR 0092）：
+
+```sh
+curl -fLo packhouse "https://pkg.example.com/downloads/packhouse-$(go env GOOS)-$(go env GOARCH)"
+chmod +x packhouse
+```
+
+服务总是提供与自己同平台的构建（通常是 linux/amd64）；macOS 的构建由运维放进 `downloads.dir`，门户的 Go 使用手册和上传页列出当前实例实际提供的构建。
 
 ```sh
 export PKG_TOKEN=pkg_xxxxxxxx
@@ -76,6 +83,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.27"
+      - run: curl -fsSL -o /usr/local/bin/packhouse https://pkg.example.com/downloads/packhouse-linux-amd64 && chmod +x /usr/local/bin/packhouse
       - run: go test ./...
       - run: packhouse go-publish --version "${GITHUB_REF_NAME}"
         env:

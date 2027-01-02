@@ -39,6 +39,11 @@ export function goPublishSnippet(url: string): string {
   --dir .`;
 }
 
+export function goDownloadSnippet(baseUrl: string): string {
+  return `curl -fLo packhouse "${baseUrl.replace(/\/+$/, "")}/downloads/packhouse-$(go env GOOS)-$(go env GOARCH)"
+chmod +x packhouse`;
+}
+
 export function goCurlPublishSnippet(url: string, module: string): string {
   const base = `${url.replace(/\/?$/, "/")}${escapeModulePath(module)}/@v/v1.2.3`;
   return `curl -fsS -H "Authorization: Bearer $PKG_TOKEN" -T go.mod "${base}.mod"

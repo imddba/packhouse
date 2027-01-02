@@ -52,6 +52,13 @@ describe("go format", () => {
       "--repository http://localhost:8080/repository/go-hosted/",
     );
     expect(screen.getByText(/Replace <token> with a token/)).toBeInTheDocument();
+    expect(screen.getByText(/curl -fLo packhouse/)).toHaveTextContent(
+      'curl -fLo packhouse "http://localhost/downloads/packhouse-$(go env GOOS)-$(go env GOARCH)"',
+    );
+    expect(screen.getByRole("link", { name: "packhouse-darwin-arm64" })).toHaveAttribute(
+      "href",
+      "/downloads/packhouse-darwin-arm64",
+    );
     expect(screen.queryByText(/Replace git.example.com/)).not.toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: "Upload" })).toHaveLength(2);
   });
@@ -74,6 +81,7 @@ describe("go format", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("machine localhost login token password <token>")).toBeInTheDocument();
     expect(screen.queryByText(/packhouse go-publish/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/curl -fLo packhouse/)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Upload" })).not.toBeInTheDocument();
   });
 
@@ -115,7 +123,7 @@ describe("go format", () => {
     expect(name).toHaveValue("sum.golang.org");
     await user.clear(name);
     await user.type(name, "sum.example");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save repository settings" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/admin/repositories"));
     const req = db.requests.find((r) => r.method === "PUT");
     expect(req?.body).toMatchObject({
