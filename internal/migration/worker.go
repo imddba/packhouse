@@ -18,7 +18,10 @@ const (
 	systemActor    = "system"
 )
 
-var errStopped = errors.New("migration job stopped")
+var (
+	errStopped    = errors.New("migration job stopped")
+	errRetryLater = errors.New("retry at the end of the batch")
+)
 
 func (s *Service) Run(ctx context.Context) {
 	for s.clock.Sleep(ctx, s.cfg.Interval) == nil {
@@ -47,11 +50,12 @@ func (s *Service) RunOnce(ctx context.Context) (bool, error) {
 }
 
 type run struct {
-	s       *Service
-	job     model.MigrationJob
-	client  *client
-	limit   *limiter
-	renewed time.Time
+	s        *Service
+	job      model.MigrationJob
+	client   *client
+	limit    *limiter
+	renewed  time.Time
+	retrying bool
 }
 
 func (r *run) execute(ctx context.Context) {
@@ -107,7 +111,26 @@ func (r *run) step(ctx context.Context) error {
 		return err
 	}
 	var items []model.MigrationItem
+	var later []Asset
 	for _, a := range page.Items {
+		if err := r.keepLease(ctx); err != nil {
+			return err
+		}
+		item, err := r.handle(ctx, repo, imp, target, a)
+		if errors.Is(err, errRetryLater) {
+			later = append(later, a)
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if item != nil {
+			items = append(items, *item)
+		}
+	}
+	r.retrying = true
+	defer func() { r.retrying = false }()
+	for _, a := range later {
 		if err := r.keepLease(ctx); err != nil {
 			return err
 		}
@@ -275,7 +298,9 @@ func (r *run) item(repo *model.MigrationRepo, a Asset, p string, status model.Mi
 
 func (r *run) handle(ctx context.Context, repo *model.MigrationRepo, imp engine.Importer, target engine.Repository, a Asset) (*model.MigrationItem, error) {
 	p := strings.TrimPrefix(a.Path, "/")
-	repo.Counters.Listed++
+	if !r.retrying {
+		repo.Counters.Listed++
+	}
 	if !r.job.Options.InWindow(a.Modified()) {
 		repo.Counters.OutOfWindow++
 		r.countFile(repo.Target, "out_of_window")
@@ -341,6 +366,10 @@ func (r *run) importFile(ctx context.Context, repo *model.MigrationRepo, imp eng
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, errStopped
+		}
+		if apperr.Is(err, apperr.Conflict) && !r.retrying {
+			r.s.log.InfoContext(ctx, "import deferred to the end of the batch", obs.FieldJob, r.job.ID, obs.FieldRepo, repo.Target, obs.FieldPath, p, obs.FieldError, err)
+			return nil, errRetryLater
 		}
 		if apperr.Is(err, apperr.ChecksumMismatch) {
 			r.s.log.WarnContext(ctx, "imported file failed checksum verification", obs.FieldJob, r.job.ID, obs.FieldRepo, repo.Target, obs.FieldPath, p, obs.FieldError, err)
