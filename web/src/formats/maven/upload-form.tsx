@@ -26,7 +26,14 @@ function initialRows(files: File[] | undefined, artifactId = "", version = ""): 
   return (files ?? []).map((file) => ({ id: nextId(), file, ...guessFile(file.name, artifactId, version) }));
 }
 
-export function MavenUploadForm({ repository, picker, files: chosen, prefill = {} }: UploadFormProps) {
+const NO_PREFILL = {};
+
+export function MavenUploadForm({
+  repository,
+  picker,
+  files: chosen,
+  prefill = NO_PREFILL,
+}: UploadFormProps) {
   const { t } = useTranslation("maven");
   const [files, setFiles] = useState<FileRow[]>(() =>
     initialRows(chosen, prefill.artifactId, prefill.version),
