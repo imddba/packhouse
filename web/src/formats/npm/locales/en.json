@@ -109,7 +109,7 @@
       }
     },
     "clients": {
-      "note": "npm 9 (shipped with Node 18), pnpm 8 and Yarn 1.22 or later. npm 9 hides the server's explanation for some rejected publishes; npm 10 and later show it."
+      "note": "npm 9 (shipped with Node 18), pnpm 8 and Yarn 1.22 or later. When a publish is rejected, npm 9 retries it once; Packhouse answers the retry with the original 409, so npm 9 shows the same reason as newer clients."
     },
     "errors": {
       "unauthorized": {

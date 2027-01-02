@@ -68,6 +68,7 @@
     "metadata": {
       "items": {
         "readme": "README: <code>README.md</code> (or README.markdown, README, README.txt) in the module root of the zip.",
+        "readmeLinks": "Relative links and images in the README that point to files inside the module zip (such as <code>docs/guide.md</code> or <code>img/arch.png</code>) open those files from Packhouse. References to files outside the zip keep only their text, and images must otherwise be https.",
         "license": "License: recognised from a LICENSE, LICENCE or COPYING file in the module root (Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0, GPL-2.0, GPL-3.0, LGPL-3.0); other texts leave it empty.",
         "dependencies": "Dependencies: the <code>require</code> lines of go.mod, with indirect ones marked.",
         "deprecated": "A <code>// Deprecated:</code> comment above the module line marks the module deprecated; <code>retract</code> lines in the latest version mark the listed versions as retracted.",

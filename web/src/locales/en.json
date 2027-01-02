@@ -156,7 +156,9 @@
         "items": {
           "create": "Create tokens on the <tokens>Tokens</tokens> page. The secret starts with <code>pkg_</code> and is shown only once.",
           "scopes": "Choose the scopes you need: <code>read</code> for private repositories, <code>write</code> to publish, <code>delete</code> to unpublish or delete. You can limit a token to some repositories. A token never has more access than its owner.",
+          "management": "Tokens follow their scopes on the management API (<code>/api/v1</code>) too: reading needs any scope, changes need <code>write</code> and deletions need <code>delete</code>. Administrator operations need a token with both <code>write</code> and <code>delete</code> and no repository limit.",
           "expiry": "Every token expires. Personal tokens last 90 days by default and at most 365 days; single sign-on accounts may have a lower limit. Group tokens for shared CI last 365 days.",
+          "session": "Portal logins end after 8 hours without activity and, at the latest, 7 days after you logged in (the defaults; administrators can change them). Tokens are not affected.",
           "same": "One token works for every format and client; each format page shows where the client reads it.",
           "revoke": "Revoke a token as soon as it may have leaked. Builds that use it fail immediately."
         },
@@ -185,9 +187,10 @@
         "title": "Search",
         "items": {
           "basic": "The <search>Search</search> page matches part of the package name. Exact names come first, then names that start with the term, then the rest; you can also sort by downloads.",
+          "proxy": "Search covers packages published to hosted repositories, also when you pick a group. Packages only cached by a proxy repository are not indexed yet; open the proxy repository on the <repositories>Repositories</repositories> page to browse them.",
           "prefixes": "<code>g:com.company</code> filters by namespace (Maven groupId or npm scope), <code>a:lib</code> by the name after the namespace, and <code>@scope/name</code> searches within an npm scope.",
           "checksum": "Paste a SHA-256, SHA-1 or MD5 checksum to find which package a file belongs to.",
-          "access": "Results only include repositories you can read."
+          "access": "Results only include packages you can read; with a permission limited to a path, only the packages under that path."
         }
       },
       "readme": {

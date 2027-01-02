@@ -152,7 +152,9 @@
         "items": {
           "create": "在<tokens>访问令牌</tokens>页面创建 Token。密钥以 <code>pkg_</code> 开头，只在创建时显示一次。",
           "scopes": "按需选择权限：<code>read</code> 读私有仓库，<code>write</code> 发布，<code>delete</code> 撤销或删除。可以把 Token 限定在部分仓库。Token 的权限不会超过它的所有者。",
+          "management": "Token 调用管理接口（<code>/api/v1</code>）时同样受权限限制：读取需要任一权限，修改需要 <code>write</code>，删除需要 <code>delete</code>。管理员操作需要同时有 <code>write</code> 和 <code>delete</code>、且没有限定仓库的 Token。",
           "expiry": "每个 Token 都有有效期。个人 Token 默认 90 天，最长 365 天；单点登录账号的上限可能更短。供共享 CI 使用的组 Token 为 365 天。",
+          "session": "门户登录在 8 小时无操作后失效，最长在登录 7 天后失效（默认值，管理员可以调整）。Token 不受影响。",
           "same": "同一个 Token 可用于所有格式和客户端，各格式页面写明客户端从哪里读取它。",
           "revoke": "Token 可能泄露时立即吊销，使用它的构建会马上失败。"
         },
@@ -181,9 +183,10 @@
         "title": "搜索",
         "items": {
           "basic": "<search>搜索</search>页面按包名的一部分匹配。完整匹配排在最前，其次是以搜索词开头的，然后是其他；也可以按下载数排序。",
+          "proxy": "搜索范围是发布到 hosted 仓库的包，选择组仓库时也一样。只被 proxy 仓库缓存过的包暂不进搜索，请在<repositories>仓库</repositories>页打开对应的 proxy 仓库浏览。",
           "prefixes": "<code>g:com.company</code> 按命名空间过滤（Maven 的 groupId 或 npm 的 scope），<code>a:lib</code> 按命名空间之后的名称过滤，<code>@scope/name</code> 在某个 npm scope 内搜索。",
           "checksum": "粘贴 SHA-256、SHA-1 或 MD5 校验和，可以查到文件属于哪个包。",
-          "access": "结果只包含你有读权限的仓库。"
+          "access": "结果只包含你有读权限的包；权限限定在某个路径时，只包含该路径下的包。"
         }
       },
       "readme": {
