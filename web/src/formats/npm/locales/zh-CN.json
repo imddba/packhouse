@@ -37,6 +37,7 @@
   },
   "guide": {
     "summary": "在 .npmrc 里把 group 设为 registry 并配置 _authToken，用 npm publish 发布到已登记的 scope。",
+    "credentials": ".npmrc 里的 _authToken",
     "install": {
       "intro": "在项目或用户目录的 <code>.npmrc</code> 里加这几行：",
       "items": {

@@ -35,6 +35,7 @@
   },
   "guide": {
     "summary": "设置 GOPROXY 和 GONOSUMDB，读私有仓库时在 .netrc 里配置 Token，用 packhouse go-publish 发布。",
+    "credentials": "Go 命令使用的 .netrc",
     "install": {
       "intro": "<code>GOPROXY</code> 指向 group，<code>GONOSUMDB</code> 填内部模块的前缀。下面的前缀取自 hosted 成员允许的模块名。",
       "items": {

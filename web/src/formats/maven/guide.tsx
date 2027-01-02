@@ -90,6 +90,7 @@ function Notes() {
 
 export const mavenGuide: FormatGuide = {
   summaryKey: "maven:guide.summary",
+  credentials: { section: "install", labelKey: "maven:guide.credentials" },
   defaults: { install: "maven-public", publish: "maven-releases" },
   sections: [
     { id: "install", titleKey: "guide.sections.install", Body: Install },

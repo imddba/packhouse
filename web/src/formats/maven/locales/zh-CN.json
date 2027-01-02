@@ -34,6 +34,7 @@
   },
   "guide": {
     "summary": "在 settings.xml 里配置镜像来解析依赖，用 mvn deploy 发布；正式版和快照版放在不同的 hosted 仓库。",
+    "credentials": "Maven settings.xml 里的 <server>",
     "install": {
       "intro": "在 <code>~/.m2/settings.xml</code> 里加一个镜像和一个带 Token 的 server。镜像让所有依赖和插件请求都经过 Packhouse。",
       "items": {

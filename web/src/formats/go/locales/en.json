@@ -35,6 +35,7 @@
   },
   "guide": {
     "summary": "Set GOPROXY and GONOSUMDB, keep a token in .netrc for private repositories, and publish with packhouse go-publish.",
+    "credentials": "a .netrc entry for the Go command",
     "install": {
       "intro": "Point <code>GOPROXY</code> at the group and list the internal module prefixes in <code>GONOSUMDB</code>. The prefixes below come from the allowed module names of the hosted members.",
       "items": {
