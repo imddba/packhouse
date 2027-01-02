@@ -22,6 +22,7 @@ import (
 	"example.com/packhouse/internal/clientaddr"
 	"example.com/packhouse/internal/clock"
 	"example.com/packhouse/internal/config"
+	"example.com/packhouse/internal/downloads"
 	"example.com/packhouse/internal/engine"
 	"example.com/packhouse/internal/format"
 	"example.com/packhouse/internal/jobs"
@@ -147,6 +148,11 @@ func New(o Options) (*App, error) {
 		_ = store.Close()
 		return nil, err
 	}
+	self, err := os.Executable()
+	if err != nil {
+		o.Logger.Warn("cannot locate the running binary; /downloads serves only downloads.dir", obs.FieldError, err)
+	}
+	catalog := downloads.New(cfg.Downloads.Dir, self)
 	apiServer := api.New(api.Deps{
 		Config: api.Config{
 			BaseURL: cfg.HTTP.BaseURL, BucketPrefix: cfg.S3.BucketPrefix, AutoCreateBuckets: cfg.S3.AutoCreateBuckets,
@@ -154,7 +160,7 @@ func New(o Options) (*App, error) {
 			OIDCDisplayName: cfg.Auth.OIDC.DisplayName, EmergencyAdmin: cfg.Auth.EmergencyAdmin,
 		},
 		Engine: eng, Repos: repos, Blobs: blobs, Auth: authSvc, OIDC: oidcClient, Authorizer: authz, Audit: store, Formats: formats,
-		Webhooks: hooks, Migrations: migrations, Jobs: background, Clock: o.Clock, Logger: o.Logger,
+		Webhooks: hooks, Migrations: migrations, Jobs: background, Downloads: catalog, Clock: o.Clock, Logger: o.Logger,
 	})
 	portal := o.Portal
 	if portal == nil {
@@ -166,7 +172,7 @@ func New(o Options) (*App, error) {
 	}
 	srv := server.New(server.Deps{
 		Logger: o.Logger, Metrics: metrics, Clock: o.Clock, Repos: repos, Blobs: blobs, DB: store, Auth: authSvc,
-		API: apiServer, Formats: formats, Nexus: eng, Portal: portal, ClientAddr: network.resolver, Limits: network.limits,
+		API: apiServer, Formats: formats, Nexus: eng, Portal: portal, Downloads: catalog, ClientAddr: network.resolver, Limits: network.limits,
 		HSTS: strings.HasPrefix(cfg.HTTP.BaseURL, "https://"),
 	})
 	return &App{

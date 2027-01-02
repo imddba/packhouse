@@ -6,6 +6,7 @@ import { useRepositories } from "@/features/repositories";
 import { useSession } from "@/features/session";
 import type { SetupPanelProps } from "@/formats/types";
 
+import { GoDownload } from "./download";
 import { goEnvSnippet, goPublishSnippet, internalPrefixes, netrcSnippet } from "./module";
 
 export function GoSetup({ repo, canPublish }: SetupPanelProps) {
@@ -44,6 +45,7 @@ export function GoSetup({ repo, canPublish }: SetupPanelProps) {
         {canPublish ? (
           <>
             <p className="text-sm">{t("setup.publish")}</p>
+            <GoDownload />
             <CodeBlock code={goPublishSnippet(repo.url)} />
           </>
         ) : null}

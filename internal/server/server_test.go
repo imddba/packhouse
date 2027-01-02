@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -19,6 +21,7 @@ import (
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/auth"
 	"example.com/packhouse/internal/clock"
+	"example.com/packhouse/internal/downloads"
 	"example.com/packhouse/internal/engine"
 	"example.com/packhouse/internal/format"
 	"example.com/packhouse/internal/model"
@@ -475,6 +478,7 @@ func TestRouteKind(t *testing.T) {
 		"/":                            "portal",
 		"/repository":                  "portal",
 		"/healthz/extra":               "portal",
+		"/downloads/packhouse-a-b":     "downloads",
 	}
 	for p, want := range cases {
 		if got := routeKind(p); got != want {
@@ -609,5 +613,39 @@ func TestSessionUsableOnRepositoryEndpoints(t *testing.T) {
 		if got := sessionUsable(r, c.id); got != c.want {
 			t.Errorf("%s header=%v pending=%v: got %v", c.method, c.header, c.id.User.MustChangePassword, got)
 		}
+	}
+}
+
+func TestDownloadsServeTheRunningBinary(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, fakePinger{}, testPortal())
+	if w := h.do(http.MethodGet, "/downloads/"+downloads.SelfName()); w.Code != http.StatusNotFound {
+		t.Fatalf("without catalog = %d", w.Code)
+	}
+	self := filepath.Join(t.TempDir(), "packhouse")
+	if err := os.WriteFile(self, []byte("binary"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "packhouse-windows-amd64.exe"), []byte("exe"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.srv.d.Downloads = downloads.New(dir, self)
+	w := h.do(http.MethodGet, "/downloads/"+downloads.SelfName())
+	if w.Code != http.StatusOK || w.Body.String() != "binary" {
+		t.Fatalf("download = %d %q", w.Code, w.Body.String())
+	}
+	if got := w.Header().Get("Content-Disposition"); got != `attachment; filename="packhouse"` {
+		t.Fatalf("disposition = %q", got)
+	}
+	if w.Header().Get("Content-Type") != "application/octet-stream" || w.Header().Get("Content-Security-Policy") != APICSP {
+		t.Fatalf("headers = %v", w.Header())
+	}
+	w = h.do(http.MethodHead, "/downloads/packhouse-windows-amd64.exe")
+	if w.Code != http.StatusOK || w.Header().Get("Content-Length") != "3" || w.Header().Get("Content-Disposition") != `attachment; filename="packhouse.exe"` {
+		t.Fatalf("head = %d %v", w.Code, w.Header())
+	}
+	if w := h.do(http.MethodGet, "/downloads/packhouse-plan9-amd64"); w.Code != http.StatusNotFound {
+		t.Fatalf("unknown = %d", w.Code)
 	}
 }

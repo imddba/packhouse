@@ -5,16 +5,26 @@ import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
+import { CodeBlock } from "@/components/copy-button";
 import { Field } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { UploadFooter } from "@/components/upload-done";
+import { useRepositories } from "@/features/repositories";
 import { usePortalUpload } from "@/features/upload";
 import type { UploadFormProps } from "@/formats/types";
 import { formatBytes } from "@/lib/utils";
 
-import { GO_MODULE, GO_VERSION, parseGoModModule, readZipPrefix, versionFromZipName } from "./module";
+import { GoDownload } from "./download";
+import {
+  GO_MODULE,
+  GO_VERSION,
+  goPublishSnippet,
+  parseGoModModule,
+  readZipPrefix,
+  versionFromZipName,
+} from "./module";
 import { buildGoForm } from "./upload";
 
 function FilePicker({
@@ -76,6 +86,7 @@ export function GoUploadForm({ repository, picker }: UploadFormProps) {
   const [zip, setZip] = useState<File>();
   const [mod, setMod] = useState<File>();
   const [missingZip, setMissingZip] = useState(false);
+  const url = useRepositories().data?.find((r) => r.name === repository)?.url;
   const state = usePortalUpload(repository, () => {
     setZip(undefined);
     setMod(undefined);
@@ -157,6 +168,21 @@ export function GoUploadForm({ repository, picker }: UploadFormProps) {
             onChoose={(f) => void chooseMod(f)}
             onRemove={() => setMod(undefined)}
           />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("download.title")}</CardTitle>
+          <CardDescription>{t("download.hint")}</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-3">
+          <GoDownload />
+          {url ? (
+            <>
+              <p className="text-sm">{t("download.publish")}</p>
+              <CodeBlock code={goPublishSnippet(url)} />
+            </>
+          ) : null}
         </CardContent>
       </Card>
       <UploadFooter state={state} query={form.getValues("module")} />

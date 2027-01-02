@@ -1223,6 +1223,18 @@ export interface components {
             login_methods: components["schemas"]["LoginMethods"];
             /** @description Name of the identity provider for the login button; present when single sign-on is on. */
             oidc_display_name?: string;
+            /** @description Builds of the packhouse binary served under /downloads/<name>, used by go-publish. The build of the running server is always listed; others come from downloads.dir. */
+            downloads?: components["schemas"]["Download"][];
+        };
+        Download: {
+            /** @description File name under /downloads/ */
+            name: string;
+            /** @description GOOS of the build. */
+            os: string;
+            /** @description GOARCH of the build. */
+            arch: string;
+            /** Format: int64 */
+            size: number;
         };
         /** @enum {string} */
         RepositoryType: "hosted" | "proxy" | "group";

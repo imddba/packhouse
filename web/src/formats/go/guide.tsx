@@ -3,6 +3,7 @@ import { Callout, ClientVersions, GuideList, GuideTerms, GuideText } from "@/com
 import { useSession } from "@/features/session";
 import type { FormatGuide, GuideProps } from "@/formats/types";
 
+import { GoDownload } from "./download";
 import {
   goCurlPublishSnippet,
   goEnvSnippet,
@@ -32,6 +33,8 @@ function Publish({ publish, repositories }: GuideProps) {
   return (
     <>
       <GuideText k="go:guide.publish.intro" />
+      <GoDownload />
+      <GuideText k="go:guide.publish.run" />
       <CodeBlock code={goPublishSnippet(publish.url)} />
       <GuideList k="go:guide.publish.items" />
       <Callout>

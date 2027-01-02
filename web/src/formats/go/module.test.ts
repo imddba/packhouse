@@ -4,6 +4,7 @@ import { zipWithEntry } from "@/test/zip";
 import {
   GO_MODULE,
   GO_VERSION,
+  goDownloadSnippet,
   goEnvSnippet,
   goGetSnippet,
   goPublishSnippet,
@@ -46,6 +47,9 @@ describe("gomod", () => {
     );
     expect(goPublishSnippet("http://h/repository/go-hosted/")).toBe(
       "PKG_TOKEN=<token> packhouse go-publish \\\n  --repository http://h/repository/go-hosted/ \\\n  --version v1.2.3 \\\n  --dir .",
+    );
+    expect(goDownloadSnippet("https://pkg.example.com/")).toBe(
+      'curl -fLo packhouse "https://pkg.example.com/downloads/packhouse-$(go env GOOS)-$(go env GOARCH)"\nchmod +x packhouse',
     );
     expect(goGetSnippet("git.example.com/team/lib", "v1.2.3")).toBe("go get git.example.com/team/lib@v1.2.3");
   });

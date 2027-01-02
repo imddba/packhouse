@@ -79,6 +79,9 @@ describe("go upload form", () => {
     expect(seen.form?.get("mod")).toBe("go.mod");
     await user.click(screen.getByRole("button", { name: "Remove go.mod" }));
     expect(screen.getByLabelText("go.mod (optional)")).toBeInTheDocument();
+    expect(screen.getByText("Publish from the command line")).toBeInTheDocument();
+    expect(screen.getByText(/packhouse go-publish \\/)).toHaveTextContent("/repository/go-hosted/");
+    expect(screen.getByText(/curl -fLo packhouse/)).toBeInTheDocument();
   });
 
   it("validates Go module path, version and zip", async () => {

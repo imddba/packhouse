@@ -183,6 +183,14 @@ type RateLimit struct {
 	ExemptNetworks        []string `mapstructure:"exempt_networks"`
 }
 
+type Downloads struct {
+	Dir string `mapstructure:"dir"`
+}
+
+type Monitoring struct {
+	GrafanaURL string `mapstructure:"grafana_url"`
+}
+
 type Log struct {
 	Level  string `mapstructure:"level"`
 	Format string `mapstructure:"format"`
@@ -203,6 +211,8 @@ type Config struct {
 	Orphans   OrphanScan     `mapstructure:"orphan_scan"`
 	Scrub     Scrub          `mapstructure:"scrub"`
 	RateLimit RateLimit      `mapstructure:"rate_limit"`
+	Downloads Downloads      `mapstructure:"downloads"`
+	Monitor   Monitoring     `mapstructure:"monitoring"`
 	Log       Log            `mapstructure:"log"`
 }
 
@@ -296,6 +306,8 @@ var Fields = []Field{
 	{Key: "rate_limit.auth_failures_per_minute", Default: 30, Description: "Failed authentications (wrong password, unknown, expired or revoked token) allowed per client address and minute on the portal, the management API and the client protocol endpoints. Once exceeded, requests from that address that carry credentials get 429 until the budget refills, except tokens verified within the last 30 seconds. 0 switches this limit off."},
 	{Key: "rate_limit.token_api_per_minute", Default: 60, Description: "Token management requests (list, create, revoke) allowed per client address and minute. 0 switches this limit off."},
 	{Key: "rate_limit.exempt_networks", Default: []string{}, Description: "Addresses or CIDR ranges (comma-separated in the environment variable) never rate limited, such as the NAT address shared by many build agents."},
+	{Key: "downloads.dir", Default: "", Description: "Directory with more builds of the packhouse binary for go-publish users, named packhouse-<os>-<arch> (packhouse-windows-<arch>.exe on Windows), such as the darwin and linux files of a release. They are served under /downloads/ next to the build of the running server, which is always available. Empty serves only the running build."},
+	{Key: "monitoring.grafana_url", Default: "", Description: "Base URL of the Grafana instance with the Packhouse dashboards. When set, the admin overview page links to them. Empty hides the links."},
 	{Key: "log.level", Default: "info", Description: "Log level: debug, info, warn or error."},
 	{Key: "log.format", Default: "json", Description: "Log format: json or text."},
 }

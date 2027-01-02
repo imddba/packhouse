@@ -1440,6 +1440,18 @@ components:
         oidc_display_name:
           type: string
           description: Name of the identity provider for the login button; present when single sign-on is on.
+        downloads:
+          type: array
+          description: Builds of the packhouse binary served under /downloads/<name>, used by go-publish. The build of the running server is always listed; others come from downloads.dir.
+          items: { $ref: "#/components/schemas/Download" }
+    Download:
+      type: object
+      required: [name, os, arch, size]
+      properties:
+        name: { type: string, description: File name under /downloads/, such as packhouse-linux-amd64. }
+        os: { type: string, description: GOOS of the build. }
+        arch: { type: string, description: GOARCH of the build. }
+        size: { type: integer, format: int64 }
     RepositoryType:
       type: string
       enum: [hosted, proxy, group]

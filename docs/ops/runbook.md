@@ -174,7 +174,11 @@
 - 同一 NAT 出口的构建机被误伤：把出口加入 `rate_limit.exempt_networks`，或找出使用错误 Token 的客户端。
 - 30 秒内验证过的 Token 不受认证失败限流影响；被限流的地址上，新的 Token 和登录要等 `Retry-After` 秒。
 
-### 4.4 已知限制和后续事项
+### 4.4 分发 `packhouse` 程序
+
+Go 用户用 `packhouse go-publish` 发布模块，程序从 `/downloads/packhouse-<os>-<arch>` 下载，不需要登录（ADR 0092）。正在运行的程序总是可以下载；其他平台的构建（Release 附带的 `packhouse-darwin-amd64`、`packhouse-darwin-arm64` 等）放进 `downloads.dir` 指定的目录，每台副本都要放，升级时与服务一起替换。放入后不用重启，`GET /api/v1/system/info` 的 `downloads` 和门户 Go 使用手册会列出它们。
+
+### 4.5 已知限制和后续事项
 
 - `restore-metadata` 恢复的是导出时刻（每天一次）的配置，之后的变更需要人工补上；密码、上游凭据和 webhook 密钥不在导出里（2.3）。
 - 限流状态在每台内存里，重启后清零。

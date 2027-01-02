@@ -490,6 +490,10 @@ function initial(): Db {
       commit: "abc",
       base_url: "http://localhost",
       formats: ["maven", "go"],
+      downloads: [
+        { name: "packhouse-darwin-arm64", os: "darwin", arch: "arm64", size: 41943040 },
+        { name: "packhouse-linux-amd64", os: "linux", arch: "amd64", size: 44040192 },
+      ],
       password_min_length: 12,
       login_methods: { local: true, oidc: false },
     },

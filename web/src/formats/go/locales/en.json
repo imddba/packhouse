@@ -47,13 +47,13 @@
       "netrc": "For private repositories, put a token in <code>~/.netrc</code>. It is sent with Basic authentication; the login is ignored and the password is the token."
     },
     "publish": {
-      "intro": "The <code>packhouse</code> binary contains the publishing tool. It zips the module directory with the rules of the go command and uploads the <code>.mod</code> and <code>.zip</code> files:",
+      "intro": "The <code>packhouse</code> binary contains the publishing tool. It zips the module directory with the rules of the go command and uploads the <code>.mod</code> and <code>.zip</code> files.",
+      "run": "Then publish the module:",
       "items": {
         "version": "<code>--version</code> defaults to the semver Git tag that points at HEAD; a module in a subdirectory uses tags like <code>sub/v1.2.3</code>.",
         "repository": "<code>--repository</code> can also come from <code>PKG_GO_REPOSITORY</code>. The token is read from <code>PKG_TOKEN</code> and needs write access.",
         "dir": "<code>--dir</code> is the module root containing go.mod. Nested modules, <code>.git</code> and vendor directories are left out.",
-        "checks": "The server checks the zip layout, the module path against its major version suffix and the module line of go.mod. Publishing an existing version returns 409.",
-        "binary": "Ask the platform team where to download the <code>packhouse</code> binary, or install it in your CI image."
+        "checks": "The server checks the zip layout, the module path against its major version suffix and the module line of go.mod. Publishing an existing version returns 409."
       },
       "namespace": "Register the module prefix, such as <code>git.example.com/</code>, on the <namespaces>Namespaces</namespaces> page first. Otherwise the first publish of a new module asks the upstream and fails with 409 if the module exists there.",
       "curl": "Without the tool, PUT the files with curl. Upper-case letters in the module path are written as <code>!</code> plus the lower-case letter, for example <code>github.com/!team/lib</code>. Uploading only the <code>.zip</code> also works; the <code>.mod</code> is then taken from it."
@@ -113,5 +113,13 @@
       "list": "<code>@v/list</code> leaves out pseudo-versions. <code>@latest</code> picks the highest release, else the highest pre-release, else the highest pseudo-version.",
       "cache": "A public module is fetched from the upstream and cached the first time anyone asks for it; later builds are served from the cache."
     }
+  },
+  "download": {
+    "title": "Publish from the command line",
+    "hint": "packhouse go-publish builds the module zip with the rules of the go command and uploads it, so you do not have to build the zip by hand.",
+    "intro": "Download the packhouse binary, which contains go-publish, from this server:",
+    "available": "Builds on this server:",
+    "none": "This server offers no build of the packhouse binary for download; ask the platform team for it.",
+    "publish": "Then run it in the module root:"
   }
 }
