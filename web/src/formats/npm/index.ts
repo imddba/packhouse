@@ -4,6 +4,7 @@ import { npmGuide } from "./guide";
 import { NpmRepositoryFields, toSettings, toValues } from "./settings";
 import { NpmSetup } from "./setup";
 import { usageSnippets } from "./snippets";
+import { npmDetection } from "./upload";
 import { NpmUploadForm } from "./upload-form";
 
 export const npm: FormatDescriptor = {
@@ -13,6 +14,7 @@ export const npm: FormatDescriptor = {
   allowedNamesHintKey: "npm:allowedNamesHint",
   SetupPanel: NpmSetup,
   UploadForm: NpmUploadForm,
+  uploadDetection: npmDetection,
   usageSnippets,
   namespace: {
     placeholder: "@company",

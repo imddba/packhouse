@@ -12,6 +12,7 @@
   "upload": {
     "module": "Module",
     "modulePath": "Module path",
+    "version": "Version",
     "versionHint": "Canonical semantic version, e.g. v1.2.3 or v1.2.3-rc.1.",
     "invalidModule": "Not a valid module path",
     "invalidVersion": "Use a semantic version starting with v, e.g. v1.2.3",
@@ -61,7 +62,7 @@
     },
     "upload": {
       "items": {
-        "where": "On the <upload>Upload</upload> page pick a Go hosted repository and add the module zip; the module path and version are read from it.",
+        "where": "On the <upload>Upload</upload> page, pick the module zip first (go.mod too if you have it); the page detects Go and lists the hosted repositories you can upload to. The module path and version are read from the zip.",
         "layout": "Every entry in the zip must start with <code>module@version/</code>. The go.mod field is optional; without it the go.mod inside the zip is used.",
         "cli": "Building the zip by hand is error-prone; <code>packhouse go-publish</code> builds and uploads the same zip in one step."
       }

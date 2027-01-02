@@ -5,7 +5,7 @@ import { captureUpload } from "@/test/multipart";
 import { renderAt } from "@/test/render";
 import { asset } from "@/test/server";
 
-import { buildMavenForm, guessFile } from "./upload";
+import { buildMavenForm, guessFile, parsePom } from "./upload";
 
 const uploaded = {
   repository: "maven-releases",
@@ -30,6 +30,12 @@ describe("maven upload form", () => {
     expect(guessFile("lib-1.0.pom", "lib", "1.0")).toEqual({ classifier: "", extension: "pom" });
     expect(guessFile("dist.tar.gz", "", "")).toEqual({ classifier: "", extension: "tar.gz" });
     expect(guessFile("README", "lib", "1.0")).toEqual({ classifier: "", extension: "" });
+    expect(
+      parsePom(
+        "<project><parent><groupId>p.g</groupId><version>7</version></parent><artifactId>a</artifactId><packaging>war</packaging><dependencies><dependency><groupId>x</groupId><version>9</version></dependency></dependencies></project>",
+      ),
+    ).toEqual({ groupId: "p.g", artifactId: "a", version: "7", packaging: "war" });
+    expect(parsePom("not xml")).toEqual({});
   });
 
   it("builds the multipart form", () => {
@@ -54,7 +60,7 @@ describe("maven upload form", () => {
 
   it("uploads files with detected classifiers and extensions", async () => {
     const seen = captureUpload(uploaded);
-    renderAt("/upload");
+    renderAt("/upload?repository=maven-releases");
     const user = userEvent.setup();
     await fillCoordinates(user);
     const files = [
@@ -68,7 +74,7 @@ describe("maven upload form", () => {
     await user.click(screen.getByRole("button", { name: "Remove notes.tar.gz" }));
     await user.click(screen.getByRole("button", { name: "Upload" }));
     expect(await screen.findByText("Uploaded 2 files to maven-releases")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "View component" })).toHaveAttribute("href", "/search?q=lib");
+    expect(screen.getByRole("link", { name: "View package" })).toHaveAttribute("href", "/search?q=lib");
     expect(seen.repo).toBe("maven-releases");
     expect(seen.header).toBe("portal");
     expect(seen.form?.get("group_id")).toBe("com.acme");
@@ -96,7 +102,7 @@ describe("maven upload form", () => {
 
   it("disables POM generation when a POM is uploaded and shows server errors", async () => {
     const seen = captureUpload(uploaded, "version 1.0.0 already exists");
-    renderAt("/upload");
+    renderAt("/upload?repository=maven-releases");
     const user = userEvent.setup();
     await fillCoordinates(user);
     await user.upload(screen.getByLabelText("Choose files"), [new File(["<project/>"], "lib-1.0.0.pom")]);

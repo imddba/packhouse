@@ -4,6 +4,7 @@ import { mavenGuide } from "./guide";
 import { MavenRepositoryFields, policyKey, toSettings, toValues, versionPolicy } from "./settings";
 import { MavenSetup } from "./setup";
 import { usageSnippets } from "./snippets";
+import { mavenDetection } from "./upload";
 import { MavenUploadForm } from "./upload-form";
 
 export const maven: FormatDescriptor = {
@@ -13,6 +14,7 @@ export const maven: FormatDescriptor = {
   allowedNamesHintKey: "maven:allowedNamesHint",
   SetupPanel: MavenSetup,
   UploadForm: MavenUploadForm,
+  uploadDetection: mavenDetection,
   acceptsUpload: (hosted) => versionPolicy(hosted) !== "snapshot",
   policyKey,
   usageSnippets,

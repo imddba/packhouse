@@ -14,10 +14,10 @@ import { formatBytes } from "@/lib/utils";
 import { NPM_TAG, packageOfPath } from "./snippets";
 import { buildNpmForm } from "./upload";
 
-export function NpmUploadForm({ repository, picker }: UploadFormProps) {
+export function NpmUploadForm({ repository, picker, files }: UploadFormProps) {
   const { t } = useTranslation("npm");
   const common = useTranslation().t;
-  const [tarball, setTarball] = useState<File>();
+  const [tarball, setTarball] = useState<File | undefined>(() => files?.find((f) => /\.tgz$/i.test(f.name)));
   const [tag, setTag] = useState("latest");
   const [missing, setMissing] = useState(false);
   const [badTag, setBadTag] = useState(false);

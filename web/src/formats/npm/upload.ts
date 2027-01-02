@@ -5,3 +5,7 @@ export function buildNpmForm(tag: string, tarball: File): FormData {
   form.append("tarball", tarball, tarball.name);
   return form;
 }
+
+export const npmDetection = {
+  matches: async (file: File) => /\.tgz$/i.test(file.name),
+};

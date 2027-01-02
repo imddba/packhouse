@@ -58,7 +58,7 @@
     },
     "upload": {
       "items": {
-        "where": "在<upload>上传</upload>页面选择正式版或混合策略的 hosted 仓库，填写 groupId、artifactId 和版本，添加文件。",
+        "where": "在<upload>上传</upload>页面先选择要上传的文件，页面识别为 Maven 后列出正式版或混合策略的 hosted 仓库。选了 POM 时坐标从 POM 读出，否则填写 groupId、artifactId 和版本。",
         "release": "门户只能上传正式版本；快照版本用 <code>mvn deploy</code> 发布。",
         "files": "主构件的分类器留空；<code>sources</code> 和 <code>javadoc</code> 是常用的分类器。扩展名从文件名识别。",
         "pom": "没有 POM 文件时，勾选“没有 POM 时自动生成”创建一个最简 POM。"

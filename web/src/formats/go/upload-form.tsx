@@ -81,10 +81,10 @@ function FilePicker({
   );
 }
 
-export function GoUploadForm({ repository, picker }: UploadFormProps) {
+export function GoUploadForm({ repository, picker, files, prefill = {} }: UploadFormProps) {
   const { t } = useTranslation("go");
-  const [zip, setZip] = useState<File>();
-  const [mod, setMod] = useState<File>();
+  const [zip, setZip] = useState<File | undefined>(() => files?.find((f) => /\.zip$/i.test(f.name)));
+  const [mod, setMod] = useState<File | undefined>(() => files?.find((f) => /\.mod$/i.test(f.name)));
   const [missingZip, setMissingZip] = useState(false);
   const url = useRepositories().data?.find((r) => r.name === repository)?.url;
   const state = usePortalUpload(repository, () => {
@@ -99,7 +99,7 @@ export function GoUploadForm({ repository, picker }: UploadFormProps) {
   type Values = z.infer<typeof schema>;
   const form = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: { module: "", version: "" },
+    defaultValues: { module: prefill.module ?? "", version: prefill.version ?? "" },
   });
   const errors = form.formState.errors;
 
@@ -142,7 +142,7 @@ export function GoUploadForm({ repository, picker }: UploadFormProps) {
           <Field label={t("upload.modulePath")} error={errors.module?.message}>
             <Input placeholder="git.example.com/team/lib" {...form.register("module")} />
           </Field>
-          <Field label="version" error={errors.version?.message} hint={t("upload.versionHint")}>
+          <Field label={t("upload.version")} error={errors.version?.message} hint={t("upload.versionHint")}>
             <Input placeholder="v1.2.3" {...form.register("version")} />
           </Field>
         </CardContent>

@@ -97,7 +97,7 @@
     },
     "upload": {
       "items": {
-        "where": "在<upload>上传</upload>页面选择 npm 的 hosted 仓库，添加 <code>npm pack</code> 生成的 tarball；包名和版本从 <code>package/package.json</code> 读出。",
+        "where": "在<upload>上传</upload>页面先选择 <code>npm pack</code> 生成的 tarball（.tgz），页面识别为 npm 后列出可上传的 hosted 仓库；包名和版本从 <code>package/package.json</code> 读出。",
         "tag": "可以填写指向这个版本的 dist-tag，默认是 <code>latest</code>。"
       }
     },

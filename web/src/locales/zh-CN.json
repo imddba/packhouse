@@ -363,16 +363,29 @@
     "size": "大小"
   },
   "upload": {
-    "title": "上传组件",
+    "title": "上传包",
+    "step1": "选择要上传的文件",
+    "step1Hint": "先选文件，Packhouse 按扩展名和内容识别格式，再列出可以上传的仓库：.jar、.pom 是 Maven，.tgz 是 npm，含 module@version/ 目录的 .zip 和 go.mod 是 Go。",
+    "chooseFiles": "选择要上传的文件",
+    "chooseOther": "重新选择文件",
+    "detected": "识别为 {{format}} 包。",
+    "undetected": "无法从文件识别格式，请在下面手动选择格式。",
+    "ambiguous": "这些文件属于不同的格式，请一次只上传一个包，或在下面手动选择格式。",
+    "format": "格式",
+    "formatHint": "一般不需要修改；识别不对时在这里手动选择。",
+    "formatAuto": "按文件识别",
+    "formatDetected": "按文件识别（{{format}}）",
+    "chooseFirst": "选择文件或格式后，这里会列出可以上传的仓库。",
+    "noTargetsOfFormat": "没有你可以上传的 {{format}} 仓库。",
     "description": "在浏览器中上传包，遵守仓库的版本策略和覆盖规则，并自动生成元数据和校验和。",
-    "noTargets": "没有可以上传的仓库。需要对某个 Maven 正式版本地仓库或 Go 本地仓库有写权限。",
+    "noTargets": "没有可以上传的仓库。需要对某个 Maven 正式版、npm 或 Go 的本地仓库有写权限。",
     "repository": "目标仓库",
     "files": "文件",
     "removeFile": "移除 {{name}}",
     "submit": "上传",
     "done_one": "已上传 {{count}} 个文件到 {{repository}}",
     "done_other": "已上传 {{count}} 个文件到 {{repository}}",
-    "viewComponent": "查看组件"
+    "viewComponent": "查看包"
   },
   "namespaceStatus": { "pending": "待审批", "approved": "已批准" },
   "namespaces": {

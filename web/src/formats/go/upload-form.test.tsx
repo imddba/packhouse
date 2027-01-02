@@ -39,12 +39,12 @@ describe("go upload form", () => {
     const zip = new File([zipWithEntry("git.example.com/team/lib@v1.2.3/go.mod")], "source.zip");
     await user.upload(screen.getByLabelText("Module zip"), zip);
     await waitFor(() => expect(screen.getByLabelText("Module path")).toHaveValue("git.example.com/team/lib"));
-    expect(screen.getByLabelText("version")).toHaveValue("v1.2.3");
+    expect(screen.getByLabelText("Version")).toHaveValue("v1.2.3");
     expect(screen.getByText("source.zip")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Upload" }));
     expect(await screen.findByText("Uploaded 2 files to go-hosted")).toBeInTheDocument();
     expect(screen.getByText("v1.2.3.zip")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "View component" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "View package" })).toHaveAttribute(
       "href",
       "/search?q=git.example.com%2Fteam%2Flib",
     );
@@ -59,10 +59,11 @@ describe("go upload form", () => {
 
   it("switches to the Go form and takes the module path from go.mod", async () => {
     const seen = captureUpload(uploaded, "version v1.2.3 already exists");
-    renderAt("/upload");
+    renderAt("/upload?repository=maven-releases");
     const user = userEvent.setup();
-    const target = await screen.findByLabelText("Target repository");
-    expect(target).toHaveValue("maven-releases");
+    expect(await screen.findByLabelText("Target repository")).toHaveValue("maven-releases");
+    await user.selectOptions(screen.getByLabelText("Format"), "go");
+    const target = screen.getByLabelText("Target repository");
     await user.selectOptions(target, "go-hosted");
     await user.type(screen.getByLabelText("Module path"), "typed.example/x");
     await user.upload(
@@ -71,7 +72,7 @@ describe("go upload form", () => {
     );
     await waitFor(() => expect(screen.getByLabelText("Module path")).toHaveValue("git.example.com/team/lib"));
     await user.upload(screen.getByLabelText("Module zip"), new File(["not a zip"], "lib@v1.2.3.zip"));
-    await waitFor(() => expect(screen.getByLabelText("version")).toHaveValue("v1.2.3"));
+    await waitFor(() => expect(screen.getByLabelText("Version")).toHaveValue("v1.2.3"));
     expect(screen.getByLabelText("Module path")).toHaveValue("git.example.com/team/lib");
     await user.click(screen.getByRole("button", { name: "Upload" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("version v1.2.3 already exists");
@@ -88,21 +89,21 @@ describe("go upload form", () => {
     renderAt("/upload?repository=go-hosted");
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText("Module path"), "bad path/");
-    await user.type(screen.getByLabelText("version"), "1.2.3");
+    await user.type(screen.getByLabelText("Version"), "1.2.3");
     await user.click(screen.getByRole("button", { name: "Upload" }));
     expect(await screen.findByText("Not a valid module path")).toBeInTheDocument();
     expect(screen.getByText("Use a semantic version starting with v, e.g. v1.2.3")).toBeInTheDocument();
     expect(screen.getByText("Choose the module zip")).toBeInTheDocument();
     await user.clear(screen.getByLabelText("Module path"));
     await user.type(screen.getByLabelText("Module path"), "git.example.com/team/lib");
-    await user.clear(screen.getByLabelText("version"));
-    await user.type(screen.getByLabelText("version"), "v1.2.3-rc.1");
+    await user.clear(screen.getByLabelText("Version"));
+    await user.type(screen.getByLabelText("Version"), "v1.2.3-rc.1");
     await user.click(screen.getByRole("button", { name: "Upload" }));
     await waitFor(() => expect(screen.queryByText("Not a valid module path")).not.toBeInTheDocument());
     expect(screen.getByText("Choose the module zip")).toBeInTheDocument();
     await user.upload(screen.getByLabelText("Module zip"), new File(["z"], "v9.9.9.zip"));
     expect(screen.queryByText("Choose the module zip")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("version")).toHaveValue("v1.2.3-rc.1");
+    expect(screen.getByLabelText("Version")).toHaveValue("v1.2.3-rc.1");
     await user.click(screen.getByRole("button", { name: "Remove v9.9.9.zip" }));
     expect(screen.getByLabelText("Module zip")).toBeInTheDocument();
   });
