@@ -2,10 +2,13 @@ package sqlstore
 
 import (
 	"context"
+	"strconv"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
 
+	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/model"
 )
 
@@ -164,24 +167,32 @@ func (s *Store) ListVersionStats(ctx context.Context, packageIDs []int64) ([]mod
 	return out, nil
 }
 
-func (s *Store) MarkVersionAssetsDeleted(ctx context.Context, versionID int64, at time.Time) ([]model.Asset, error) {
+func (s *Store) MarkVersionAssetsDeleted(ctx context.Context, versionID int64, at time.Time, by string) ([]model.Asset, error) {
+	return s.moveVersionAssets(ctx, versionID, model.AssetVisible, map[string]any{"status": string(model.AssetDeleted), "deleted_at": at, "deleted_by": by, "updated_at": at}, at)
+}
+
+func (s *Store) RestoreVersionAssets(ctx context.Context, versionID int64, at time.Time) ([]model.Asset, error) {
+	return s.moveVersionAssets(ctx, versionID, model.AssetDeleted, map[string]any{"status": string(model.AssetVisible), "deleted_at": nil, "deleted_by": "", "updated_at": at}, at)
+}
+
+func (s *Store) moveVersionAssets(ctx context.Context, versionID int64, from model.AssetStatus, changes map[string]any, at time.Time) ([]model.Asset, error) {
 	ctx, cancel := s.ctx(ctx)
 	defer cancel()
 	var out []assetRow
 	err := s.transaction(ctx, func(tx *gorm.DB) error {
 		out = nil
 		var rows []assetRow
-		if err := tx.Where("version_id = ? AND status = ?", versionID, string(model.AssetVisible)).Order("path").Find(&rows).Error; err != nil {
+		if err := tx.Where("version_id = ? AND status = ?", versionID, string(from)).Order("path").Find(&rows).Error; err != nil {
 			return translate(err, "file")
 		}
 		packages := map[int64]bool{}
 		for _, r := range rows {
-			res := tx.Model(&assetRow{}).Where("repository_id = ? AND id = ? AND status = ?", r.RepositoryID, r.ID, string(model.AssetVisible)).
-				Updates(map[string]any{"status": string(model.AssetDeleted), "deleted_at": at, "updated_at": at})
+			res := tx.Model(&assetRow{}).Where("repository_id = ? AND id = ? AND status = ?", r.RepositoryID, r.ID, string(from)).Updates(changes)
 			if res.Error != nil {
 				return translate(res.Error, "file")
 			}
 			if res.RowsAffected == 1 {
+				r.Status = changes["status"].(string)
 				out = append(out, r)
 				if r.PackageID != nil {
 					packages[*r.PackageID] = true
@@ -199,6 +210,83 @@ func (s *Store) MarkVersionAssetsDeleted(ctx context.Context, versionID int64, a
 		return nil, err
 	}
 	return assetsOf(out), nil
+}
+
+func (s *Store) ListRecycleBin(ctx context.Context, q model.RecycleBinQuery) (model.Page[model.RecycleBinEntry], error) {
+	limit := clampLimit(q.Limit, 50, 200)
+	var page model.Page[model.RecycleBinEntry]
+	if q.Repositories != nil && len(q.Repositories) == 0 {
+		return page, nil
+	}
+	ctx, cancel := s.ctx(ctx)
+	defer cancel()
+	type row struct {
+		RepositoryID int64
+		ID           int64
+		Path         string
+		Size         int64
+		PackageID    *int64
+		VersionID    *int64
+		DeletedBy    string
+		DeletedAt    *time.Time
+		Package      *string
+		Version      *string
+	}
+	query := s.db.WithContext(ctx).Table("asset a").
+		Select("a.repository_id, a.id, a.path, a.size, a.package_id, a.version_id, a.deleted_by, a.deleted_at, p.name AS package, v.version AS version").
+		Joins("LEFT JOIN package p ON p.id = a.package_id").
+		Joins("LEFT JOIN version v ON v.id = a.version_id").
+		Where("a.status = ?", string(model.AssetDeleted))
+	if q.Repositories != nil {
+		query = query.Where("a.repository_id IN ?", q.Repositories)
+	}
+	if q.PackageID != 0 {
+		query = query.Where("a.package_id = ?", q.PackageID)
+	}
+	if text := strings.ToLower(strings.TrimSpace(q.Package)); text != "" {
+		query = query.Where("p.name_lower LIKE ?"+likeEscape, likeContains(text))
+	}
+	if q.Cursor != "" {
+		at, id, err := parseRecycleCursor(q.Cursor)
+		if err != nil {
+			return page, err
+		}
+		query = query.Where("a.deleted_at < ? OR (a.deleted_at = ? AND a.id < ?)", at, at, id)
+	}
+	var rows []row
+	if err := query.Order("a.deleted_at DESC, a.id DESC").Limit(limit + 1).Scan(&rows).Error; err != nil {
+		return page, translate(err, "file")
+	}
+	if len(rows) > limit {
+		last := rows[limit-1]
+		page.NextCursor = encodeCursor(strconv.FormatInt(last.DeletedAt.UnixMicro(), 10) + "|" + strconv.FormatInt(last.ID, 10))
+		rows = rows[:limit]
+	}
+	for _, r := range rows {
+		page.Items = append(page.Items, model.RecycleBinEntry{
+			Asset: model.Asset{
+				RepositoryID: r.RepositoryID, ID: r.ID, Path: r.Path, Size: r.Size, PackageID: r.PackageID, VersionID: r.VersionID,
+				Status: model.AssetDeleted, DeletedBy: r.DeletedBy, DeletedAt: r.DeletedAt,
+			},
+			Package: deref(r.Package), Version: deref(r.Version),
+		})
+	}
+	return page, nil
+}
+
+func parseRecycleCursor(raw string) (time.Time, int64, error) {
+	invalid := apperr.New(apperr.Invalid, "invalid cursor")
+	s, err := decodeCursor(raw)
+	if err != nil {
+		return time.Time{}, 0, err
+	}
+	at, id, ok := strings.Cut(s, "|")
+	micros, err1 := strconv.ParseInt(at, 10, 64)
+	n, err2 := strconv.ParseInt(id, 10, 64)
+	if !ok || err1 != nil || err2 != nil {
+		return time.Time{}, 0, invalid
+	}
+	return time.UnixMicro(micros).UTC(), n, nil
 }
 
 func (s *Store) ExistingAssetPaths(ctx context.Context, repoID int64, paths []string) (map[string]bool, error) {

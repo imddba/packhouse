@@ -59,7 +59,7 @@ type Store interface {
 	ListStaleLatest(ctx context.Context, afterID int64, limit int) ([]model.PackageSummary, error)
 	ListVersionKeys(ctx context.Context, packageID int64) ([]model.Version, error)
 	SetLatestVersion(ctx context.Context, packageID, revision int64, version string) error
-	MarkVersionAssetsDeleted(ctx context.Context, versionID int64, at time.Time) ([]model.Asset, error)
+	MarkVersionAssetsDeleted(ctx context.Context, versionID int64, at time.Time, by string) ([]model.Asset, error)
 	ListProxyEntriesAfter(ctx context.Context, repoID, afterID int64, limit int) ([]model.ProxyEntry, error)
 	ListProxyEntriesByDownload(ctx context.Context, repoID int64, after model.DownloadCursor, limit int) ([]model.ProxyEntry, error)
 	ProxyCacheSize(ctx context.Context, repoID int64) (int64, error)

@@ -71,6 +71,7 @@ type NexusFormats interface {
 type PackageView struct {
 	LatestVersion string
 	Tags          map[string]string
+	LatestTag     bool
 }
 
 type NoticeKind string
@@ -91,6 +92,11 @@ type Details interface {
 	PackageView(pkg model.Package) PackageView
 	VersionNotice(v model.Version, latest model.VersionDetails) *Notice
 	RefreshDetails(ctx context.Context, repo model.Repository, v model.Version) error
+}
+
+type Deprecations interface {
+	Module
+	SetDeprecation(ctx context.Context, repo model.Repository, pkg model.Package, v model.Version, message, actor string) error
 }
 
 type BundledFile struct {

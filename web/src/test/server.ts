@@ -280,6 +280,7 @@ function initial(): Db {
       last_downloaded_at: now,
       updated_at: now,
       can_delete: true,
+      can_deprecate: false,
       tags: { latest: "1.0.0", next: "1.1.0-rc.1" },
       details: details("1.0.0"),
     },
@@ -843,6 +844,7 @@ const handlers = [
       assets: [asset(`com/company/demo/demo-lib/${v.version}/demo-lib-${v.version}.jar`, 21)],
       more_assets: v.version === "0.9.0",
       can_delete: true,
+      can_deprecate: false,
     });
   }),
   http.get("*/api/v1/components/:id", ({ params }) =>

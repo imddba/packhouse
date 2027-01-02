@@ -80,13 +80,36 @@ func (a *Adapter) applyDeprecations(ctx context.Context, target engine.Repositor
 			return changed, err
 		}
 		changed++
-		a.log.InfoContext(ctx, "npm version deprecation changed", obs.FieldRepo, target.Name, obs.FieldPackage, n.Full,
-			obs.FieldVersion, v.Version, obs.FieldUser, who.Name(), obs.FieldReason, msg)
+		a.deprecated(ctx, target, pkg, v, msg, who.Name())
 	}
 	if changed > 0 {
 		a.count(target, "deprecate", nil)
 	}
 	return changed, nil
+}
+
+func (a *Adapter) SetDeprecation(ctx context.Context, repo model.Repository, pkg model.Package, v model.Version, message, actor string) error {
+	current, _ := deprecation(v.Metadata)
+	if current == message && (message == "") == (v.Status != model.VersionDeprecated) {
+		return nil
+	}
+	err := a.deprecate(ctx, v, message)
+	a.count(repo, "deprecate", err)
+	if err != nil {
+		return err
+	}
+	a.deprecated(ctx, repo, pkg, v, message, actor)
+	return nil
+}
+
+func (a *Adapter) deprecated(ctx context.Context, repo engine.Repository, pkg engine.Package, v engine.Version, message, actor string) {
+	ev := engine.Event{Type: model.EventVersionDeprecated, Actor: actor, Reason: message, Package: pkg.Name, Version: v.Version}
+	if message == "" {
+		ev.Type = model.EventVersionUndeprecated
+	}
+	a.eng.NotifyVersion(ctx, repo, ev)
+	a.log.InfoContext(ctx, "npm version deprecation changed", obs.FieldRepo, repo.Name, obs.FieldPackage, pkg.Name,
+		obs.FieldVersion, v.Version, obs.FieldUser, actor, obs.FieldReason, message)
 }
 
 func (a *Adapter) deprecate(ctx context.Context, v engine.Version, msg string) error {

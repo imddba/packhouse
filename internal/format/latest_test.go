@@ -25,7 +25,7 @@ type tagged struct{ ordered }
 func (tagged) PackagePath(model.Package) string { return "" }
 
 func (tagged) PackageView(p model.Package) PackageView {
-	return PackageView{Tags: map[string]string{"latest": string(p.Metadata), "gone": "0.1"}}
+	return PackageView{Tags: map[string]string{"latest": string(p.Metadata), "gone": "0.1"}, LatestTag: true}
 }
 
 func (tagged) VersionNotice(model.Version, model.VersionDetails) *Notice { return nil }
@@ -72,8 +72,9 @@ func TestResolveVersions(t *testing.T) {
 	if latestOf(r) != "1.0" || len(r.View.Tags) != 1 {
 		t.Fatalf("tagged = %s %v", latestOf(r), r.View.Tags)
 	}
-	if got := latestOf(ResolveVersions(reg, "tagged", model.Package{Metadata: []byte("9.9")}, versions("1.0", "1.1"))); got != "1.1" {
-		t.Fatalf("latest tag on a missing version = %s", got)
+	r = ResolveVersions(reg, "tagged", model.Package{Metadata: []byte("9.9")}, versions("1.0", "1.1"))
+	if latestOf(r) != "1.1" || r.View.Tags["latest"] != "1.1" {
+		t.Fatalf("latest tag on a missing version = %s %v", latestOf(r), r.View.Tags)
 	}
 	r = ResolveVersions(reg, "plain", model.Package{}, versions("b", "a"))
 	if latestOf(r) != "b" || r.Prerelease("b") {

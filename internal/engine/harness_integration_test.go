@@ -85,11 +85,11 @@ func (s *faultStore) RemoveAssetRow(ctx context.Context, repoID, id int64) error
 	return s.Store.RemoveAssetRow(ctx, repoID, id)
 }
 
-func (s *faultStore) MarkAssetDeleted(ctx context.Context, repoID, id int64, at time.Time) error {
+func (s *faultStore) MarkAssetDeleted(ctx context.Context, repoID, id int64, at time.Time, by string) error {
 	if err := s.injected("MarkAssetDeleted"); err != nil {
 		return err
 	}
-	return s.Store.MarkAssetDeleted(ctx, repoID, id, at)
+	return s.Store.MarkAssetDeleted(ctx, repoID, id, at, by)
 }
 
 func (s *faultStore) FindProxyEntry(ctx context.Context, repoID int64, path string) (engine.ProxyEntry, error) {

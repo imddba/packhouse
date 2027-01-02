@@ -176,6 +176,7 @@ type Asset struct {
 	Status           AssetStatus
 	UploadedBy       string
 	DeletedAt        *time.Time
+	DeletedBy        string
 	LastDownloadedAt *time.Time
 	DownloadCount    int64
 	CreatedAt        time.Time
@@ -284,6 +285,20 @@ type RepositoryStats struct {
 	Files        int64
 	Bytes        int64
 	ComputedAt   time.Time
+}
+
+type RecycleBinQuery struct {
+	Repositories []int64
+	Package      string
+	PackageID    int64
+	Cursor       string
+	Limit        int
+}
+
+type RecycleBinEntry struct {
+	Asset
+	Package string
+	Version string
 }
 
 type Page[T any] struct {

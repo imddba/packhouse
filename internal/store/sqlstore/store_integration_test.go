@@ -217,7 +217,7 @@ func TestClosedStoreReturnsInternalErrors(t *testing.T) {
 			return err
 		},
 		"RemoveAssetRow":    func(ctx context.Context) error { return st.RemoveAssetRow(ctx, 1, 1) },
-		"MarkAssetDeleted":  func(ctx context.Context) error { return st.MarkAssetDeleted(ctx, 1, 1, now) },
+		"MarkAssetDeleted":  func(ctx context.Context) error { return st.MarkAssetDeleted(ctx, 1, 1, now, "tester") },
 		"RecordDownloads":   func(ctx context.Context) error { return st.RecordDownloads(ctx, []model.DownloadCount{{AssetID: 1}}) },
 		"FindPackage":       func(ctx context.Context) error { _, err := st.FindPackage(ctx, 1, "p"); return err },
 		"GetPackage":        func(ctx context.Context) error { _, err := st.GetPackage(ctx, 1); return err },

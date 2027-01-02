@@ -328,7 +328,7 @@ func (e *Engine) DeleteAsset(ctx context.Context, repo Repository, p, actor stri
 	if err != nil {
 		return Asset{}, err
 	}
-	if err := e.store.MarkAssetDeleted(ctx, repo.ID, a.ID, e.clock.Now()); err != nil {
+	if err := e.store.MarkAssetDeleted(ctx, repo.ID, a.ID, e.clock.Now(), actor); err != nil {
 		return Asset{}, err
 	}
 	e.notify(ctx, repo, e.describe(ctx, Event{Type: EventAssetDeleted, Actor: actor}, a), a)

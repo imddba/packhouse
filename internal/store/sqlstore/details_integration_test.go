@@ -177,7 +177,7 @@ func TestRepositoryStats(t *testing.T) {
 	publish(t, st, repo.ID, "g/a/1.0/a-1.0.pom", coords("g:a", "1.0"), model.Checksums{}, clk.Now())
 	b := publish(t, st, repo.ID, "g/b/1.0/b-1.0.jar", coords("g:b", "1.0"), model.Checksums{}, clk.Now())
 	gone := publish(t, st, repo.ID, "g/c/1.0/c-1.0.jar", coords("g:c", "1.0"), model.Checksums{}, clk.Now())
-	testkit.NoErr(t, st.MarkAssetDeleted(ctx, repo.ID, gone.ID, clk.Now()), "delete")
+	testkit.NoErr(t, st.MarkAssetDeleted(ctx, repo.ID, gone.ID, clk.Now(), "tester"), "delete")
 	stats, err := st.ComputeRepositoryStats(ctx, repo.ID, clk.Now())
 	testkit.NoErr(t, err, "compute")
 	if stats.Packages != 2 || stats.Files != 3 || stats.Bytes != a.Size+b.Size+int64(len("g/a/1.0/a-1.0.pom")) {

@@ -196,8 +196,8 @@ func TestAssetDeleteRestoreAndDownloads(t *testing.T) {
 
 	clk.Advance(time.Hour)
 	deletedAt := clk.Now()
-	testkit.NoErr(t, st.MarkAssetDeleted(ctx, repo.ID, a.ID, deletedAt), "delete")
-	wantCode(t, st.MarkAssetDeleted(ctx, repo.ID, a.ID, deletedAt), apperr.NotFound)
+	testkit.NoErr(t, st.MarkAssetDeleted(ctx, repo.ID, a.ID, deletedAt, "tester"), "delete")
+	wantCode(t, st.MarkAssetDeleted(ctx, repo.ID, a.ID, deletedAt, "tester"), apperr.NotFound)
 	got, err := st.GetAsset(ctx, repo.ID, a.ID)
 	testkit.NoErr(t, err, "get deleted")
 	if got.Status != model.AssetDeleted || got.DeletedAt == nil || !got.DeletedAt.Equal(deletedAt) {
@@ -221,7 +221,7 @@ func TestAssetDeleteRestoreAndDownloads(t *testing.T) {
 	if got.Status != model.AssetVisible || got.DeletedAt != nil {
 		t.Fatalf("restored: %+v", got)
 	}
-	testkit.NoErr(t, st.MarkAssetDeleted(ctx, repo.ID, plain.ID, clk.Now()), "delete plain")
+	testkit.NoErr(t, st.MarkAssetDeleted(ctx, repo.ID, plain.ID, clk.Now(), "tester"), "delete plain")
 
 	first := clk.Now()
 	testkit.NoErr(t, st.RecordDownloads(ctx, []model.DownloadCount{
@@ -260,7 +260,7 @@ func TestListDirectoryMergesDirectoriesAndFiles(t *testing.T) {
 		publish(t, st, repo.ID, p, nil, model.Checksums{}, now)
 	}
 	hidden := publish(t, st, repo.ID, "zz.txt", nil, model.Checksums{}, now)
-	testkit.NoErr(t, st.MarkAssetDeleted(ctx, repo.ID, hidden.ID, now), "delete")
+	testkit.NoErr(t, st.MarkAssetDeleted(ctx, repo.ID, hidden.ID, now, "tester"), "delete")
 	pending(t, st, repo.ID, "pending.txt", now)
 
 	var names []string
@@ -326,7 +326,7 @@ func TestSearchPackages(t *testing.T) {
 	publish(t, st, snapshots.ID, "org/alphax/1.0/alphax-1.0.jar", coords("org:alphaXlib", "1.0"), model.Checksums{}, clk.Now())
 	clk.Advance(time.Minute)
 	gone := publish(t, st, releases.ID, "org/gone/1.0/gone-1.0.jar", coords("org:gone", "1.0"), model.Checksums{}, clk.Now())
-	testkit.NoErr(t, st.MarkAssetDeleted(ctx, releases.ID, gone.ID, clk.Now()), "delete gone")
+	testkit.NoErr(t, st.MarkAssetDeleted(ctx, releases.ID, gone.ID, clk.Now(), "tester"), "delete gone")
 
 	names := func(p model.Page[model.PackageSummary]) string {
 		out := []string{}

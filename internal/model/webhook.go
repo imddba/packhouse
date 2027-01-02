@@ -9,15 +9,22 @@ import (
 type EventType string
 
 const (
-	EventAssetPublished EventType = "asset.published"
-	EventAssetDeleted   EventType = "asset.deleted"
-	EventAssetRestored  EventType = "asset.restored"
-	EventAssetPurged    EventType = "asset.purged"
-	EventVersionPurged  EventType = "version.purged"
-	EventPing           EventType = "ping"
+	EventAssetPublished      EventType = "asset.published"
+	EventAssetDeleted        EventType = "asset.deleted"
+	EventAssetRestored       EventType = "asset.restored"
+	EventAssetPurged         EventType = "asset.purged"
+	EventVersionPurged       EventType = "version.purged"
+	EventVersionDeleted      EventType = "version.deleted"
+	EventVersionRestored     EventType = "version.restored"
+	EventVersionDeprecated   EventType = "version.deprecated"
+	EventVersionUndeprecated EventType = "version.undeprecated"
+	EventPing                EventType = "ping"
 )
 
-var EventTypes = []EventType{EventAssetPublished, EventAssetDeleted, EventAssetRestored, EventAssetPurged, EventVersionPurged}
+var EventTypes = []EventType{
+	EventAssetPublished, EventAssetDeleted, EventAssetRestored, EventAssetPurged, EventVersionPurged,
+	EventVersionDeleted, EventVersionRestored, EventVersionDeprecated, EventVersionUndeprecated,
+}
 
 func ValidEventType(t EventType) bool {
 	return slices.Contains(EventTypes, t)
