@@ -230,7 +230,10 @@
     "sortRelevance": "最匹配",
     "sortDownloads": "下载最多",
     "downloads": "下载次数",
-    "groupOption": "{{name}}（组仓库）"
+    "groupOption": "{{name}}（组仓库）",
+    "scope": "搜索范围是发布到 hosted 仓库的包，经组仓库也能搜到。proxy 仓库缓存的包暂不进搜索，请到 proxy 仓库里浏览。",
+    "proxyNotIndexed": "{{name}} 是 proxy 仓库，缓存的包暂不进搜索。",
+    "browseRepository": "浏览 {{name}}"
   },
   "component": {
     "usage": "依赖声明",

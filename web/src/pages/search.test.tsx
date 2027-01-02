@@ -18,6 +18,17 @@ describe("search", () => {
     expect(router.state.location.pathname).toBe("/components/11");
   });
 
+  it("explains that proxy repositories are not indexed", async () => {
+    server.use(http.get("*/api/v1/components", () => HttpResponse.json({ items: [] })));
+    renderAt("/search?repository=maven-central");
+    expect(await screen.findByText(/maven-central is a proxy repository/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Browse maven-central" })).toHaveAttribute(
+      "href",
+      "/repositories/maven-central",
+    );
+    expect(screen.getByText(/Packages cached by proxy repositories are not indexed yet/)).toBeInTheDocument();
+  });
+
   it("searches by checksum and filters by repository, format and sort order", async () => {
     renderAt(`/search?q=${"a".repeat(64)}`);
     expect(await screen.findByRole("link", { name: "com.company.demo:demo-lib" })).toBeInTheDocument();
