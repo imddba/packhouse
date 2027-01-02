@@ -1860,6 +1860,14 @@ components:
         readme_truncated: { type: boolean, description: The README was longer than 256 KiB and only its beginning was rendered. }
         deprecated: { type: string, description: Deprecation message for the whole package declared by this version, such as a Go module deprecation comment. }
         dependencies: { type: array, items: { $ref: "#/components/schemas/Dependency" } }
+        keywords:
+          type: array
+          description: Keywords the package declares, such as npm package.json keywords; at most 50. Absent when there are none.
+          items: { type: string }
+        authors:
+          type: array
+          description: Authors the package declares, such as the npm author or maintainers and the Maven developers, as "name <email>" or just a name or email; at most 20. Absent when there are none.
+          items: { type: string }
     VersionNotice:
       type: object
       required: [kind, message]

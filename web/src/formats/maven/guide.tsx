@@ -12,7 +12,10 @@ const pomMetadata = `<description>Shared HTTP client for internal services</desc
 </licenses>
 <scm>
   <url>https://git.example.com/team/http-client</url>
-</scm>`;
+</scm>
+<developers>
+  <developer><name>Ann Lee</name><email>ann@example.com</email></developer>
+</developers>`;
 
 function isSnapshot(r: GuideProps["publish"]): boolean {
   return versionPolicy(r) === "snapshot";

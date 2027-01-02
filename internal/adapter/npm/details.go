@@ -81,11 +81,64 @@ func repositoryOf(raw json.RawMessage) (string, string) {
 	return "", ""
 }
 
+func keywordsOf(raw json.RawMessage) []string {
+	var list []string
+	if json.Unmarshal(raw, &list) == nil {
+		return list
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' })
+	}
+	return nil
+}
+
+func personName(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		if i := strings.Index(s, "("); i >= 0 {
+			s = s[:i]
+		}
+		return strings.TrimSpace(s)
+	}
+	var p struct {
+		Name  string `json:"name"`
+		Email string `json:"email"`
+	}
+	if json.Unmarshal(raw, &p) != nil {
+		return ""
+	}
+	switch {
+	case p.Name != "" && p.Email != "":
+		return p.Name + " <" + p.Email + ">"
+	case p.Name != "":
+		return p.Name
+	}
+	return p.Email
+}
+
+func authorsOf(manifest map[string]json.RawMessage) []string {
+	if a := personName(manifest["author"]); a != "" {
+		return []string{a}
+	}
+	var people []json.RawMessage
+	_ = json.Unmarshal(manifest["maintainers"], &people)
+	var out []string
+	for _, p := range people {
+		if name := personName(p); name != "" {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
 func ManifestDetails(manifest map[string]json.RawMessage, readme []byte) model.VersionDetails {
 	d := model.VersionDetails{
 		Description: stringField(manifest, "description"),
 		Homepage:    stringField(manifest, "homepage"),
 		License:     licenseName(manifest["license"]),
+		Keywords:    keywordsOf(manifest["keywords"]),
+		Authors:     authorsOf(manifest),
 	}
 	if d.License == "" {
 		d.License = licenseName(manifest["licenses"])

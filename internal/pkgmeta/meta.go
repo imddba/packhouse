@@ -14,6 +14,10 @@ const (
 	MaxLicense      = 255
 	MaxURL          = 2048
 	MaxDependencies = 500
+	MaxKeywords     = 50
+	MaxKeyword      = 64
+	MaxAuthors      = 20
+	MaxAuthor       = 255
 	maxDepField     = 512
 )
 
@@ -110,12 +114,32 @@ func Dependencies(in []model.Dependency) []model.Dependency {
 	return out
 }
 
+func Names(in []string, limit, size int) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, s := range in {
+		s = Clip(s, size)
+		key := strings.ToLower(s)
+		if s == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, s)
+		if len(out) == limit {
+			break
+		}
+	}
+	return out
+}
+
 func Normalize(d model.VersionDetails) model.VersionDetails {
 	d.Description = Clip(d.Description, MaxDescription)
 	d.License = Clip(d.License, MaxLicense)
 	d.Homepage = WebURL(d.Homepage)
 	d.RepositoryURL = WebURL(d.RepositoryURL)
 	d.Dependencies = Dependencies(d.Dependencies)
+	d.Keywords = Names(d.Keywords, MaxKeywords, MaxKeyword)
+	d.Authors = Names(d.Authors, MaxAuthors, MaxAuthor)
 	d.Deprecated = Clip(d.Deprecated, MaxDescription)
 	for i := range d.Retractions {
 		d.Retractions[i].Rationale = Clip(d.Retractions[i].Rationale, MaxDescription)

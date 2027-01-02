@@ -1,6 +1,8 @@
 package maven
 
 import (
+	"archive/zip"
+	"bytes"
 	"strings"
 	"testing"
 
@@ -19,6 +21,12 @@ func TestParsePOM(t *testing.T) {
   <url>https://docs.example.com/${project.artifactId}/${project.version}</url>
   <licenses><license><name>Apache-2.0</name></license><license><name>MIT</name></license></licenses>
   <scm><connection>scm:git:git@git.example.com:acme/lib.git</connection></scm>
+  <developers>
+    <developer><id>ann</id><name>Ann Lee</name><email>ann@example.com</email></developer>
+    <developer><id>bob</id></developer>
+    <developer><email>cy@example.com</email></developer>
+    <developer><organization>Acme</organization></developer>
+  </developers>
   <properties><core.version>2.${minor}</core.version><minor>5</minor></properties>
   <dependencies>
     <dependency><groupId>${project.groupId}</groupId><artifactId>core</artifactId><version>${core.version}</version></dependency>
@@ -32,6 +40,9 @@ func TestParsePOM(t *testing.T) {
 	}
 	if d.Description != "Utilities for lib" || d.Homepage != "https://docs.example.com/lib/3.1" || d.License != "Apache-2.0, MIT" || d.RepositoryURL != "https://git.example.com/acme/lib" {
 		t.Fatalf("details = %+v", d)
+	}
+	if strings.Join(d.Authors, "|") != "Ann Lee <ann@example.com>|bob|cy@example.com" || d.Keywords != nil {
+		t.Fatalf("authors = %q, keywords = %q", d.Authors, d.Keywords)
 	}
 	want := []model.Dependency{{Name: "com.acme:core", Version: "2.5"}, {Name: "org.opt:x", Scope: "provided optional"}}
 	if len(d.Dependencies) != 2 || d.Dependencies[0] != want[0] || d.Dependencies[1] != want[1] {
@@ -98,5 +109,49 @@ func TestParsePOMBoundsPropertyExpansion(t *testing.T) {
 	}
 	if !strings.Contains(d.Description, "${") {
 		t.Fatal("references beyond the budget must stay unexpanded")
+	}
+}
+
+func jarWith(t *testing.T, files map[string]string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, body := range files {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestJarReadme(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		files map[string]string
+		want  string
+	}{
+		{"root markdown wins", map[string]string{"README.txt": "txt", "readme.md": "md", "META-INF/README.md": "meta"}, "md"},
+		{"root plain before META-INF", map[string]string{"README": "plain", "META-INF/README.md": "meta"}, "plain"},
+		{"META-INF markdown", map[string]string{"META-INF/README.md": "meta", "META-INF/README.txt": "metatxt", "com/x/README.md": "nested"}, "meta"},
+		{"META-INF plain", map[string]string{"META-INF/readme": "metaplain"}, "metaplain"},
+		{"none", map[string]string{"com/x/README.md": "nested", "META-INF/MANIFEST.MF": "m"}, ""},
+	}
+	for _, tc := range cases {
+		data := jarWith(t, tc.files)
+		got, err := JarReadme(bytes.NewReader(data), int64(len(data)))
+		if err != nil || string(got) != tc.want {
+			t.Errorf("%s: readme = %q, %v, want %q", tc.name, got, err, tc.want)
+		}
+	}
+	if _, err := JarReadme(bytes.NewReader([]byte("not a jar")), 9); err == nil {
+		t.Error("a file that is not a zip has a README")
 	}
 }

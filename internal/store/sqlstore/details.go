@@ -29,6 +29,8 @@ func (versionDetailsRow) TableName() string { return "version_details" }
 
 type detailsExtra struct {
 	Dependencies []model.Dependency `json:"dependencies,omitempty"`
+	Keywords     []string           `json:"keywords,omitempty"`
+	Authors      []string           `json:"authors,omitempty"`
 	Deprecated   string             `json:"deprecated,omitempty"`
 	Retractions  []model.Retraction `json:"retractions,omitempty"`
 }
@@ -36,7 +38,7 @@ type detailsExtra struct {
 func (s *Store) SaveVersionDetails(ctx context.Context, versionID int64, d model.VersionDetails, now time.Time) error {
 	ctx, cancel := s.ctx(ctx)
 	defer cancel()
-	extra, err := json.Marshal(detailsExtra{Dependencies: d.Dependencies, Deprecated: d.Deprecated, Retractions: d.Retractions})
+	extra, err := json.Marshal(detailsExtra{Dependencies: d.Dependencies, Keywords: d.Keywords, Authors: d.Authors, Deprecated: d.Deprecated, Retractions: d.Retractions})
 	if err != nil {
 		return translate(err, "version details")
 	}
@@ -72,7 +74,7 @@ func (s *Store) GetVersionDetails(ctx context.Context, versionID int64) (model.V
 	return model.VersionDetails{
 		Description: r.Description, License: r.License, Homepage: r.Homepage, RepositoryURL: r.RepositoryURL,
 		ReadmeHTML: r.ReadmeHTML, ReadmeTruncated: r.ReadmeTruncated,
-		Dependencies: extra.Dependencies, Deprecated: extra.Deprecated, Retractions: extra.Retractions,
+		Dependencies: extra.Dependencies, Keywords: extra.Keywords, Authors: extra.Authors, Deprecated: extra.Deprecated, Retractions: extra.Retractions,
 	}, nil
 }
 

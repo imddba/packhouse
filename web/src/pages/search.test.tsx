@@ -69,6 +69,9 @@ describe("component page", () => {
     expect(homepage).toHaveAttribute("rel", "noopener noreferrer nofollow");
     expect(homepage).toHaveAttribute("target", "_blank");
     expect(screen.getByRole("link", { name: "https://git.example.com/demo/lib" })).toBeInTheDocument();
+    expect(screen.getByText("Author")).toBeInTheDocument();
+    expect(screen.getByText("Ann Lee <ann@example.com>")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "logging" })).toHaveAttribute("href", "/search?q=logging");
     const readme = screen.getByTestId("readme");
     expect(within(readme).getByRole("heading", { name: "Demo 1.0.0" })).toHaveAttribute("id", "readme-demo");
     expect(within(readme).getByRole("link", { name: "docs" })).toHaveAttribute(
@@ -118,6 +121,8 @@ describe("component page", () => {
         readme_html: "",
         homepage: "javascript:alert(1)",
         dependencies: [],
+        keywords: undefined,
+        authors: [],
       },
     };
     renderAt("/components/11");
@@ -126,6 +131,8 @@ describe("component page", () => {
     expect(screen.queryByText("Homepage")).not.toBeInTheDocument();
     expect(screen.queryByText("Distribution tags")).not.toBeInTheDocument();
     expect(screen.queryByText(/dependencies/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Keywords")).not.toBeInTheDocument();
+    expect(screen.queryByText("Author")).not.toBeInTheDocument();
   });
 
   it("shows go get for Go modules", async () => {

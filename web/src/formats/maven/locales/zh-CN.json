@@ -65,12 +65,14 @@
       }
     },
     "metadata": {
-      "intro": "Maven 仓库里没有 README，包页面显示主 POM（没有分类器的那个）里声明的内容：",
+      "intro": "包页面显示主 POM（没有分类器的那个）里声明的内容：",
       "items": {
         "description": "<code>description</code>；没有时用与 artifactId 不同的 <code>name</code>；",
         "url": "<code>url</code> 作为主页，<code>licenses</code> 取名称；",
         "scm": "<code>scm/url</code>（或 <code>scm/connection</code>）作为源码仓库；",
+        "developers": "<code>developers</code> 作为作者（取 name，没有时取 id，带上 email）；",
         "dependencies": "<code>dependencies</code>，带 scope 和 optional 标记。",
+        "readme": "README：主构件 jar 根目录或 <code>META-INF/</code> 下的 <code>README.md</code>（或 README.markdown、README、README.txt），例如放在 <code>src/main/resources/META-INF/README.md</code>。相对链接指向 <code>scm</code> 的源码仓库。没有 README 时只显示 POM 里的元数据。",
         "properties": "同一个 POM 里定义的 <code>${…}</code> 属性会被替换；只在父 POM 里定义的值不会，替换不了的地址留空。"
       }
     },

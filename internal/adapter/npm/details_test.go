@@ -100,6 +100,28 @@ func TestManifestDetails(t *testing.T) {
 	}
 }
 
+func TestManifestKeywordsAndAuthors(t *testing.T) {
+	t.Parallel()
+	d := ManifestDetails(rawManifest(t, map[string]any{
+		"keywords": []string{"http", "client"}, "author": "Ann Lee <ann@example.com> (https://ann.example.com)",
+		"maintainers": []map[string]string{{"name": "bob"}},
+	}), nil)
+	if len(d.Keywords) != 2 || d.Keywords[1] != "client" || len(d.Authors) != 1 || d.Authors[0] != "Ann Lee <ann@example.com>" {
+		t.Fatalf("details = %+v", d)
+	}
+	d = ManifestDetails(rawManifest(t, map[string]any{
+		"keywords":    "http, client  retry",
+		"maintainers": []any{map[string]string{"name": "bob", "email": "bob@example.com"}, map[string]string{"email": "cy@example.com"}, "dee", 42},
+	}), nil)
+	if strings.Join(d.Keywords, "|") != "http|client|retry" || strings.Join(d.Authors, "|") != "bob <bob@example.com>|cy@example.com|dee" {
+		t.Fatalf("details = %+v", d)
+	}
+	d = ManifestDetails(rawManifest(t, map[string]any{"keywords": 42, "author": map[string]string{"name": "Eve"}}), nil)
+	if d.Keywords != nil || len(d.Authors) != 1 || d.Authors[0] != "Eve" {
+		t.Fatalf("details = %+v", d)
+	}
+}
+
 func TestTarballReadme(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{"package/README": "plain", "package/readme.md": "markdown", "package/docs/README.md": "nested", "package/package.json": "{}"}

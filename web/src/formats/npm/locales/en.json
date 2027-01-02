@@ -105,6 +105,7 @@
       "items": {
         "readme": "README: <code>README.md</code> (or README.markdown, README, README.txt) at the top of the tarball; the manifest's <code>readme</code> field is used when the tarball has none.",
         "fields": "From package.json: <code>description</code>, <code>license</code> (string, object or array), <code>homepage</code> and <code>repository</code>, whose <code>directory</code> is used for relative README links in monorepos.",
+        "people": "<code>keywords</code> (an array, or a comma separated string) are shown on the package page; <code>author</code>, or the <code>maintainers</code> when there is no author, is shown as the authors.",
         "dependencies": "Dependencies: <code>dependencies</code>, <code>peerDependencies</code> (peer) and <code>optionalDependencies</code> (optional).",
         "tags": "The package page shows the dist-tags; deprecation messages appear on the versions."
       }
