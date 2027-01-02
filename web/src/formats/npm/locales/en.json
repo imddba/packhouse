@@ -34,5 +34,117 @@
     "npm": "npm",
     "pnpm": "pnpm",
     "yarn": "Yarn"
+  },
+  "guide": {
+    "summary": "Set the group as registry with an _authToken in .npmrc, and publish to a registered scope with npm publish.",
+    "install": {
+      "intro": "Add these lines to <code>.npmrc</code> in the project or your home directory:",
+      "items": {
+        "registryOnly": "Use only Packhouse as the registry. Do not point internal scopes at registry.npmjs.org, or internal package names leak to the internet.",
+        "authKey": "The <code>_authToken</code> line must repeat the registry URL exactly, including the trailing slash. npm fills in <code>${PKG_TOKEN}</code> from the environment.",
+        "noLogin": "<code>npm login</code>, <code>npm adduser</code> and <code>npm token</code> are not supported; tokens are managed on the <tokens>Tokens</tokens> page.",
+        "clients": "pnpm and Yarn 1 read the same .npmrc. Yarn 2 and later use <code>npmRegistryServer</code> and <code>npmAuthToken</code> in <code>.yarnrc.yml</code>; they are not part of the client tests."
+      },
+      "scoped": "To send only an internal scope through Packhouse, use a scoped registry instead. The full registry above is preferred: public packages then also come through the cache and the same-name shield.",
+      "replaceHost": "Tarball URLs in package documents use the server's configured base URL. If you reach Packhouse under another host name, for example from a container, add <code>replace-registry-host=always</code> so npm downloads tarballs from the registry host."
+    },
+    "publish": {
+      "intro": "Publish to the hosted repository, or to a group with a write member. Set <code>publishConfig</code> in package.json:",
+      "auth": "The publish URL differs from the registry, so .npmrc needs an <code>_authToken</code> line for it as well:",
+      "items": {
+        "scope": "Internal packages use a registered scope such as <code>@company</code>; register it on the <namespaces>Namespaces</namespaces> page first. A new name outside every namespace that already exists on the public registry is rejected with 409.",
+        "tag": "<code>npm publish</code> points <code>latest</code> at the new version. Publish pre-releases and versions below latest with <code>--tag</code>.",
+        "conflict": "A version cannot be published twice (409). Version numbers are never reused, even after unpublish or purge: publish a new version.",
+        "allowedScopes": "A hosted repository can restrict the allowed scopes and reject unscoped packages; the error lists the allowed scopes.",
+        "names": "New package names must be lower case.",
+        "token": "The token needs write access; <code>npm unpublish</code> also needs delete access."
+      }
+    },
+    "commands": {
+      "install": {
+        "code": "npm install, pnpm install, yarn install",
+        "text": "Supported. The group merges the versions of the hosted repository and the upstream."
+      },
+      "distTag": {
+        "code": "npm dist-tag add / rm / ls",
+        "text": "Supported. <code>latest</code> cannot be removed, only moved to another version."
+      },
+      "deprecate": {
+        "code": "npm deprecate",
+        "text": "Supported. The portal marks the version as deprecated; an empty message removes the mark."
+      },
+      "unpublish": {
+        "code": "npm unpublish pkg@1.2.3, npm unpublish pkg --force",
+        "text": "Supported with delete access; files go to the recycle bin. Tags on the removed version are deleted and <code>latest</code> moves to the highest remaining version."
+      },
+      "search": {
+        "code": "npm search",
+        "text": "Searches the internal packages of the hosted repositories, not the public registry."
+      },
+      "audit": {
+        "code": "npm audit",
+        "text": "Forwarded to the upstream registry without your token. It fails instead of reporting no vulnerabilities when the upstream is unreachable or the proxy is cache-only."
+      },
+      "whoami": {
+        "code": "npm whoami, npm ping",
+        "text": "Supported."
+      },
+      "unsupported": {
+        "code": "npm login, adduser, token, profile, owner, access, org, team, star",
+        "text": "Not supported; the server answers 405 with an explanation."
+      }
+    },
+    "upload": {
+      "items": {
+        "where": "On the <upload>Upload</upload> page pick an npm hosted repository and add a tarball made by <code>npm pack</code>; name and version are read from <code>package/package.json</code>.",
+        "tag": "Optionally enter the dist-tag to point at the uploaded version; it defaults to <code>latest</code>."
+      }
+    },
+    "metadata": {
+      "items": {
+        "readme": "README: <code>README.md</code> (or README.markdown, README, README.txt) at the top of the tarball; the manifest's <code>readme</code> field is used when the tarball has none.",
+        "fields": "From package.json: <code>description</code>, <code>license</code> (string, object or array), <code>homepage</code> and <code>repository</code>, whose <code>directory</code> is used for relative README links in monorepos.",
+        "dependencies": "Dependencies: <code>dependencies</code>, <code>peerDependencies</code> (peer) and <code>optionalDependencies</code> (optional).",
+        "tags": "The package page shows the dist-tags; deprecation messages appear on the versions."
+      }
+    },
+    "clients": {
+      "note": "npm 9 (shipped with Node 18), pnpm 8 and Yarn 1.22 or later. npm 9 hides the server's explanation for some rejected publishes; npm 10 and later show it."
+    },
+    "errors": {
+      "unauthorized": {
+        "code": "E401",
+        "text": "The <code>_authToken</code> line is missing or does not match the registry URL, or the token has expired."
+      },
+      "forbidden": {
+        "code": "E403",
+        "text": "The token has no write access, the scope is not allowed in this repository, the repository only accepts scoped packages, or the scope belongs to another group's namespace."
+      },
+      "conflict": {
+        "code": "E409 / EPUBLISHCONFLICT",
+        "text": "The version exists or existed before (publish a new version), or a new name exists on the public registry (register the scope as a namespace)."
+      },
+      "notFound": {
+        "code": "E404",
+        "text": "The package is not in the group. Once a name exists in the hosted repository, the group hides its upstream versions."
+      },
+      "method": {
+        "code": "E405",
+        "text": "The command is not supported, or the publish went to a proxy or to a group without a write member."
+      },
+      "invalid": {
+        "code": "E400",
+        "text": "Invalid package name (new names must be lower case and URL-safe), an invalid version, or a malformed publish request."
+      },
+      "upstream": {
+        "code": "E502 / E503",
+        "text": "The upstream registry failed or could not be reached, for example during <code>npm audit</code> or while checking a new name."
+      }
+    },
+    "notes": {
+      "shield": "The same-name shield is on for npm groups by default: once a name exists in the hosted repository, the group serves only its hosted versions. It lifts when all hosted versions are unpublished; administrators can add exceptions such as <code>@vendor/*</code>.",
+      "lockfile": "package-lock.json records the Packhouse tarball URLs; commit it as usual.",
+      "mirror": "If registry.npmjs.org is unreachable, an administrator can point the npm proxy at a mirror such as https://registry.npmmirror.com; <code>npm audit</code> then depends on the mirror."
+    }
   }
 }

@@ -1,4 +1,4 @@
-import { Boxes, FolderTree, KeyRound, LogIn, LogOut, Search, Shield, Upload } from "lucide-react";
+import { BookOpen, Boxes, FolderTree, KeyRound, LogIn, LogOut, Search, Shield, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 
@@ -47,6 +47,9 @@ export function Layout() {
             </NavItem>
             <NavItem to="/search" icon={<Search />}>
               {t("nav.search")}
+            </NavItem>
+            <NavItem to="/guide" icon={<BookOpen />}>
+              {t("nav.guide")}
             </NavItem>
             {session ? (
               <>

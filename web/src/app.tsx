@@ -18,6 +18,7 @@ import { AdminUsersPage } from "@/pages/admin-users";
 import { AdminWebhooksPage } from "@/pages/admin-webhooks";
 import { ComponentPage } from "@/pages/component";
 import { ComponentVersionPage } from "@/pages/component-version";
+import { FormatGuidePage, GuideOverviewPage } from "@/pages/guide";
 import { LoginPage } from "@/pages/login";
 import { NamespacesPage } from "@/pages/namespaces";
 import { PasswordPage } from "@/pages/password";
@@ -49,6 +50,8 @@ export const routes: RouteObject[] = [
       { path: "repositories", element: <RepositoriesPage /> },
       { path: "repositories/:name", element: <RepositoryPage /> },
       { path: "search", element: <SearchPage /> },
+      { path: "guide", element: <GuideOverviewPage /> },
+      { path: "guide/:format", element: <FormatGuidePage /> },
       { path: "components/:id", element: <ComponentPage /> },
       { path: "components/:id/versions/:version", element: <ComponentVersionPage /> },
       {

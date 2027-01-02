@@ -32,5 +32,85 @@
   },
   "usage": {
     "goGet": "go get"
+  },
+  "guide": {
+    "summary": "设置 GOPROXY 和 GONOSUMDB，读私有仓库时在 .netrc 里配置 Token，用 packhouse go-publish 发布。",
+    "install": {
+      "intro": "<code>GOPROXY</code> 指向 group，<code>GONOSUMDB</code> 填内部模块的前缀。下面的前缀取自 hosted 成员允许的模块名。",
+      "items": {
+        "proxyOnly": "<code>GOPROXY</code> 只填 Packhouse：不要追加 <code>,https://proxy.golang.org</code> 或 <code>,direct</code>，否则内部模块名会被发往公网。",
+        "noPrivate": "已发布到 Packhouse 的模块前缀不要放进 <code>GOPRIVATE</code> 或 <code>GONOPROXY</code>，否则 go 会绕过代理直接从 Git 拉取。只有仍直连 Git 的模块才保留在 <code>GOPRIVATE</code> 里。",
+        "sumdb": "<code>GOSUMDB</code> 保持默认。公网模块的校验库查询经 group 转发，构建环境不需要直连 sum.golang.org。",
+        "goflags": "Packhouse 不需要设置 <code>GOFLAGS</code>。",
+        "upstream": "proxy 只转发上游 GOPROXY（默认 proxy.golang.org），不会从代码仓库克隆。既没有发布到 Packhouse、上游也没有的模块无法解析。"
+      },
+      "netrc": "读私有仓库时，在 <code>~/.netrc</code> 里配置 Token。它以 Basic 认证发送，用户名不校验，密码填 Token。"
+    },
+    "publish": {
+      "intro": "<code>packhouse</code> 二进制自带发布工具。它按 go 命令的规则把模块目录打成 zip，再上传 <code>.mod</code> 和 <code>.zip</code>：",
+      "items": {
+        "version": "<code>--version</code> 省略时取指向 HEAD 的语义化版本 Git 标签；子目录里的模块取 <code>sub/v1.2.3</code> 形式的标签。",
+        "repository": "<code>--repository</code> 也可以用环境变量 <code>PKG_GO_REPOSITORY</code> 提供。Token 从 <code>PKG_TOKEN</code> 读取，需要写权限。",
+        "dir": "<code>--dir</code> 是包含 go.mod 的模块根目录。嵌套的其他模块、<code>.git</code> 和 vendor 目录不会打进去。",
+        "checks": "服务端检查 zip 的结构、模块路径与主版本后缀是否匹配，以及 go.mod 的 module 行。发布已存在的版本返回 409。",
+        "binary": "<code>packhouse</code> 二进制的下载地址请询问平台团队，也可以预装在 CI 镜像里。"
+      },
+      "namespace": "先在<namespaces>命名空间</namespaces>页面登记模块前缀，例如 <code>git.example.com/</code>。否则新模块首次发布时会查询上游，上游已有同名模块时返回 409。",
+      "curl": "不用工具时，可以用 curl 上传文件。模块路径里的大写字母写成 <code>!</code> 加小写字母，例如 <code>github.com/!team/lib</code>。只上传 <code>.zip</code> 也可以，服务端从其中取出 <code>.mod</code>。"
+    },
+    "upload": {
+      "items": {
+        "where": "在<upload>上传</upload>页面选择 Go 的 hosted 仓库并添加模块 zip，模块路径和版本从 zip 中读出。",
+        "layout": "zip 里每个条目都必须以 <code>模块@版本/</code> 开头。go.mod 可以不填，不填时使用 zip 里的 go.mod。",
+        "cli": "手工打 zip 容易出错；<code>packhouse go-publish</code> 一步完成打包和上传。"
+      }
+    },
+    "metadata": {
+      "items": {
+        "readme": "README：zip 中模块根目录下的 <code>README.md</code>（或 README.markdown、README、README.txt）。",
+        "license": "许可证：从模块根目录的 LICENSE、LICENCE 或 COPYING 文件识别（Apache-2.0、MIT、BSD-2-Clause、BSD-3-Clause、ISC、MPL-2.0、GPL-2.0、GPL-3.0、LGPL-3.0），识别不了时留空。",
+        "dependencies": "依赖：go.mod 的 <code>require</code>，间接依赖会标出。",
+        "deprecated": "module 行上方的 <code>// Deprecated:</code> 注释把模块标为已弃用；最新版本里的 <code>retract</code> 把列出的版本标为已撤回。",
+        "empty": "go.mod 没有描述、主页和源码仓库字段，这几项留空。"
+      }
+    },
+    "clients": {
+      "note": "Go 1.21 及以上版本。更老的版本协议相同，但没有经过测试。"
+    },
+    "errors": {
+      "notFound": {
+        "code": "404 / 410 Not Found",
+        "text": "hosted 成员和上游都没有这个版本，或者模块在内部命名空间里，不会去上游拉取。检查模块路径和已发布的版本。"
+      },
+      "sumdb": {
+        "code": "verifying … 403 Forbidden",
+        "text": "模块在内部命名空间里，但没有写进 <code>GONOSUMDB</code>。请加上它的前缀。"
+      },
+      "unauthorized": {
+        "code": "401 Unauthorized",
+        "text": "仓库是私有的，而 <code>~/.netrc</code> 里没有这个主机的有效 Token，或者 Token 已过期。"
+      },
+      "forbidden": {
+        "code": "403 Forbidden",
+        "text": "发布时：Token 没有写权限，或者模块属于其他组的命名空间。"
+      },
+      "conflict": {
+        "code": "409 Conflict",
+        "text": "版本已经发布过，或者新模块在上游已存在（请登记命名空间）。"
+      },
+      "invalid": {
+        "code": "400 Bad Request",
+        "text": "版本号不规范（应为 v1.2.3 形式）、模块路径与主版本不匹配、zip 无效，或者 .mod 与 zip 里的 go.mod 不一致。"
+      },
+      "unavailable": {
+        "code": "503 Service Unavailable",
+        "text": "上游 GOPROXY 不可达。"
+      }
+    },
+    "notes": {
+      "commit": ".mod 和 .zip 都上传后版本才可见。.zip 上传前可以重新上传 .mod，中断的发布直接重试即可。",
+      "list": "<code>@v/list</code> 不含伪版本。<code>@latest</code> 先取最高的正式版，没有时取最高的预发布版，再没有时取最高的伪版本。",
+      "cache": "公网模块第一次被请求时从上游拉取并缓存，之后的构建从缓存读取。"
+    }
   }
 }

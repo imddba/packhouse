@@ -5,6 +5,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 
 import type { Repository } from "@/api/client";
 import { ErrorMessage } from "@/components/error-message";
+import { GuideLink } from "@/components/guide";
 import { Empty, Loading, PageHeader } from "@/components/page";
 import { PurgeDialog } from "@/components/purge-dialog";
 import { Alert } from "@/components/ui/alert";
@@ -209,7 +210,14 @@ export function RepositoryPage() {
       />
       <div className="grid gap-6 lg:grid-cols-[1fr_24rem]">
         {repo.type === "group" ? <GroupMembers repo={repo} /> : <Browser repository={repo} />}
-        <format.SetupPanel repo={repo} canPublish={canUpload} />
+        <div className="grid min-w-0 content-start gap-3">
+          <format.SetupPanel repo={repo} canPublish={canUpload} />
+          <GuideLink
+            format={repo.format}
+            section={repo.type === "hosted" ? "publish" : "install"}
+            className="justify-self-start"
+          />
+        </div>
       </div>
     </div>
   );

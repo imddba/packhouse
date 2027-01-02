@@ -10,6 +10,7 @@
   "languages": { "zh-CN": "中文", "en": "English" },
   "nav": {
     "admin": "管理",
+    "guide": "使用手册",
     "language": "语言",
     "login": "登录",
     "logout": "退出登录",
@@ -86,6 +87,125 @@
     "updated": "上传时间",
     "groupTitle": "组成员",
     "groupHint": "group 仓库本身不存放文件，请浏览成员仓库；解析时按下面的顺序查找。"
+  },
+  "guide": {
+    "link": "使用手册",
+    "title": "使用手册",
+    "description": "怎样让客户端使用 Packhouse、怎样发布包，以及常见的坑。",
+    "navLabel": "使用手册",
+    "tocLabel": "本页内容",
+    "overviewNav": "总览",
+    "formatTitle": "{{label}} 使用手册",
+    "genericSummary": "把客户端指向仓库地址，用 Token 认证。",
+    "errorColumn": "错误",
+    "meaningColumn": "含义与处理",
+    "clientColumn": "客户端",
+    "minimumColumn": "最低版本",
+    "commandColumn": "命令",
+    "supportColumn": "支持情况",
+    "sections": {
+      "repositories": "用哪个仓库",
+      "install": "安装依赖",
+      "publish": "发布",
+      "commands": "其他命令",
+      "upload": "在门户上传",
+      "metadata": "README 与元数据",
+      "clients": "客户端最低版本",
+      "errors": "常见错误",
+      "notes": "注意事项"
+    },
+    "repositories": {
+      "intro": "选择你要用的仓库，本页的配置片段会自动填入它们的地址。",
+      "install": "安装用的仓库",
+      "publish": "发布用的仓库",
+      "none": "你看不到这种格式的任何仓库，片段里用的是默认仓库名。请向管理员确认应该用哪些仓库。",
+      "items": {
+        "install": "安装走 <strong>group</strong>：一个地址同时提供内部包和缓存的公网包，内部包名受防依赖混淆规则保护。",
+        "publish": "发布到 <strong>hosted</strong> 仓库，或发布到指定了写入成员的 group（实际写进那个 hosted 成员）。proxy 仓库不接受上传。",
+        "auth": "公开仓库不需要 Token 就能读取。发布和读取私有仓库需要在<tokens>访问令牌</tokens>页面创建的 Token。"
+      }
+    },
+    "generic": {
+      "intro": "这种格式还没有专门的使用手册。把客户端指向仓库地址：",
+      "items": {
+        "protocol": "使用客户端的原生命令；仓库在 <code>/repository/仓库名/</code> 下提供这种格式的标准协议。",
+        "token": "用<tokens>访问令牌</tokens>页面创建的 Token 认证。",
+        "overview": "Token、命名空间、版本不可变和搜索对所有格式都一样，见总览。"
+      }
+    },
+    "overview": {
+      "formats": {
+        "title": "格式",
+        "intro": "选择你的格式，查看客户端配置、发布、元数据和常见错误。"
+      },
+      "repositories": {
+        "title": "仓库类型",
+        "items": {
+          "hosted": "<strong>hosted</strong> 保存公司内部发布的包，是唯一接受上传的类型。",
+          "proxy": "<strong>proxy</strong> 从公网或内网上游拉取包并缓存，不接受上传。",
+          "group": "<strong>group</strong> 把同一格式的多个仓库合成一个地址，先查 hosted 成员再查 proxy 成员。指定了写入成员的 group 把上传交给那个 hosted 仓库；没有写入成员时上传返回 405。"
+        },
+        "tip": "安装时客户端指向 <strong>group</strong>，发布时指向 <strong>hosted</strong> 仓库。客户端地址形如 <code>/repository/仓库名/</code>，你能看到的仓库列在<repositories>仓库</repositories>页面。"
+      },
+      "tokens": {
+        "title": "访问令牌",
+        "items": {
+          "create": "在<tokens>访问令牌</tokens>页面创建 Token。密钥以 <code>pkg_</code> 开头，只在创建时显示一次。",
+          "scopes": "按需选择权限：<code>read</code> 读私有仓库，<code>write</code> 发布，<code>delete</code> 撤销或删除。可以把 Token 限定在部分仓库。Token 的权限不会超过它的所有者。",
+          "expiry": "每个 Token 都有有效期。个人 Token 默认 90 天，最长 365 天；单点登录账号的上限可能更短。供共享 CI 使用的组 Token 为 365 天。",
+          "same": "同一个 Token 可用于所有格式和客户端，各格式页面写明客户端从哪里读取它。",
+          "revoke": "Token 可能泄露时立即吊销，使用它的构建会马上失败。"
+        },
+        "warning": "不要把 Token 提交进代码仓库。从环境变量（如 <code>PKG_TOKEN</code>）或 CI 的密钥变量读取，本手册的片段都是这样写的。"
+      },
+      "namespaces": {
+        "title": "命名空间与依赖混淆",
+        "intro": "依赖混淆是指有人在公网用内部包的名字发布包。在<namespaces>命名空间</namespaces>页面登记团队的前缀，由管理员批准。各格式页面写明前缀的形式。",
+        "items": {
+          "internal": "已批准命名空间里的包名只从 hosted 仓库解析，proxy 仓库不会去上游拉取。",
+          "owner": "只有命名空间的归属组和平台管理员可以在其中发布。",
+          "upstream": "发布不在任何命名空间里的新包名时，先查询包含该 hosted 仓库的 group 的上游。上游已有同名包时返回 409，上游不可达时返回 503。登记命名空间可以避免这两种情况。",
+          "shield": "group 还可以隐藏 hosted 成员里已有包名的上游版本（同名屏蔽）。格式页面写明是否默认开启。"
+        }
+      },
+      "immutability": {
+        "title": "版本不可变与回收站",
+        "items": {
+          "immutable": "已发布的版本不能覆盖，再次发布返回 409 Conflict。出了问题请发布新版本。只有设置为允许覆盖的仓库（如 Maven 快照仓库）才接受同一版本。",
+          "delete": "删除或撤销会把文件移进回收站，客户端立即看不到。在保留期（默认 7 天）内可以请仓库管理员恢复，过期后彻底删除。",
+          "purge": "管理员可以立即清除某个文件或版本，例如误发布了密钥。清除不可撤销。",
+          "reuse": "禁止覆盖的仓库里，被清除的版本号不能再次发布，锁文件不会指向不同的内容。"
+        }
+      },
+      "search": {
+        "title": "搜索",
+        "items": {
+          "basic": "<search>搜索</search>页面按包名的一部分匹配。完整匹配排在最前，其次是以搜索词开头的，然后是其他；也可以按下载数排序。",
+          "prefixes": "<code>g:com.company</code> 按命名空间过滤（Maven 的 groupId 或 npm 的 scope），<code>a:lib</code> 按命名空间之后的名称过滤，<code>@scope/name</code> 在某个 npm scope 内搜索。",
+          "checksum": "粘贴 SHA-256、SHA-1 或 MD5 校验和，可以查到文件属于哪个包。",
+          "access": "结果只包含你有读权限的仓库。"
+        }
+      },
+      "readme": {
+        "title": "README 的显示规则",
+        "items": {
+          "when": "README 在版本发布时渲染一次。包页面显示最新版本的 README，每个版本页面显示它自己的 README。",
+          "kept": "保留：标题、段落、列表、表格、代码块、引用、链接、图片、<code>details</code> 和 <code>summary</code>。任务列表的复选框显示为 ☑ 和 ☐。",
+          "removed": "去掉：脚本、样式、iframe、表单、SVG，以及所有 <code>on*</code> 和 <code>style</code> 属性。",
+          "links": "链接只能是 http、https、mailto 或标题锚点。图片只能用 https，其他图片会被去掉。",
+          "relative": "相对链接指向源码仓库（<code>blob/HEAD/路径</code>，图片为 <code>raw/HEAD/路径</code>）。没有源码仓库地址时，相对链接只保留文字，相对路径的图片被去掉。",
+          "size": "超过 256 KiB 的 README 会被截断，页面上有提示。"
+        }
+      },
+      "help": {
+        "title": "获取帮助",
+        "items": {
+          "errors": "先看所用格式的“常见错误”一节，客户端输出的错误信息通常已经说明了原因。",
+          "rateLimit": "429 Too Many Requests 表示你的地址登录失败或使用无效 Token 的次数太多。修正凭证后，等 Retry-After 给出的时间再重试。",
+          "contact": "仍然解决不了时，联系 Packhouse 管理员，提供仓库、包名、版本、时间和完整的错误输出。不要发送你的 Token。"
+        }
+      }
+    }
   },
   "setup": {
     "title": "客户端配置",

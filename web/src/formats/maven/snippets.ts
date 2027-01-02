@@ -26,13 +26,37 @@ export function settingsSnippet(url: string, serverId = "packhouse"): string {
 }
 
 export function distributionSnippet(url: string, snapshot: boolean, serverId = "packhouse"): string {
-  const tag = snapshot ? "snapshotRepository" : "repository";
-  return `<distributionManagement>
-  <${tag}>
+  return snapshot ? deploySnippet(undefined, url, serverId) : deploySnippet(url, undefined, serverId);
+}
+
+export function deploySnippet(
+  release: string | undefined,
+  snapshot: string | undefined,
+  serverId = "packhouse",
+): string {
+  const entry = (tag: string, url: string) => `  <${tag}>
     <id>${serverId}</id>
     <url>${url}</url>
-  </${tag}>
+  </${tag}>`;
+  const entries = [
+    release ? entry("repository", release) : "",
+    snapshot ? entry("snapshotRepository", snapshot) : "",
+  ].filter(Boolean);
+  return `<distributionManagement>
+${entries.join("\n")}
 </distributionManagement>`;
+}
+
+export function gradleRepositorySnippet(url: string): string {
+  return `repositories {
+    maven {
+        url = uri("${url}")
+        credentials {
+            username = "token"
+            password = System.getenv("PKG_TOKEN")
+        }
+    }
+}`;
 }
 
 export function gradleKotlinSnippet(name: string, version: string): string {

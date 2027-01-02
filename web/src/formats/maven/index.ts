@@ -1,5 +1,6 @@
 import type { FormatDescriptor } from "@/formats/types";
 
+import { mavenGuide } from "./guide";
 import { MavenRepositoryFields, policyKey, toSettings, toValues, versionPolicy } from "./settings";
 import { MavenSetup } from "./setup";
 import { usageSnippets } from "./snippets";
@@ -17,4 +18,5 @@ export const maven: FormatDescriptor = {
   usageSnippets,
   namespace: { placeholder: "com.company.team", hintKey: "maven:namespace.prefixHint" },
   settings: { toValues, toSettings, Fields: MavenRepositoryFields },
+  guide: mavenGuide,
 };

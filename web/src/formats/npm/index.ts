@@ -1,5 +1,6 @@
 import type { FormatDescriptor } from "@/formats/types";
 
+import { npmGuide } from "./guide";
 import { NpmRepositoryFields, toSettings, toValues } from "./settings";
 import { NpmSetup } from "./setup";
 import { usageSnippets } from "./snippets";
@@ -16,4 +17,5 @@ export const npm: FormatDescriptor = {
   namespace: { placeholder: "@company", hintKey: "npm:namespace.prefixHint" },
   settings: { toValues, toSettings, Fields: NpmRepositoryFields },
   sameNameShield: true,
+  guide: npmGuide,
 };
