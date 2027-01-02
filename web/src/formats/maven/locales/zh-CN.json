@@ -31,5 +31,85 @@
     "maven": "Maven",
     "gradleKotlin": "Gradle（Kotlin）",
     "gradleGroovy": "Gradle（Groovy）"
+  },
+  "guide": {
+    "summary": "在 settings.xml 里配置镜像来解析依赖，用 mvn deploy 发布；正式版和快照版放在不同的 hosted 仓库。",
+    "install": {
+      "intro": "在 <code>~/.m2/settings.xml</code> 里加一个镜像和一个带 Token 的 server。镜像让所有依赖和插件请求都经过 Packhouse。",
+      "items": {
+        "token": "Maven 从环境变量读取 <code>PKG_TOKEN</code>。用户名不校验，Token 填在密码里。",
+        "id": "镜像、server 和 <code>distributionManagement</code> 的 <code>id</code> 必须一致，Maven 按 id 查找凭证。",
+        "mirrorOf": "<code>mirrorOf</code> 保持 <code>*</code>，不让任何请求绕过 Packhouse。",
+        "anonymous": "读公开仓库可以不配 server；读私有仓库和发布需要。"
+      },
+      "gradle": "Gradle 使用同样的地址和凭证："
+    },
+    "publish": {
+      "intro": "在 <code>pom.xml</code> 里加 <code>distributionManagement</code>，然后运行 <code>mvn deploy</code>。以 <code>-SNAPSHOT</code> 结尾的版本发到快照仓库，其他发到正式版仓库。",
+      "noSnapshot": "你看不到版本策略为快照的 hosted 仓库。发布快照需要在 <code>snapshotRepository</code> 里填一个（默认是 <code>maven-snapshots</code>）。",
+      "items": {
+        "release": "正式版仓库拒绝快照版本，并且禁止覆盖：发布已存在的版本返回 409。",
+        "snapshot": "快照仓库拒绝正式版本，同一快照版本可以反复发布新的构建。旧的快照构建由管理员配置的清理策略删除。",
+        "hosted": "发布到 hosted 仓库的地址。group 地址只写进它的写入成员，写入成员是正式版仓库时，发给它的快照会失败。",
+        "checksums": "上传的 <code>.sha1</code>、<code>.md5</code> 会与服务端计算的校验和比对，不一致时发布失败并删除文件。<code>maven-metadata.xml</code> 由服务端生成。",
+        "namespace": "在<namespaces>命名空间</namespaces>页面登记 groupId 前缀，例如 <code>com.company</code>。不在命名空间里的新 groupId:artifactId 首次发布时会查 Maven Central，那里已有同名包时返回 409。"
+      }
+    },
+    "upload": {
+      "items": {
+        "where": "在<upload>上传</upload>页面选择正式版或混合策略的 hosted 仓库，填写 groupId、artifactId 和版本，添加文件。",
+        "release": "门户只能上传正式版本；快照版本用 <code>mvn deploy</code> 发布。",
+        "files": "主构件的分类器留空；<code>sources</code> 和 <code>javadoc</code> 是常用的分类器。扩展名从文件名识别。",
+        "pom": "没有 POM 文件时，勾选“没有 POM 时自动生成”创建一个最简 POM。"
+      }
+    },
+    "metadata": {
+      "intro": "Maven 仓库里没有 README，包页面显示主 POM（没有分类器的那个）里声明的内容：",
+      "items": {
+        "description": "<code>description</code>；没有时用与 artifactId 不同的 <code>name</code>；",
+        "url": "<code>url</code> 作为主页，<code>licenses</code> 取名称；",
+        "scm": "<code>scm/url</code>（或 <code>scm/connection</code>）作为源码仓库；",
+        "dependencies": "<code>dependencies</code>，带 scope 和 optional 标记。",
+        "properties": "同一个 POM 里定义的 <code>${…}</code> 属性会被替换；只在父 POM 里定义的值不会，替换不了的地址留空。"
+      }
+    },
+    "clients": {
+      "note": "已用 Maven 3.6.3 及以上版本测试。Gradle 使用同一套协议，但不在客户端测试范围内。"
+    },
+    "errors": {
+      "unauthorized": {
+        "code": "401 Unauthorized",
+        "text": "没有有效的 Token。检查 server 的 id 是否与仓库的 id 一致，<code>PKG_TOKEN</code> 是否已设置且未过期。"
+      },
+      "forbidden": {
+        "code": "403 Forbidden",
+        "text": "Token 对该仓库没有写权限、被限定在其他仓库，或者 groupId 属于其他组的命名空间。"
+      },
+      "conflict": {
+        "code": "409 Conflict",
+        "text": "正式版本已经存在（请发布新版本），或者新包名在 Maven Central 上已存在（请登记命名空间）。"
+      },
+      "invalid": {
+        "code": "400 Bad Request",
+        "text": "快照版本发到了正式版仓库（或反过来）、校验和不一致，或者路径不符合 Maven 仓库布局。"
+      },
+      "method": {
+        "code": "405 Method Not Allowed",
+        "text": "地址是 proxy，或者是没有写入成员的 group。请发布到 hosted 仓库。"
+      },
+      "tooLarge": {
+        "code": "413 Payload Too Large",
+        "text": "文件超过仓库的大小上限。"
+      },
+      "unavailable": {
+        "code": "503 Service Unavailable",
+        "text": "上游不可达，例如检查新包名时连不上 Maven Central。"
+      }
+    },
+    "notes": {
+      "firstBuild": "第一次构建要经 proxy 下载插件和依赖，会慢一些，之后从缓存读取。",
+      "nameCheck": "Maven Central 不可达时，新包名的首次发布返回 503，直到 groupId 落在已登记的命名空间里，或管理员关闭该仓库的上游同名检查。",
+      "coordinates": "门户上传的坐标只允许字母、数字、点、下划线和连字符。"
+    }
   }
 }

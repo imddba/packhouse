@@ -34,5 +34,117 @@
     "npm": "npm",
     "pnpm": "pnpm",
     "yarn": "Yarn"
+  },
+  "guide": {
+    "summary": "在 .npmrc 里把 group 设为 registry 并配置 _authToken，用 npm publish 发布到已登记的 scope。",
+    "install": {
+      "intro": "在项目或用户目录的 <code>.npmrc</code> 里加这几行：",
+      "items": {
+        "registryOnly": "registry 只用 Packhouse。不要给内部 scope 单独配置 registry.npmjs.org，否则内部包名会被发往公网。",
+        "authKey": "<code>_authToken</code> 那一行的地址必须与 registry 完全一致，包括结尾的 <code>/</code>。npm 会从环境变量填入 <code>${PKG_TOKEN}</code>。",
+        "noLogin": "不支持 <code>npm login</code>、<code>npm adduser</code> 和 <code>npm token</code>，Token 在<tokens>访问令牌</tokens>页面管理。",
+        "clients": "pnpm 和 Yarn 1 读取同一份 .npmrc。Yarn 2 及以上在 <code>.yarnrc.yml</code> 里设置 <code>npmRegistryServer</code> 和 <code>npmAuthToken</code>，不在客户端测试范围内。"
+      },
+      "scoped": "如果只想让内部 scope 走 Packhouse，可以改用按 scope 配置的 registry。更推荐上面的完整配置：公网包也经过缓存和同名屏蔽。",
+      "replaceHost": "包描述里的 tarball 地址使用服务端配置的对外地址。如果你用别的主机名访问 Packhouse（例如在容器里），加上 <code>replace-registry-host=always</code>，让 npm 从 registry 的主机下载 tarball。"
+    },
+    "publish": {
+      "intro": "发布到 hosted 仓库，或指定了写入成员的 group。在 package.json 里设置 <code>publishConfig</code>：",
+      "auth": "发布地址与 registry 不同，.npmrc 里还要为它加一行 <code>_authToken</code>：",
+      "items": {
+        "scope": "内部包使用登记过的 scope，例如 <code>@company</code>，先在<namespaces>命名空间</namespaces>页面登记。不在任何命名空间里、且公网已有同名包的新包名会被拒绝，返回 409。",
+        "tag": "<code>npm publish</code> 会把 <code>latest</code> 指向新版本。预发布版和低于 latest 的版本要带 <code>--tag</code> 发布。",
+        "conflict": "同一版本不能发布两次（409）。版本号永不复用，撤销或清除之后也一样：请发布新版本。",
+        "allowedScopes": "hosted 仓库可以限制允许的 scope，并拒绝不带 scope 的包；错误信息会列出允许的 scope。",
+        "names": "新包名必须全小写。",
+        "token": "Token 需要写权限；<code>npm unpublish</code> 还需要删除权限。"
+      }
+    },
+    "commands": {
+      "install": {
+        "code": "npm install, pnpm install, yarn install",
+        "text": "支持。group 合并 hosted 仓库和上游的版本。"
+      },
+      "distTag": {
+        "code": "npm dist-tag add / rm / ls",
+        "text": "支持。<code>latest</code> 不能删除，只能改指其他版本。"
+      },
+      "deprecate": {
+        "code": "npm deprecate",
+        "text": "支持。门户把该版本标为已弃用；消息为空时取消弃用。"
+      },
+      "unpublish": {
+        "code": "npm unpublish pkg@1.2.3, npm unpublish pkg --force",
+        "text": "需要删除权限，文件进回收站。指向被撤销版本的 tag 会被删除，<code>latest</code> 改指剩余的最高版本。"
+      },
+      "search": {
+        "code": "npm search",
+        "text": "搜索 hosted 仓库里的内部包，不搜公网。"
+      },
+      "audit": {
+        "code": "npm audit",
+        "text": "转发给上游注册表，不带你的 Token。上游不可达或 proxy 处于仅缓存模式时报错，不会显示“没有漏洞”。"
+      },
+      "whoami": {
+        "code": "npm whoami, npm ping",
+        "text": "支持。"
+      },
+      "unsupported": {
+        "code": "npm login, adduser, token, profile, owner, access, org, team, star",
+        "text": "不支持，服务端返回 405 和说明。"
+      }
+    },
+    "upload": {
+      "items": {
+        "where": "在<upload>上传</upload>页面选择 npm 的 hosted 仓库，添加 <code>npm pack</code> 生成的 tarball；包名和版本从 <code>package/package.json</code> 读出。",
+        "tag": "可以填写指向这个版本的 dist-tag，默认是 <code>latest</code>。"
+      }
+    },
+    "metadata": {
+      "items": {
+        "readme": "README：tarball 顶层的 <code>README.md</code>（或 README.markdown、README、README.txt）；tarball 里没有时使用清单的 <code>readme</code> 字段。",
+        "fields": "package.json 的 <code>description</code>、<code>license</code>（字符串、对象或数组）、<code>homepage</code> 和 <code>repository</code>；monorepo 的 README 相对链接会拼上 <code>directory</code>。",
+        "dependencies": "依赖：<code>dependencies</code>、<code>peerDependencies</code>（peer）和 <code>optionalDependencies</code>（optional）。",
+        "tags": "包页面显示 dist-tag，弃用信息显示在对应版本上。"
+      }
+    },
+    "clients": {
+      "note": "npm 9（Node 18 自带）、pnpm 8、Yarn 1.22 及以上版本。npm 9 在部分发布被拒绝时看不到服务端给出的原因，npm 10 及以上可以看到。"
+    },
+    "errors": {
+      "unauthorized": {
+        "code": "E401",
+        "text": "没有 <code>_authToken</code> 行，或它的地址与 registry 不一致，或者 Token 已过期。"
+      },
+      "forbidden": {
+        "code": "E403",
+        "text": "Token 没有写权限、该仓库不允许这个 scope、仓库只接受带 scope 的包，或者 scope 属于其他组的命名空间。"
+      },
+      "conflict": {
+        "code": "E409 / EPUBLISHCONFLICT",
+        "text": "版本已存在或曾经存在（请发布新版本），或者新包名在公网已存在（请把 scope 登记为命名空间）。"
+      },
+      "notFound": {
+        "code": "E404",
+        "text": "group 里没有这个包。hosted 仓库里有了某个包名后，group 会隐藏它的上游版本。"
+      },
+      "method": {
+        "code": "E405",
+        "text": "命令不受支持，或者发布到了 proxy 或没有写入成员的 group。"
+      },
+      "invalid": {
+        "code": "E400",
+        "text": "包名无效（新包名必须全小写且可以直接放进 URL）、版本号无效，或发布请求格式不对。"
+      },
+      "upstream": {
+        "code": "E502 / E503",
+        "text": "上游注册表出错或不可达，例如在 <code>npm audit</code> 或检查新包名时。"
+      }
+    },
+    "notes": {
+      "shield": "npm 的 group 默认开启同名屏蔽：hosted 仓库里有了某个包名后，group 只提供它在 hosted 里的版本。hosted 的版本全部撤销后自动解除；管理员可以加例外，例如 <code>@vendor/*</code>。",
+      "lockfile": "package-lock.json 记录的是 Packhouse 的 tarball 地址，照常提交即可。",
+      "mirror": "访问不到 registry.npmjs.org 时，管理员可以把 npm 的 proxy 上游改成镜像，例如 https://registry.npmmirror.com；<code>npm audit</code> 随之依赖镜像。"
+    }
   }
 }

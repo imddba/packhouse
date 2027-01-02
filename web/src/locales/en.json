@@ -10,6 +10,7 @@
   "languages": { "zh-CN": "中文", "en": "English" },
   "nav": {
     "admin": "Admin",
+    "guide": "User guide",
     "language": "Language",
     "login": "Log in",
     "logout": "Log out",
@@ -90,6 +91,125 @@
     "updated": "Uploaded",
     "groupTitle": "Group members",
     "groupHint": "A group has no files of its own. Browse a member repository; members are searched in this order."
+  },
+  "guide": {
+    "link": "User guide",
+    "title": "User guide",
+    "description": "How to point your clients at Packhouse, publish packages and avoid the usual mistakes.",
+    "navLabel": "User guide",
+    "tocLabel": "On this page",
+    "overviewNav": "Overview",
+    "formatTitle": "{{label}} user guide",
+    "genericSummary": "Point the client at the repository URL and authenticate with a token.",
+    "errorColumn": "Error",
+    "meaningColumn": "Meaning and fix",
+    "clientColumn": "Client",
+    "minimumColumn": "Minimum version",
+    "commandColumn": "Command",
+    "supportColumn": "Support",
+    "sections": {
+      "repositories": "Which repository to use",
+      "install": "Install packages",
+      "publish": "Publish",
+      "commands": "Other commands",
+      "upload": "Upload from the portal",
+      "metadata": "README and metadata",
+      "clients": "Minimum client versions",
+      "errors": "Common errors",
+      "notes": "Notes"
+    },
+    "repositories": {
+      "intro": "Pick the repositories you use. Every snippet on this page is filled in with their URLs.",
+      "install": "Install from",
+      "publish": "Publish to",
+      "none": "You cannot see any repository of this format, so the snippets use the default repository names. Ask an administrator which repositories to use.",
+      "items": {
+        "install": "Install through a <strong>group</strong>: one URL serves internal packages and cached public packages, and internal names are protected from dependency confusion.",
+        "publish": "Publish to a <strong>hosted</strong> repository, or to a group with a write member, which stores the upload in that hosted member. Proxy repositories never accept uploads.",
+        "auth": "Public repositories can be read without a token. Publishing and reading private repositories need a token from the <tokens>Tokens</tokens> page."
+      }
+    },
+    "generic": {
+      "intro": "This format has no dedicated guide yet. Point the client at the repository URL:",
+      "items": {
+        "protocol": "Use the client's native commands; the repository speaks the format's standard protocol under <code>/repository/name/</code>.",
+        "token": "Authenticate with a token from the <tokens>Tokens</tokens> page.",
+        "overview": "Tokens, namespaces, immutable versions and search work the same for every format; see the overview."
+      }
+    },
+    "overview": {
+      "formats": {
+        "title": "Formats",
+        "intro": "Pick your format for client configuration, publishing, metadata and common errors."
+      },
+      "repositories": {
+        "title": "Repository types",
+        "items": {
+          "hosted": "<strong>hosted</strong> stores packages published inside the company. It is the only type that accepts uploads.",
+          "proxy": "<strong>proxy</strong> fetches packages from a public or internal upstream and caches them. It never accepts uploads.",
+          "group": "<strong>group</strong> serves several repositories of one format under one URL; hosted members are searched before proxy members. A group with a write member passes uploads to that hosted repository; without one, uploads are rejected with 405."
+        },
+        "tip": "Point clients at the <strong>group</strong> to install and at the <strong>hosted</strong> repository to publish. Client URLs look like <code>/repository/name/</code>; the <repositories>Repositories</repositories> page lists the ones you can see."
+      },
+      "tokens": {
+        "title": "Access tokens",
+        "items": {
+          "create": "Create tokens on the <tokens>Tokens</tokens> page. The secret starts with <code>pkg_</code> and is shown only once.",
+          "scopes": "Choose the scopes you need: <code>read</code> for private repositories, <code>write</code> to publish, <code>delete</code> to unpublish or delete. You can limit a token to some repositories. A token never has more access than its owner.",
+          "expiry": "Every token expires. Personal tokens last 90 days by default and at most 365 days; single sign-on accounts may have a lower limit. Group tokens for shared CI last 365 days.",
+          "same": "One token works for every format and client; each format page shows where the client reads it.",
+          "revoke": "Revoke a token as soon as it may have leaked. Builds that use it fail immediately."
+        },
+        "warning": "Never commit a token. Read it from an environment variable such as <code>PKG_TOKEN</code> or a CI secret, as the snippets in this guide do."
+      },
+      "namespaces": {
+        "title": "Namespaces and dependency confusion",
+        "intro": "Dependency confusion means someone publishes a public package under the name of an internal one. Register your team's prefix on the <namespaces>Namespaces</namespaces> page; an administrator approves it. Each format page shows the prefix form.",
+        "items": {
+          "internal": "Names inside an approved namespace are resolved only from hosted repositories. Proxy repositories never fetch them from upstream.",
+          "owner": "Only the namespace's owner group and platform administrators can publish inside it.",
+          "upstream": "Publishing a new name outside every namespace first asks the upstream of the groups that contain the hosted repository. If the upstream has the name, the upload fails with 409; if the upstream cannot be reached, with 503. A namespace avoids both.",
+          "shield": "A group can also hide upstream versions of every name that exists in its hosted members (same-name shield). The format page says whether it is on by default."
+        }
+      },
+      "immutability": {
+        "title": "Immutable versions and the recycle bin",
+        "items": {
+          "immutable": "A published version cannot be overwritten: publishing it again returns 409 Conflict. Fix problems with a new version. Only repositories set to allow redeploys, such as Maven snapshot repositories, accept the same version again.",
+          "delete": "Deleting or unpublishing moves files to the recycle bin; clients stop seeing them at once. Ask a repository administrator to restore them within the retention period (7 days by default); after that they are removed for good.",
+          "purge": "Administrators can purge a file or version immediately, for example after a secret was published. A purge cannot be undone.",
+          "reuse": "A purged version number cannot be published again in repositories that deny redeploys, so lock files never point at different content."
+        }
+      },
+      "search": {
+        "title": "Search",
+        "items": {
+          "basic": "The <search>Search</search> page matches part of the package name. Exact names come first, then names that start with the term, then the rest; you can also sort by downloads.",
+          "prefixes": "<code>g:com.company</code> filters by namespace (Maven groupId or npm scope), <code>a:lib</code> by the name after the namespace, and <code>@scope/name</code> searches within an npm scope.",
+          "checksum": "Paste a SHA-256, SHA-1 or MD5 checksum to find which package a file belongs to.",
+          "access": "Results only include repositories you can read."
+        }
+      },
+      "readme": {
+        "title": "README rendering",
+        "items": {
+          "when": "READMEs are rendered once, when a version is published. The package page shows the README of the latest version; each version page shows its own.",
+          "kept": "Kept: headings, paragraphs, lists, tables, code blocks, quotes, links, images, <code>details</code> and <code>summary</code>. Task list boxes become ☑ and ☐.",
+          "removed": "Removed: scripts, styles, iframes, forms, SVG, and every <code>on*</code> and <code>style</code> attribute.",
+          "links": "Links must use http, https, mailto or a heading anchor. Images must use https; other images are dropped.",
+          "relative": "Relative links point into the source repository (<code>blob/HEAD/path</code>, images <code>raw/HEAD/path</code>). Without a source repository URL, relative links keep only their text and relative images are dropped.",
+          "size": "READMEs longer than 256 KiB are cut off, and the page says so."
+        }
+      },
+      "help": {
+        "title": "Getting help",
+        "items": {
+          "errors": "Check the Common errors section of your format first; the client's error text usually names the cause.",
+          "rateLimit": "429 Too Many Requests means too many failed logins or invalid tokens from your address. Fix the credentials and retry after the time in Retry-After.",
+          "contact": "Still stuck? Contact the Packhouse administrators with the repository, package, version, time and full error output. Never send your token."
+        }
+      }
+    }
   },
   "setup": {
     "title": "Client setup",

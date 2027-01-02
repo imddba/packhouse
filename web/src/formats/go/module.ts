@@ -39,6 +39,16 @@ export function goPublishSnippet(url: string): string {
   --dir .`;
 }
 
+export function goCurlPublishSnippet(url: string, module: string): string {
+  const base = `${url.replace(/\/?$/, "/")}${escapeModulePath(module)}/@v/v1.2.3`;
+  return `curl -fsS -H "Authorization: Bearer $PKG_TOKEN" -T go.mod "${base}.mod"
+curl -fsS -H "Authorization: Bearer $PKG_TOKEN" -T module.zip "${base}.zip"`;
+}
+
+function escapeModulePath(module: string): string {
+  return module.replace(/[A-Z]/g, (c) => `!${c.toLowerCase()}`);
+}
+
 export function goGetSnippet(module: string, version: string): string {
   return `go get ${module}@${version}`;
 }

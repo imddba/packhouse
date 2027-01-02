@@ -32,5 +32,85 @@
   },
   "usage": {
     "goGet": "go get"
+  },
+  "guide": {
+    "summary": "Set GOPROXY and GONOSUMDB, keep a token in .netrc for private repositories, and publish with packhouse go-publish.",
+    "install": {
+      "intro": "Point <code>GOPROXY</code> at the group and list the internal module prefixes in <code>GONOSUMDB</code>. The prefixes below come from the allowed module names of the hosted members.",
+      "items": {
+        "proxyOnly": "List only Packhouse in <code>GOPROXY</code>: do not append <code>,https://proxy.golang.org</code> or <code>,direct</code>, or internal module names leak to the internet.",
+        "noPrivate": "Do not put module prefixes that are published to Packhouse in <code>GOPRIVATE</code> or <code>GONOPROXY</code>: go would bypass the proxy and clone from Git. Keep <code>GOPRIVATE</code> only for modules you still fetch from Git directly.",
+        "sumdb": "Keep <code>GOSUMDB</code> at its default. Checksum lookups for public modules go through the group, so builds need no direct access to sum.golang.org.",
+        "goflags": "Packhouse needs no <code>GOFLAGS</code> setting.",
+        "upstream": "The proxy only forwards the upstream GOPROXY (proxy.golang.org by default) and never clones from version control. A module that is neither published to Packhouse nor on the upstream cannot be resolved."
+      },
+      "netrc": "For private repositories, put a token in <code>~/.netrc</code>. It is sent with Basic authentication; the login is ignored and the password is the token."
+    },
+    "publish": {
+      "intro": "The <code>packhouse</code> binary contains the publishing tool. It zips the module directory with the rules of the go command and uploads the <code>.mod</code> and <code>.zip</code> files:",
+      "items": {
+        "version": "<code>--version</code> defaults to the semver Git tag that points at HEAD; a module in a subdirectory uses tags like <code>sub/v1.2.3</code>.",
+        "repository": "<code>--repository</code> can also come from <code>PKG_GO_REPOSITORY</code>. The token is read from <code>PKG_TOKEN</code> and needs write access.",
+        "dir": "<code>--dir</code> is the module root containing go.mod. Nested modules, <code>.git</code> and vendor directories are left out.",
+        "checks": "The server checks the zip layout, the module path against its major version suffix and the module line of go.mod. Publishing an existing version returns 409.",
+        "binary": "Ask the platform team where to download the <code>packhouse</code> binary, or install it in your CI image."
+      },
+      "namespace": "Register the module prefix, such as <code>git.example.com/</code>, on the <namespaces>Namespaces</namespaces> page first. Otherwise the first publish of a new module asks the upstream and fails with 409 if the module exists there.",
+      "curl": "Without the tool, PUT the files with curl. Upper-case letters in the module path are written as <code>!</code> plus the lower-case letter, for example <code>github.com/!team/lib</code>. Uploading only the <code>.zip</code> also works; the <code>.mod</code> is then taken from it."
+    },
+    "upload": {
+      "items": {
+        "where": "On the <upload>Upload</upload> page pick a Go hosted repository and add the module zip; the module path and version are read from it.",
+        "layout": "Every entry in the zip must start with <code>module@version/</code>. The go.mod field is optional; without it the go.mod inside the zip is used.",
+        "cli": "Building the zip by hand is error-prone; <code>packhouse go-publish</code> builds and uploads the same zip in one step."
+      }
+    },
+    "metadata": {
+      "items": {
+        "readme": "README: <code>README.md</code> (or README.markdown, README, README.txt) in the module root of the zip.",
+        "license": "License: recognised from a LICENSE, LICENCE or COPYING file in the module root (Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0, GPL-2.0, GPL-3.0, LGPL-3.0); other texts leave it empty.",
+        "dependencies": "Dependencies: the <code>require</code> lines of go.mod, with indirect ones marked.",
+        "deprecated": "A <code>// Deprecated:</code> comment above the module line marks the module deprecated; <code>retract</code> lines in the latest version mark the listed versions as retracted.",
+        "empty": "go.mod has no description, homepage or source repository, so those fields stay empty."
+      }
+    },
+    "clients": {
+      "note": "Go 1.21 or later. Older versions speak the same protocol but are not tested."
+    },
+    "errors": {
+      "notFound": {
+        "code": "404 / 410 Not Found",
+        "text": "The version is in no hosted member and not on the upstream, or the module is inside an internal namespace and is never fetched from upstream. Check the module path and the published versions."
+      },
+      "sumdb": {
+        "code": "verifying … 403 Forbidden",
+        "text": "The module is in an internal namespace but not in <code>GONOSUMDB</code>. Add its prefix."
+      },
+      "unauthorized": {
+        "code": "401 Unauthorized",
+        "text": "The repository is private and <code>~/.netrc</code> has no valid token for this host, or the token has expired."
+      },
+      "forbidden": {
+        "code": "403 Forbidden",
+        "text": "When publishing: the token has no write access, or the module belongs to another group's namespace."
+      },
+      "conflict": {
+        "code": "409 Conflict",
+        "text": "The version is already published, or a new module exists upstream (register a namespace)."
+      },
+      "invalid": {
+        "code": "400 Bad Request",
+        "text": "The version is not canonical (use v1.2.3), the module path does not match its major version, the zip is invalid, or the .mod differs from the go.mod in the zip."
+      },
+      "unavailable": {
+        "code": "503 Service Unavailable",
+        "text": "The upstream GOPROXY could not be reached."
+      }
+    },
+    "notes": {
+      "commit": "A version becomes visible once both the .mod and the .zip are uploaded. Until the .zip arrives, the .mod can be uploaded again, so an interrupted publish can simply be retried.",
+      "list": "<code>@v/list</code> leaves out pseudo-versions. <code>@latest</code> picks the highest release, else the highest pre-release, else the highest pseudo-version.",
+      "cache": "A public module is fetched from the upstream and cached the first time anyone asks for it; later builds are served from the cache."
+    }
   }
 }

@@ -11,9 +11,13 @@ export function registryKey(url: string): string {
   }
 }
 
+export function authTokenLine(url: string): string {
+  return `${registryKey(url)}:_authToken=\${PKG_TOKEN}`;
+}
+
 export function npmrcSnippet(url: string, scope?: string): string {
   const registry = scope ? `${scope}:registry=${url}` : `registry=${url}`;
-  return `${registry}\n${registryKey(url)}:_authToken=\${PKG_TOKEN}`;
+  return `${registry}\n${authTokenLine(url)}`;
 }
 
 export function publishConfigSnippet(url: string, name = "@company/ui"): string {

@@ -31,5 +31,85 @@
     "maven": "Maven",
     "gradleKotlin": "Gradle (Kotlin)",
     "gradleGroovy": "Gradle (Groovy)"
+  },
+  "guide": {
+    "summary": "Resolve through a mirror in settings.xml and deploy with mvn deploy; releases and snapshots go to separate hosted repositories.",
+    "install": {
+      "intro": "Add a mirror and a server with your token to <code>~/.m2/settings.xml</code>. The mirror sends every dependency and plugin request through Packhouse.",
+      "items": {
+        "token": "Maven reads <code>PKG_TOKEN</code> from the environment. The username is ignored; the token goes in the password.",
+        "id": "The <code>id</code> of the mirror, the server and <code>distributionManagement</code> must match, because Maven looks up credentials by id.",
+        "mirrorOf": "Keep <code>mirrorOf</code> at <code>*</code> so that no request bypasses Packhouse.",
+        "anonymous": "Public repositories can be read without the server entry; private repositories and deploying need it."
+      },
+      "gradle": "Gradle uses the same URL and credentials:"
+    },
+    "publish": {
+      "intro": "Add <code>distributionManagement</code> to <code>pom.xml</code> and run <code>mvn deploy</code>. Versions ending in <code>-SNAPSHOT</code> go to the snapshot repository, the rest to the release repository.",
+      "noSnapshot": "You cannot see a hosted repository with the snapshot version policy. Snapshots need one (by default <code>maven-snapshots</code>) in <code>snapshotRepository</code>.",
+      "items": {
+        "release": "Release repositories reject snapshot versions and deny redeploys: deploying an existing version returns 409.",
+        "snapshot": "Snapshot repositories reject release versions and accept new builds of the same snapshot. Old snapshot builds are removed by the cleanup policies an administrator sets up.",
+        "hosted": "Deploy to the hosted URLs. A group URL writes to its write member only, so snapshots sent to it fail when that member is a release repository.",
+        "checksums": "Uploaded <code>.sha1</code> and <code>.md5</code> files are compared with the server's checksums; on a mismatch the deploy fails and the file is removed. The server generates <code>maven-metadata.xml</code> itself.",
+        "namespace": "Register your groupId prefix, such as <code>com.company</code>, on the <namespaces>Namespaces</namespaces> page. The first deploy of a new groupId:artifactId outside a namespace checks Maven Central and fails with 409 if the name exists there."
+      }
+    },
+    "upload": {
+      "items": {
+        "where": "On the <upload>Upload</upload> page pick a release or mixed hosted repository, enter groupId, artifactId and version, and add the files.",
+        "release": "Only release versions can be uploaded in the portal; deploy snapshots with <code>mvn deploy</code>.",
+        "files": "Leave the classifier empty for the main artifact; <code>sources</code> and <code>javadoc</code> are the usual classifiers. Extensions come from the file names.",
+        "pom": "Without a POM file, tick “Generate a POM when none is uploaded” to create a minimal one."
+      }
+    },
+    "metadata": {
+      "intro": "Maven repositories have no README, so the package page shows what the main POM (the one without a classifier) declares:",
+      "items": {
+        "description": "<code>description</code>, or <code>name</code> when it differs from the artifactId;",
+        "url": "<code>url</code> as the homepage, <code>licenses</code> by name;",
+        "scm": "<code>scm/url</code>, or <code>scm/connection</code>, as the source repository;",
+        "dependencies": "<code>dependencies</code> with their scope and optional flag.",
+        "properties": "<code>${…}</code> properties defined in the same POM are resolved. Values that only a parent POM defines are not, and URLs that stay unresolved are left empty."
+      }
+    },
+    "clients": {
+      "note": "Tested with Maven 3.6.3 and later. Gradle speaks the same protocol but is not part of the client tests."
+    },
+    "errors": {
+      "unauthorized": {
+        "code": "401 Unauthorized",
+        "text": "No valid token. Check that the server id matches the repository id and that <code>PKG_TOKEN</code> is set and not expired."
+      },
+      "forbidden": {
+        "code": "403 Forbidden",
+        "text": "The token has no write access to the repository, is limited to other repositories, or the groupId belongs to another group's namespace."
+      },
+      "conflict": {
+        "code": "409 Conflict",
+        "text": "The release version exists already (publish a new version), or a new name exists on Maven Central (register a namespace)."
+      },
+      "invalid": {
+        "code": "400 Bad Request",
+        "text": "A snapshot sent to a release repository or the other way round, a checksum mismatch, or a path outside the Maven layout."
+      },
+      "method": {
+        "code": "405 Method Not Allowed",
+        "text": "The URL is a proxy, or a group without a write member. Deploy to the hosted repository."
+      },
+      "tooLarge": {
+        "code": "413 Payload Too Large",
+        "text": "The file exceeds the size limit of the repository."
+      },
+      "unavailable": {
+        "code": "503 Service Unavailable",
+        "text": "An upstream could not be reached, for example Maven Central while checking a new name."
+      }
+    },
+    "notes": {
+      "firstBuild": "The first build downloads plugins and dependencies through the proxy, which is slower; later builds are served from the cache.",
+      "nameCheck": "When Maven Central is unreachable, the first deploy of a new name fails with 503 until the groupId is in a registered namespace or an administrator turns off the upstream name check of the repository.",
+      "coordinates": "Portal uploads accept only letters, digits, dots, underscores and hyphens in coordinates."
+    }
   }
 }

@@ -5,6 +5,7 @@ import { Link, useParams } from "react-router";
 
 import type { Schemas } from "@/api/client";
 import { ErrorMessage } from "@/components/error-message";
+import { GuideLink } from "@/components/guide";
 import {
   DependenciesCard,
   Fact,
@@ -55,6 +56,7 @@ export function ComponentHeader({ data, title }: { data: ComponentDetail; title?
   return (
     <PageHeader
       title={title ?? data.name}
+      actions={<GuideLink format={data.format} section="install" />}
       description={
         <span className="flex flex-wrap items-center gap-2">
           <Badge variant="secondary">{data.format}</Badge>

@@ -35,6 +35,24 @@ export type UsageSnippet = {
   code: string;
 };
 
+export type GuideProps = {
+  install: Repository;
+  publish: Repository;
+  repositories: Repository[];
+};
+
+export type GuideSection = {
+  id: string;
+  titleKey: string;
+  Body: ComponentType<GuideProps>;
+};
+
+export type FormatGuide = {
+  summaryKey: string;
+  defaults: { install: string; publish: string };
+  sections: GuideSection[];
+};
+
 export type FormatDescriptor = {
   name: string;
   label: string;
@@ -48,4 +66,5 @@ export type FormatDescriptor = {
   namespace?: NamespaceRules;
   settings?: SettingsEditor;
   sameNameShield?: boolean;
+  guide?: FormatGuide;
 };

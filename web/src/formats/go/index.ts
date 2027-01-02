@@ -1,5 +1,6 @@
 import type { FormatDescriptor } from "@/formats/types";
 
+import { goGuide } from "./guide";
 import { usageSnippets } from "./module";
 import { GoRepositoryFields, toSettings, toValues } from "./settings";
 import { GoSetup } from "./setup";
@@ -15,4 +16,5 @@ export const go: FormatDescriptor = {
   usageSnippets,
   namespace: { placeholder: "git.example.com/team/", hintKey: "go:namespace.prefixHint" },
   settings: { toValues, toSettings, Fields: GoRepositoryFields },
+  guide: goGuide,
 };
