@@ -108,6 +108,30 @@ func TestRunnerRunsIntervalJobOncePerPeriod(t *testing.T) {
 	}
 }
 
+func TestRunnerRunsEagerJobRightAwayWhenItNeverRan(t *testing.T) {
+	t.Parallel()
+	e := newRunnerEnv(t)
+	calls := 0
+	job := counting("eager", jobs.Schedule{Every: time.Hour, Eager: true}, &calls, nil)
+	a := e.runner(t, "node-a", jobs.Config{}, job)
+	st, err := a.Status(t.Context())
+	testkit.NoErr(t, err, "status")
+	if len(st) != 1 || st[0].NextRun == nil || !st[0].NextRun.Equal(e.clk.Now()) {
+		t.Fatalf("status before the first run = %+v", st)
+	}
+	if ran, err := a.TryRun(t.Context(), "eager"); err != nil || !ran {
+		t.Fatalf("an eager job that never ran is due at once: ran=%v err=%v", ran, err)
+	}
+	e.clk.Advance(time.Minute)
+	if ran, _ := a.TryRun(t.Context(), "eager"); ran {
+		t.Fatal("after its first run an eager job follows its interval")
+	}
+	e.clk.Advance(time.Hour)
+	if ran, _ := a.TryRun(t.Context(), "eager"); !ran || calls != 2 {
+		t.Fatalf("eager job after one interval: ran=%v calls=%d", ran, calls)
+	}
+}
+
 func TestRunnerRequestRunNowAndStatus(t *testing.T) {
 	t.Parallel()
 	e := newRunnerEnv(t)

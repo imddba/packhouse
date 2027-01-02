@@ -213,7 +213,7 @@ func newJobs(cfg config.Config, o Options, store *sqlstore.Store, blobs *s3store
 	}
 	runner.Register(svc.Jobs(jobs.Schedules{
 		Recycle: jobs.Schedule{Every: every},
-		Stats:   jobs.Schedule{Every: stats},
+		Stats:   jobs.Schedule{Every: stats, Eager: true},
 		Daily:   jobs.Schedule{Daily: true, At: at, Loc: loc},
 		Weekly:  jobs.Schedule{Weekly: true, Weekday: weekday, At: at, Loc: loc},
 		Export:  cfg.Export.Enabled, OrphanScan: cfg.Orphans.Enabled, Scrub: cfg.Scrub.Enabled, AuditLog: true, CleanupJobs: cfg.Cleanup.Enabled,

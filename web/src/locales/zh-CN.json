@@ -743,7 +743,8 @@
       "confirmDelete_other": "删除报告中列出的 {{count}} 个对象？删除前会逐个重新检查。",
       "deleted_one": "已删除 {{count}} 个对象（{{size}}），{{kept}} 个已被索引引用而保留。",
       "deleted_other": "已删除 {{count}} 个对象（{{size}}），{{kept}} 个已被索引引用而保留。"
-    }
+    },
+    "contentsPending": "统计中…"
   },
   "cleanup": {
     "link": "{{name}} 的清理策略",

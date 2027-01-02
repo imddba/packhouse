@@ -49,6 +49,7 @@ type JobAcquire struct {
 	Until     time.Time
 	DueBefore time.Time
 	Force     bool
+	Eager     bool
 }
 
 type JobFinish struct {
