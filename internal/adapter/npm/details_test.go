@@ -128,8 +128,8 @@ func TestTarballReadme(t *testing.T) {
 func TestNpmDetailsCapability(t *testing.T) {
 	t.Parallel()
 	a := &Adapter{}
-	if !a.Prerelease("2.0.0-beta.1") || a.Prerelease("2.0.0") {
-		t.Error("Prerelease")
+	if a.ReleaseType("2.0.0-beta.1") != model.ReleasePrerelease || a.ReleaseType("2.0.0") != model.ReleaseStable {
+		t.Error("ReleaseType")
 	}
 	view := a.PackageView(model.Package{Metadata: json.RawMessage(`{"dist-tags":{"latest":"1.0.0","next":"2.0.0-beta.1"}}`)})
 	if view.LatestVersion != "1.0.0" || view.Tags["next"] != "2.0.0-beta.1" {

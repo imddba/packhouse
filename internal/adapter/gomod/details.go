@@ -151,10 +151,6 @@ func (a *Adapter) recordZipDetails(ctx context.Context, repo engine.Repository, 
 	})
 }
 
-func (a *Adapter) Prerelease(version string) bool {
-	return semver.Prerelease(version) != ""
-}
-
 func (a *Adapter) PackageView(model.Package) format.PackageView {
 	return format.PackageView{}
 }

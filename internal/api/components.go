@@ -11,6 +11,7 @@ import (
 	"example.com/packhouse/internal/apperr"
 	"example.com/packhouse/internal/engine"
 	"example.com/packhouse/internal/format"
+	"example.com/packhouse/internal/model"
 )
 
 const (
@@ -166,6 +167,7 @@ type componentView struct {
 	repo     engine.Repository
 	versions []engine.Version
 	details  format.Details
+	releases format.Versions
 	view     format.PackageView
 	latest   *engine.Version
 }
@@ -188,10 +190,11 @@ func (s *Server) loadComponent(r *http.Request, id int64) (*componentView, error
 	if err != nil {
 		return nil, err
 	}
+	c := &componentView{summary: sum, repo: repo, versions: versions}
 	if v, ok := format.Capability[format.Versions](s.formats, repo.Format); ok {
 		slices.SortStableFunc(versions, func(a, b engine.Version) int { return -v.CompareVersions(a.Version, b.Version) })
+		c.releases = v
 	}
-	c := &componentView{summary: sum, repo: repo, versions: versions}
 	c.details, _ = format.Capability[format.Details](s.formats, repo.Format)
 	if c.details != nil {
 		c.view = c.details.PackageView(sum.Package)
@@ -220,12 +223,16 @@ func (c *componentView) pickLatest() *engine.Version {
 		}
 	}
 	for i, v := range c.versions {
-		if v.Status == engine.VersionYanked || (c.details != nil && c.details.Prerelease(v.Version)) {
+		if v.Status == engine.VersionYanked || c.prerelease(v.Version) {
 			continue
 		}
 		return &c.versions[i]
 	}
 	return &c.versions[0]
+}
+
+func (c *componentView) prerelease(version string) bool {
+	return c.releases != nil && c.releases.ReleaseType(version) != model.ReleaseStable
 }
 
 func (c *componentView) latestDetails(ctx context.Context, store engine.Store) (engine.VersionDetails, error) {
@@ -251,8 +258,8 @@ func (c *componentView) versionSummary(v engine.VersionSummary, latest engine.Ve
 		Version: v.Version.Version, Status: string(v.Status), PublishedBy: v.PublishedBy, PublishedAt: v.PublishedAt.UTC(),
 		Tags: c.tagsOf(v.Version.Version), FileCount: v.FileCount, Size: v.TotalSize, DownloadCount: v.DownloadCount,
 	}
+	out.Prerelease = c.prerelease(v.Version.Version)
 	if c.details != nil {
-		out.Prerelease = c.details.Prerelease(v.Version.Version)
 		if n := c.details.VersionNotice(v.Version, latest); n != nil {
 			out.Notice = &gen.VersionNotice{Kind: gen.VersionNoticeKind(n.Kind), Message: n.Message}
 		}

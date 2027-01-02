@@ -108,6 +108,8 @@ func TestReleaseType(t *testing.T) {
 		"1.0": model.ReleaseStable, "31.0-jre": model.ReleaseStable, "1.0.Final": model.ReleaseStable, "2.0-SNAPSHOT": model.ReleaseSnapshot,
 		"2.0-20240101.123456-3": model.ReleaseSnapshot, "1.0-beta1": model.ReleasePrerelease, "1.0.0-M2": model.ReleasePrerelease,
 		"1.0-rc.1": model.ReleasePrerelease, "1.0-alpha": model.ReleasePrerelease, "1.0-m": model.ReleaseStable, "5.0-ea": model.ReleasePrerelease,
+		"1.0-snapshot": model.ReleaseSnapshot, "2.0-cr2": model.ReleasePrerelease, "1.0-a1": model.ReleasePrerelease, "1.0-b": model.ReleaseStable,
+		"1.0-preview": model.ReleasePrerelease, "1.0-sp1": model.ReleaseStable, "1.0-jdk8": model.ReleaseStable,
 	}
 	for v, want := range cases {
 		if got := ReleaseType(v); got != want {

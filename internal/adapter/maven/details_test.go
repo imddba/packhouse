@@ -54,8 +54,8 @@ func TestMavenDetailsCapability(t *testing.T) {
 	t.Parallel()
 	a := &Adapter{}
 	for v, want := range map[string]bool{"1.0": false, "1.0-SNAPSHOT": true, "2.0-RC1": true, "2.0-cr2": true, "1.0-alpha-1": true, "1.0-beta": true, "3.0-M1": true, "33.0-jre": false, "1.0.Final": false, "1.0-sp1": false} {
-		if got := a.Prerelease(v); got != want {
-			t.Errorf("Prerelease(%q) = %v", v, got)
+		if got := a.ReleaseType(v) != model.ReleaseStable; got != want {
+			t.Errorf("ReleaseType(%q) = %q", v, a.ReleaseType(v))
 		}
 	}
 	if v := a.PackageView(model.Package{}); v.LatestVersion != "" || v.Tags != nil {
