@@ -346,6 +346,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/components/{id}/versions/{version}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+                version: string;
+            };
+            cookie?: never;
+        };
+        /** One file inside the package archive of a version, such as an image or document its README refers to. Only formats whose package is a single source archive support it (Go modules); others answer 404. Images and text files are served inline, other files as attachments, all under a sandboxing content security policy. Requires read access to its repository. */
+        get: operations["getComponentFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tokens": {
         parameters: {
             query?: never;
@@ -2496,6 +2516,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ComponentVersionDetail"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getComponentFile: {
+        parameters: {
+            query: {
+                /** @description Path of the file relative to the root of the package, such as `docs/logo.png`. */
+                path: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File content. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
                 };
             };
             default: components["responses"]["Error"];

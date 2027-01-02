@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"context"
 	"io"
+	"path"
 	"strings"
 
 	"golang.org/x/mod/modfile"
@@ -16,7 +17,10 @@ import (
 	"example.com/packhouse/internal/pkgmeta"
 )
 
-const maxLicenseScan = 64 << 10
+const (
+	maxLicenseScan = 64 << 10
+	maxBundledFile = 16 << 20
+)
 
 var licenseSignatures = []struct {
 	id   string
@@ -82,9 +86,28 @@ func readZipFile(f *zip.File, limit int64) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(rc, limit))
 }
 
-func ZipDetails(zr *zip.Reader, mod, version string, goMod []byte) (model.VersionDetails, error) {
+func bundledLinks(zr *zip.Reader, root string, componentID int64, version string) pkgmeta.FileLinks {
+	if componentID == 0 {
+		return nil
+	}
+	files := map[string]bool{}
+	for _, f := range zr.File {
+		if name, ok := strings.CutPrefix(f.Name, root); ok && name != "" && !strings.HasSuffix(name, "/") {
+			files[name] = true
+		}
+	}
+	return func(name string, image bool) (string, bool) {
+		if !files[name] || (image && !pkgmeta.BundledImage(name)) {
+			return "", false
+		}
+		return pkgmeta.BundledFileURL(componentID, version, name), true
+	}
+}
+
+func ZipDetails(zr *zip.Reader, mod, version string, goMod []byte, componentID int64) (model.VersionDetails, error) {
 	d := ModDetails(goMod)
 	root := mod + "@" + version + "/"
+	links := bundledLinks(zr, root, componentID, version)
 	readmeRank, licenseRank := 0, 0
 	for _, f := range zr.File {
 		name, ok := strings.CutPrefix(f.Name, root)
@@ -97,7 +120,7 @@ func ZipDetails(zr *zip.Reader, mod, version string, goMod []byte) (model.Versio
 			if err != nil {
 				return model.VersionDetails{}, err
 			}
-			r := pkgmeta.RenderReadme(data, "", "")
+			r := pkgmeta.RenderBundledReadme(data, links)
 			d.ReadmeHTML, d.ReadmeTruncated, readmeRank = r.HTML, r.Truncated, rank
 		}
 		if rank := licenseFileRank(lower); rank != 0 && (licenseRank == 0 || rank < licenseRank) {
@@ -133,21 +156,25 @@ func licenseFileRank(lower string) int {
 	return 0
 }
 
-func zipFileDetails(file, mod, version string, goMod []byte) (model.VersionDetails, error) {
+func zipFileDetails(file, mod, version string, goMod []byte, componentID int64) (model.VersionDetails, error) {
 	zr, err := zip.OpenReader(file)
 	if err != nil {
 		return model.VersionDetails{}, apperr.Wrap(apperr.Invalid, "open module zip", err)
 	}
 	defer func() { _ = zr.Close() }()
-	return ZipDetails(&zr.Reader, mod, version, goMod)
+	return ZipDetails(&zr.Reader, mod, version, goMod, componentID)
 }
 
 func (a *Adapter) recordZipDetails(ctx context.Context, repo engine.Repository, asset engine.Asset, file string, pub Publication, goMod []byte) {
 	if asset.VersionID == nil {
 		return
 	}
+	var componentID int64
+	if asset.PackageID != nil {
+		componentID = *asset.PackageID
+	}
 	_ = a.eng.RecordDetails(ctx, repo, *asset.VersionID, func(context.Context) (model.VersionDetails, error) {
-		return zipFileDetails(file, pub.Module, pub.Version, goMod)
+		return zipFileDetails(file, pub.Module, pub.Version, goMod, componentID)
 	})
 }
 
@@ -190,6 +217,40 @@ func (a *Adapter) RefreshDetails(ctx context.Context, repo model.Repository, v m
 			return model.VersionDetails{}, err
 		}
 		defer discard(tmp)
-		return zipFileDetails(tmp.Name(), pkg.Name, v.Version, goMod)
+		return zipFileDetails(tmp.Name(), pkg.Name, v.Version, goMod, pkg.ID)
 	})
+}
+
+func (a *Adapter) OpenBundledFile(ctx context.Context, repo model.Repository, pkg model.Package, v model.Version, name string) (format.BundledFile, error) {
+	clean := path.Clean(name)
+	if name == "" || clean != name || strings.HasPrefix(clean, "/") || clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
+		return format.BundledFile{}, apperr.New(apperr.Invalid, "invalid file path")
+	}
+	zipPath, err := FilePath(pkg.Name, v.Version, ".zip")
+	if err != nil {
+		return format.BundledFile{}, err
+	}
+	asset, err := a.eng.FindVisibleAsset(ctx, repo, zipPath)
+	if err != nil {
+		return format.BundledFile{}, err
+	}
+	zr, err := zip.NewReader(a.eng.AssetReaderAt(ctx, repo, asset), asset.Size)
+	if err != nil {
+		return format.BundledFile{}, apperr.Wrap(apperr.Internal, "open module zip", err)
+	}
+	want := pkg.Name + "@" + v.Version + "/" + clean
+	for _, f := range zr.File {
+		if f.Name != want {
+			continue
+		}
+		if f.UncompressedSize64 > maxBundledFile {
+			return format.BundledFile{}, apperr.New(apperr.TooLarge, "file is too large to show")
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return format.BundledFile{}, apperr.Wrap(apperr.Internal, "open file in module zip", err)
+		}
+		return format.BundledFile{Body: rc, Size: int64(f.UncompressedSize64)}, nil
+	}
+	return format.BundledFile{}, apperr.New(apperr.NotFound, "file not found in module")
 }

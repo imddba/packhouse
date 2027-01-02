@@ -58,8 +58,8 @@ func newSanitizer() *bluemonday.Policy {
 	p.AllowAttrs("start").Matching(bluemonday.Integer).OnElements("ol")
 	p.AllowAttrs("colspan", "rowspan").Matching(bluemonday.Integer).OnElements("td", "th")
 	p.AllowAttrs("title").Matching(bluemonday.Paragraph).OnElements("a", "img", "abbr")
-	p.AllowAttrs("href").Matching(regexp.MustCompile(`^(?:https?://|mailto:|#)`)).OnElements("a")
-	p.AllowAttrs("src").Matching(regexp.MustCompile(`^https://`)).OnElements("img")
+	p.AllowAttrs("href").Matching(regexp.MustCompile(`^(?:https?://|mailto:|#|` + bundledPattern + `)`)).OnElements("a")
+	p.AllowAttrs("src").Matching(regexp.MustCompile(`^(?:https://|` + bundledPattern + `)`)).OnElements("img")
 	p.AllowAttrs("alt").Matching(bluemonday.Paragraph).OnElements("img")
 	p.AllowAttrs("width", "height").Matching(bluemonday.NumberOrPercent).OnElements("img")
 	p.AllowAttrs("open").Matching(regexp.MustCompile(`^(?:open)?$`)).OnElements("details")
@@ -67,6 +67,17 @@ func newSanitizer() *bluemonday.Policy {
 }
 
 func RenderReadme(source []byte, repositoryURL, directory string) Readme {
+	return render(source, sourceBase(repositoryURL, directory))
+}
+
+func RenderBundledReadme(source []byte, files FileLinks) Readme {
+	if files == nil {
+		return render(source, nil)
+	}
+	return render(source, &base{files: files})
+}
+
+func render(source []byte, b *base) Readme {
 	source, truncated := truncate(source, MaxReadme)
 	source = bytes.TrimPrefix(source, []byte("\xef\xbb\xbf"))
 	source = bytes.ToValidUTF8(source, []byte("\uFFFD"))
@@ -74,7 +85,7 @@ func RenderReadme(source []byte, repositoryURL, directory string) Readme {
 		return Readme{Truncated: truncated}
 	}
 	pc := parser.NewContext()
-	pc.Set(baseKey, sourceBase(repositoryURL, directory))
+	pc.Set(baseKey, b)
 	var out bytes.Buffer
 	if err := markdown.Convert(source, &out, parser.WithContext(pc)); err != nil {
 		return Readme{Truncated: truncated}
@@ -100,9 +111,12 @@ func truncate(b []byte, limit int) ([]byte, bool) {
 	return cut, true
 }
 
+type FileLinks func(name string, image bool) (string, bool)
+
 type base struct {
-	repo *url.URL
-	dir  string
+	repo  *url.URL
+	dir   string
+	files FileLinks
 }
 
 func sourceBase(repositoryURL, directory string) *base {
@@ -156,7 +170,7 @@ func (linkRewriter) Transform(doc *ast.Document, _ text.Reader, pc parser.Contex
 	for _, n := range images {
 		img := n.(*ast.Image)
 		dest, ok := resolve(string(img.Destination), b, "raw", false)
-		if !ok || !strings.HasPrefix(dest, "https://") {
+		if !ok || !imageSource(dest) {
 			unwrap(img)
 			continue
 		}
@@ -170,6 +184,10 @@ func (linkRewriter) Transform(doc *ast.Document, _ text.Reader, pc parser.Contex
 		n.Parent().InsertBefore(n.Parent(), n, ast.NewString([]byte(mark)))
 		n.Parent().RemoveChild(n.Parent(), n)
 	}
+}
+
+func imageSource(dest string) bool {
+	return strings.HasPrefix(dest, "https://") || bundledURL.MatchString(dest)
 }
 
 func resolve(dest string, b *base, kind string, anchors bool) (string, bool) {
@@ -204,6 +222,9 @@ func resolve(dest string, b *base, kind string, anchors bool) (string, bool) {
 	clean := path.Clean(rel)
 	if !strings.HasPrefix(clean, "/") || clean == "/" || escapes(rel) {
 		return "", false
+	}
+	if b.files != nil {
+		return b.files(strings.TrimPrefix(clean, "/"), kind == "raw")
 	}
 	out := *b.repo
 	out.Path = b.repo.Path + "/" + kind + "/HEAD" + clean
