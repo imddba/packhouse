@@ -419,6 +419,11 @@ func (c Config) Validate() error {
 	if c.Migration.Interval <= 0 || c.Migration.Lease <= 0 || c.Migration.Timeout <= 0 {
 		errs = append(errs, errors.New("migration.interval, migration.lease and migration.timeout must be positive"))
 	}
+	if g := c.Monitor.GrafanaURL; g != "" {
+		if u, err := url.Parse(g); err != nil || u.Scheme == "" || u.Host == "" {
+			errs = append(errs, fmt.Errorf("monitoring.grafana_url must be an absolute URL, got %q", g))
+		}
+	}
 	errs = append(errs, c.validateJobs()...)
 	errs = append(errs, c.validateNetwork()...)
 	switch c.Log.Level {

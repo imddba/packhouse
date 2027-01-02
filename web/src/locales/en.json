@@ -896,5 +896,36 @@
       "rate_limited": "Rate limited",
       "restore_metadata": "Restore metadata from an export"
     }
+  },
+  "overview": {
+    "tab": "Overview",
+    "title": "Overview",
+    "description": "State of this installation at a glance: build, storage, failures and requests waiting for you.",
+    "service": "Service",
+    "version": "Version",
+    "commit": "Commit",
+    "replica": "Answered by replica",
+    "grafana": "Grafana",
+    "grafanaUnset": "Set monitoring.grafana_url to link the Grafana dashboards here.",
+    "dashboards": {
+      "overview": "Overview",
+      "repository": "Repositories",
+      "storage": "Storage",
+      "jobs": "Jobs",
+      "proxy": "Proxy"
+    },
+    "storage": "Storage by bucket",
+    "bucket": "Bucket",
+    "files": "Files",
+    "size": "Size",
+    "noHosted": "No hosted repositories",
+    "failedJobs": "Failed background jobs",
+    "noFailedJobs": "No background job failed in its last run",
+    "failedAudit": "Recent failures in the audit log",
+    "noFailedAudit": "No failures recorded",
+    "pendingNamespaces": "Namespace requests waiting for review",
+    "noPendingNamespaces": "No pending requests",
+    "requestedBy": "requested by {{user}} for {{group}}",
+    "viewAll": "View all"
   }
 }

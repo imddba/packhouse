@@ -12,6 +12,7 @@ import { AdminGrantsPage } from "@/pages/admin-grants";
 import { AdminJobsPage } from "@/pages/admin-jobs";
 import { AdminMigrationPage } from "@/pages/admin-migration";
 import { AdminMigrationsPage, NewMigrationPage } from "@/pages/admin-migrations";
+import { AdminOverviewPage } from "@/pages/admin-overview";
 import { AdminRepositoriesPage } from "@/pages/admin-repositories";
 import { EditRepositoryPage, NewRepositoryPage } from "@/pages/admin-repository-form";
 import { AdminUsersPage } from "@/pages/admin-users";
@@ -95,7 +96,7 @@ export const routes: RouteObject[] = [
           </RequireSession>
         ),
         children: [
-          { index: true, element: <Navigate to="/admin/repositories" replace /> },
+          { index: true, element: <AdminOverviewPage /> },
           { path: "repositories", element: <AdminRepositoriesPage /> },
           { path: "repositories/new", element: <NewRepositoryPage /> },
           { path: "repositories/:name/edit", element: <EditRepositoryPage /> },

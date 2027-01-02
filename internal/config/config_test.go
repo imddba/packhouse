@@ -429,3 +429,17 @@ auth:
 		t.Errorf("emergency = %q %v", c.Auth.EmergencyAdmin, c.Auth.EmergencyNetworks)
 	}
 }
+
+func TestValidateGrafanaURL(t *testing.T) {
+	t.Parallel()
+	ok := validConfig()
+	ok.Monitor.GrafanaURL = "https://grafana.example.com/"
+	if err := ok.Validate(); err != nil {
+		t.Fatalf("valid grafana url rejected: %v", err)
+	}
+	bad := validConfig()
+	bad.Monitor.GrafanaURL = "grafana"
+	if err := bad.Validate(); err == nil || !strings.Contains(err.Error(), "monitoring.grafana_url must be an absolute URL") {
+		t.Fatalf("bad grafana url accepted: %v", err)
+	}
+}

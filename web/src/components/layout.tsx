@@ -65,7 +65,7 @@ export function Layout() {
               </>
             ) : null}
             {session?.admin ? (
-              <NavItem to="/admin/repositories" icon={<Shield />}>
+              <NavItem to="/admin" icon={<Shield />}>
                 {t("nav.admin")}
               </NavItem>
             ) : null}
@@ -125,6 +125,7 @@ export function Layout() {
 export function AdminLayout() {
   const { t } = useTranslation();
   const tabs = [
+    ["/admin", t("overview.tab")],
     ["/admin/repositories", t("admin.repositories")],
     ["/admin/users", t("admin.users")],
     ["/admin/grants", t("admin.grants")],
@@ -141,6 +142,7 @@ export function AdminLayout() {
           <NavLink
             key={to}
             to={to}
+            end={to === "/admin"}
             className={({ isActive }) =>
               cn(
                 "-mb-px border-b-2 border-transparent px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground",

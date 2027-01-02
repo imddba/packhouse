@@ -117,3 +117,10 @@ export function useUpdateAuthSettings() {
     },
   });
 }
+
+export function useSystemOverview() {
+  return useQuery({
+    queryKey: ["system-overview"],
+    queryFn: () => unwrap(api.GET("/system/overview")),
+  });
+}

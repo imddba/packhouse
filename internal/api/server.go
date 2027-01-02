@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -47,6 +48,8 @@ type Config struct {
 	Commit            string
 	OIDCDisplayName   string
 	EmergencyAdmin    string
+	Replica           string
+	GrafanaURL        string
 }
 
 type Server struct {
@@ -216,6 +219,18 @@ func (s *Server) GetSystemInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	info.Downloads = &files
 	writeJSON(w, http.StatusOK, info)
+}
+
+func (s *Server) GetSystemOverview(w http.ResponseWriter, r *http.Request) {
+	if _, err := s.requireAdmin(r); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := gen.SystemOverview{Version: s.cfg.Version, Commit: s.cfg.Commit, Replica: s.cfg.Replica}
+	if s.cfg.GrafanaURL != "" {
+		out.GrafanaUrl = strPtr(strings.TrimSuffix(s.cfg.GrafanaURL, "/"))
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) formatNames() []string {
