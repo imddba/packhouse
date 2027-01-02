@@ -54,7 +54,23 @@ export function PurgedFiles({ result }: { result: PurgeResult }) {
   );
 }
 
+export function CachedNotice({ data }: { data: ComponentDetail }) {
+  const { t } = useTranslation();
+  if (!data.cached) return null;
+  return (
+    <Alert>
+      {t("component.cachedFrom")}{" "}
+      {data.upstream_url ? <span className="font-mono text-xs break-all">{data.upstream_url}</span> : null}{" "}
+      {t("component.cachedPurge")}{" "}
+      <Link className="underline" to={`/repositories/${encodeURIComponent(data.repository)}`}>
+        {t("search.browseRepository", { name: data.repository })}
+      </Link>
+    </Alert>
+  );
+}
+
 export function ComponentHeader({ data, title }: { data: ComponentDetail; title?: string }) {
+  const { t } = useTranslation();
   return (
     <PageHeader
       title={title ?? data.name}
@@ -62,6 +78,7 @@ export function ComponentHeader({ data, title }: { data: ComponentDetail; title?
       description={
         <span className="flex flex-wrap items-center gap-2">
           <Badge variant="secondary">{data.format}</Badge>
+          {data.cached ? <Badge variant="outline">{t("search.cached")}</Badge> : null}
           <Link
             className="text-primary hover:underline"
             to={`/repositories/${encodeURIComponent(data.repository)}`}
@@ -237,7 +254,7 @@ export function ComponentPage() {
   const [purged, setPurged] = useState<PurgeResult | null>(null);
   if (isPending) return <Loading />;
   if (!data) return <ErrorMessage error={error} />;
-  const canPurge = !!repo.data?.can_admin;
+  const canPurge = !!repo.data?.can_admin && !data.cached;
   const details = data.details;
   const snippets = data.latest_version
     ? (formatOf(data.format).usageSnippets?.(data.name, data.latest_version) ?? [])
@@ -249,6 +266,7 @@ export function ComponentPage() {
     <div className="grid gap-6">
       <ComponentHeader data={data} />
       {details?.description ? <p className="-mt-4 text-sm">{details.description}</p> : null}
+      <CachedNotice data={data} />
       <NoticeBanner notice={deprecated} />
       {purged ? <PurgedFiles result={purged} /> : null}
       {target ? (

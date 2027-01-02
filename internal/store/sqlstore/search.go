@@ -2,6 +2,8 @@ package sqlstore
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -17,6 +19,7 @@ import (
 const (
 	fulltextIndex = "ft_package_name"
 	keywordRank   = 3
+	proxyLast     = "CASE WHEN p.repository_id IN ? THEN 1 ELSE 0 END"
 )
 
 type searchCursor struct {
@@ -99,50 +102,19 @@ func (s *Store) SearchPackages(ctx context.Context, q model.SearchQuery) (model.
 	if q.Repositories != nil && len(q.Repositories) == 0 {
 		return model.Page[model.PackageSummary]{}, nil
 	}
+	if q.Checksum != "" {
+		q.Proxies = nil
+	}
 	ctx, cancel := s.ctx(ctx)
 	defer cancel()
 	text := strings.ToLower(strings.TrimSpace(q.Text))
-	rank, rankArgs := "0", []any{}
-	if text != "" {
-		esc := likeEscaper.Replace(text)
-		rank = `CASE WHEN p.name_lower = ? OR p.name_lower LIKE ?` + likeEscape + ` OR p.name_lower LIKE ?` + likeEscape + ` THEN 0
-			WHEN p.name_lower LIKE ?` + likeEscape + ` OR p.name_lower LIKE ?` + likeEscape + ` OR p.name_lower LIKE ?` + likeEscape + ` THEN 1 ELSE 2 END`
-		rankArgs = []any{text, "%:" + esc, "%/" + esc, esc + "%", "%:" + esc + "%", "%/" + esc + "%"}
+	var keys []searchKey
+	if text == "" && q.Checksum == "" {
+		keys, err = s.browseKeys(ctx, q, cursor, limit)
+	} else {
+		keys, err = s.searchKeys(ctx, q, text, cursor, limit)
 	}
-	inner := s.searchBranch(q, "p.id, p.updated_at, p.download_count, "+rank+" AS rnk", rankArgs...)
-	if text != "" {
-		inner = inner.Where(`p.name_lower LIKE ?`+likeEscape, likeContains(text))
-		if ok, size := s.hasFulltext(ctx); ok {
-			if terms := fulltextTerms(text, size); terms != "" {
-				inner = inner.Where(`MATCH (p.name_lower) AGAINST (? IN BOOLEAN MODE)`, terms)
-			}
-		}
-		if len([]rune(text)) <= maxKeyword {
-			byKeyword := s.searchBranch(q, "p.id, p.updated_at, p.download_count, "+strconv.Itoa(keywordRank)+" AS rnk").
-				Where("p.id IN (SELECT k.package_id FROM version_keyword k WHERE k.keyword = ?)", text).
-				Where(`p.name_lower NOT LIKE ?`+likeEscape, likeContains(text))
-			inner = s.db.Raw("? UNION ALL ?", inner, byKeyword)
-		}
-	}
-	outer := s.db.WithContext(ctx).Table("(?) s", inner).Select("s.id, s.updated_at, s.download_count, s.rnk")
-	order := "s.rnk, s.updated_at DESC, s.id DESC"
-	if q.Sort == model.SortDownloads {
-		order = "s.download_count DESC, s.id DESC"
-		if cursor != nil {
-			outer = outer.Where("s.download_count < ? OR (s.download_count = ? AND s.id < ?)", cursor.downloads, cursor.downloads, cursor.id)
-		}
-	} else if cursor != nil {
-		outer = outer.Where("s.rnk > ? OR (s.rnk = ? AND s.updated_at < ?) OR (s.rnk = ? AND s.updated_at = ? AND s.id < ?)",
-			cursor.rank, cursor.rank, cursor.updatedAt, cursor.rank, cursor.updatedAt, cursor.id)
-	}
-	type keyRow struct {
-		ID            int64
-		UpdatedAt     time.Time
-		DownloadCount int64
-		Rnk           int
-	}
-	var keys []keyRow
-	if err := outer.Order(order).Limit(limit + 1).Scan(&keys).Error; err != nil {
+	if err != nil {
 		return model.Page[model.PackageSummary]{}, translate(err, "package")
 	}
 	page := model.Page[model.PackageSummary]{}
@@ -170,9 +142,122 @@ func (s *Store) SearchPackages(ctx context.Context, q model.SearchQuery) (model.
 	return page, nil
 }
 
+type searchKey struct {
+	ID            int64
+	UpdatedAt     time.Time
+	DownloadCount int64
+	Rnk           int
+}
+
+func (s *Store) browseKeys(ctx context.Context, q model.SearchQuery, cursor *searchCursor, limit int) ([]searchKey, error) {
+	order := "s.rnk, s.updated_at DESC, s.id DESC"
+	if q.Sort == model.SortDownloads {
+		order = "s.download_count DESC, s.id DESC"
+	}
+	repos := q.Repositories
+	if repos == nil {
+		if err := s.db.WithContext(ctx).Table("repository").Order("id").Pluck("id", &repos).Error; err != nil {
+			return nil, err
+		}
+	}
+	var branches []any
+	for _, repoID := range repos {
+		rank, visible := 0, s.hostedVisible()
+		if slices.Contains(q.Proxies, repoID) {
+			rank, visible = 1, s.cachedVisible()
+		}
+		if cursor != nil && q.Sort != model.SortDownloads && rank < cursor.rank {
+			continue
+		}
+		branch := s.db.Table("package p").Select("p.id, p.updated_at, p.download_count, "+strconv.Itoa(rank)+" AS rnk").
+			Where(visible).Where("p.repository_id = ?", repoID)
+		branch = s.searchFilters(branch, model.SearchQuery{Namespace: q.Namespace, Name: q.Name})
+		if q.Sort == model.SortDownloads {
+			if cursor != nil {
+				branch = branch.Where("(p.download_count < ? OR (p.download_count = ? AND p.id < ?))", cursor.downloads, cursor.downloads, cursor.id)
+			}
+			branch = branch.Order("p.download_count DESC, p.id DESC")
+		} else {
+			if cursor != nil && rank == cursor.rank {
+				branch = branch.Where("(p.updated_at < ? OR (p.updated_at = ? AND p.id < ?))", cursor.updatedAt, cursor.updatedAt, cursor.id)
+			}
+			branch = branch.Order("p.updated_at DESC, p.id DESC")
+		}
+		branches = append(branches, branch.Limit(limit+1))
+	}
+	if len(branches) == 0 {
+		return nil, nil
+	}
+	union := strings.TrimSuffix(strings.Repeat("(?) UNION ALL ", len(branches)), " UNION ALL ")
+	var keys []searchKey
+	err := s.db.WithContext(ctx).Table("(?) s", s.db.Raw(union, branches...)).Select("s.id, s.updated_at, s.download_count, s.rnk").
+		Order(order).Limit(limit + 1).Scan(&keys).Error
+	return keys, err
+}
+
+func (s *Store) searchKeys(ctx context.Context, q model.SearchQuery, text string, cursor *searchCursor, limit int) ([]searchKey, error) {
+	rank, rankArgs := "0", []any{}
+	keyword, keywordArgs := strconv.Itoa(keywordRank), []any{}
+	if text != "" {
+		esc := likeEscaper.Replace(text)
+		rank = `CASE WHEN p.name_lower = ? OR p.name_lower LIKE ?` + likeEscape + ` OR p.name_lower LIKE ?` + likeEscape + ` THEN 0
+			WHEN p.name_lower LIKE ?` + likeEscape + ` OR p.name_lower LIKE ?` + likeEscape + ` OR p.name_lower LIKE ?` + likeEscape + ` THEN 1 ELSE 2 END`
+		rankArgs = []any{text, "%:" + esc, "%/" + esc, esc + "%", "%:" + esc + "%", "%/" + esc + "%"}
+		if len(q.Proxies) > 0 {
+			rank, rankArgs = "("+rank+") * 2 + "+proxyLast, append(rankArgs, q.Proxies)
+			keyword, keywordArgs = strconv.Itoa(keywordRank*2)+" + "+proxyLast, []any{q.Proxies}
+		}
+	}
+	inner := s.searchBranch(q, "p.id, p.updated_at, p.download_count, "+rank+" AS rnk", rankArgs...)
+	if text != "" {
+		inner = inner.Where(`p.name_lower LIKE ?`+likeEscape, likeContains(text))
+		if ok, size := s.hasFulltext(ctx); ok {
+			if terms := fulltextTerms(text, size); terms != "" {
+				inner = inner.Where(`MATCH (p.name_lower) AGAINST (? IN BOOLEAN MODE)`, terms)
+			}
+		}
+		if len([]rune(text)) <= maxKeyword {
+			byKeyword := s.searchBranch(q, "p.id, p.updated_at, p.download_count, "+keyword+" AS rnk", keywordArgs...).
+				Where("p.id IN (SELECT k.package_id FROM version_keyword k WHERE k.keyword = ?)", text).
+				Where(`p.name_lower NOT LIKE ?`+likeEscape, likeContains(text))
+			inner = s.db.Raw("? UNION ALL ?", inner, byKeyword)
+		}
+	}
+	outer := s.db.WithContext(ctx).Table("(?) s", inner).Select("s.id, s.updated_at, s.download_count, s.rnk")
+	order := "s.rnk, s.updated_at DESC, s.id DESC"
+	if q.Sort == model.SortDownloads {
+		order = "s.download_count DESC, s.id DESC"
+		if cursor != nil {
+			outer = outer.Where("s.download_count < ? OR (s.download_count = ? AND s.id < ?)", cursor.downloads, cursor.downloads, cursor.id)
+		}
+	} else if cursor != nil {
+		outer = outer.Where("s.rnk > ? OR (s.rnk = ? AND s.updated_at < ?) OR (s.rnk = ? AND s.updated_at = ? AND s.id < ?)",
+			cursor.rank, cursor.rank, cursor.updatedAt, cursor.rank, cursor.updatedAt, cursor.id)
+	}
+	var keys []searchKey
+	err := outer.Order(order).Limit(limit + 1).Scan(&keys).Error
+	return keys, err
+}
+
+func (s *Store) hostedVisible() string {
+	return "EXISTS (SELECT " + s.driver.pick("", "/*+ NO_SEMIJOIN() */ ") + "1 FROM asset a WHERE a.package_id = p.id AND a.status = 'visible')"
+}
+
+func (s *Store) cachedVisible() string {
+	return fmt.Sprintf(cachedVisible, s.driver.pick("", "/*+ NO_SEMIJOIN() */ "), "package_id", "p.id")
+}
+
 func (s *Store) searchBranch(q model.SearchQuery, columns string, args ...any) *gorm.DB {
-	db := s.db.Table("package p").Select(columns, args...).
-		Where("EXISTS (SELECT " + s.driver.pick("", "/*+ NO_SEMIJOIN() */ ") + "1 FROM asset a WHERE a.package_id = p.id AND a.status = 'visible')")
+	db := s.db.Table("package p").Select(columns, args...)
+	if len(q.Proxies) > 0 {
+		db = db.Where("("+s.hostedVisible()+" OR (p.repository_id IN ? AND "+s.cachedVisible()+"))", q.Proxies)
+	} else {
+		db = db.Where(s.hostedVisible())
+	}
+	return s.searchFilters(db, q)
+}
+
+func (s *Store) searchFilters(db *gorm.DB, q model.SearchQuery) *gorm.DB {
 	if q.Checksum != "" {
 		db = db.Where("EXISTS (SELECT 1 FROM asset a WHERE a.package_id = p.id AND a.status = 'visible' AND (a.sha256 = ? OR a.sha1 = ?))", q.Checksum, q.Checksum)
 	}

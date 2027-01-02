@@ -277,7 +277,7 @@
         "title": "Search",
         "items": {
           "basic": "The <search>Search</search> page matches part of the package name, or a whole keyword the package declares (such as npm <code>keywords</code>). Exact names come first, then names that start with the term, then other name matches, then keyword matches; you can also sort by downloads.",
-          "proxy": "Search covers packages published to hosted repositories, also when you pick a group. Packages only cached by a proxy repository are not indexed yet; open the proxy repository on the <repositories>Repositories</repositories> page to browse them.",
+          "proxy": "Search also covers packages cached by proxy repositories: a package shows up a minute or so after it is first downloaded through the proxy, marked as cached, and disappears when its cached files are cleaned up. Hosted packages come before cached ones, and in a group that shields names a cached package with the name of a hosted one is hidden. The page of a cached package shows the upstream it came from; it has no delete or deprecate, and administrators purge its files from the proxy repository on the <repositories>Repositories</repositories> page. Checksum search covers hosted files only.",
           "prefixes": "<code>g:com.company</code> filters by namespace (Maven groupId or npm scope), <code>a:lib</code> by the name after the namespace, and <code>@scope/name</code> searches within an npm scope.",
           "checksum": "Paste a SHA-256, SHA-1 or MD5 checksum to find which package a file belongs to.",
           "access": "Results only include packages you can read; with a permission limited to a path, only the packages under that path."
@@ -328,11 +328,14 @@
     "sortDownloads": "Most downloaded",
     "downloads": "Downloads",
     "groupOption": "{{name}} (group)",
-    "scope": "Search covers packages published to hosted repositories, including those reached through a group. Packages cached by proxy repositories are not indexed yet; browse the proxy repository to find them.",
-    "proxyNotIndexed": "{{name}} is a proxy repository and its cached packages are not indexed for search yet.",
+    "scope": "Search covers packages published to hosted repositories and packages cached by proxy repositories, including those reached through a group. Hosted packages come before cached ones; in a group that shields names, a cached package with the same name as a hosted one is hidden.",
+    "proxyEmpty": "Nothing cached by {{name}} matches. A proxy package appears here after it has been downloaded through the proxy.",
+    "cached": "cached",
     "browseRepository": "Browse {{name}}"
   },
   "component": {
+    "cachedFrom": "This package is cached from the upstream",
+    "cachedPurge": "It cannot be deleted or deprecated here; administrators purge cached files from the repository browser.",
     "usage": "Dependency",
     "publishedBy": "Published by {{user}} on {{date}}",
     "file": "File",
@@ -857,9 +860,9 @@
     },
     "reindex": {
       "title": "Rebuild index",
-      "description": "Scan the bucket of hosted repositories and rebuild their package, version and file index. Files already indexed are kept. Runs in the background.",
+      "description": "Scan the bucket of hosted repositories and rebuild their package, version and file index, or index the files a proxy repository has cached so they show up in search. Files already indexed are kept. Runs in the background.",
       "repositories": "Repositories",
-      "format": "Or every hosted repository of a format",
+      "format": "Or every hosted and proxy repository of a format",
       "formatHint": "Combined with the repositories selected above.",
       "noFormat": "None",
       "restore": "Restore dist-tags, version states and publish times from the latest metadata export",

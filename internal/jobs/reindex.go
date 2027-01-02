@@ -49,7 +49,7 @@ func (s *Service) reindexTargets(ctx context.Context, req ReindexRequest) ([]str
 			return nil, err
 		}
 		for _, r := range repos {
-			if r.Format == req.Format && r.Type == model.TypeHosted {
+			if r.Format == req.Format && s.reindexable(r) {
 				out = append(out, r.Name)
 			}
 		}
@@ -59,15 +59,15 @@ func (s *Service) reindexTargets(ctx context.Context, req ReindexRequest) ([]str
 		if err != nil {
 			return nil, err
 		}
-		if r.Type != model.TypeHosted {
-			return nil, apperr.New(apperr.Invalid, "only hosted repositories can be reindexed; "+r.Name+" is a "+string(r.Type)+" repository")
+		if !s.reindexable(r) {
+			return nil, apperr.New(apperr.Invalid, "only hosted and proxy repositories can be reindexed; "+r.Name+" is a "+string(r.Type)+" repository")
 		}
 		out = append(out, r.Name)
 	}
 	slices.Sort(out)
 	out = slices.Compact(out)
 	if len(out) == 0 {
-		return nil, apperr.New(apperr.Invalid, "no hosted repository to reindex")
+		return nil, apperr.New(apperr.Invalid, "no hosted or proxy repository to reindex")
 	}
 	return out, nil
 }
@@ -140,8 +140,11 @@ func (s *Service) reindexRepository(ctx context.Context, run *Run, st *ReindexSt
 	if err != nil {
 		return err
 	}
+	if repo.Type == model.TypeProxy {
+		return s.reindexCache(ctx, run, repo, st, save)
+	}
 	if repo.Type != model.TypeHosted {
-		return apperr.New(apperr.Invalid, "only hosted repositories can be reindexed")
+		return apperr.New(apperr.Invalid, "only hosted and proxy repositories can be reindexed")
 	}
 	if st.Phase == phaseScan {
 		if err := s.scanRepository(ctx, run, repo, st, save); err != nil {
@@ -161,6 +164,93 @@ func (s *Service) reindexRepository(ctx context.Context, run *Run, st *ReindexSt
 		save()
 	}
 	return s.refreshDetails(ctx, run, repo, st, save)
+}
+
+func (s *Service) reindexable(r model.Repository) bool {
+	if r.Type == model.TypeProxy {
+		_, ok := format.Capability[format.CacheIndex](s.formats, r.Format)
+		return ok
+	}
+	return r.Type == model.TypeHosted
+}
+
+func (s *Service) reindexCache(ctx context.Context, run *Run, repo model.Repository, st *ReindexState, save func()) error {
+	if st.Phase == phaseScan {
+		after, _ := strconv.ParseInt(st.After, 10, 64)
+		for {
+			if err := run.Checkpoint(ctx); err != nil {
+				return err
+			}
+			entries, err := s.store.ListProxyEntriesAfter(ctx, repo.ID, after, run.BatchSize())
+			if err != nil {
+				return err
+			}
+			if len(entries) == 0 {
+				break
+			}
+			fills := make([]engine.CacheFill, 0, len(entries))
+			for _, e := range entries {
+				if !e.FetchedAt.IsZero() && !e.Negative && !e.Mutable {
+					fills = append(fills, engine.CacheFill{RepositoryID: repo.ID, EntryID: e.ID, Path: e.Path})
+				}
+			}
+			res, err := s.IndexCache(ctx, fills, false)
+			if err != nil {
+				return err
+			}
+			run.Count("indexed", int64(res.Indexed))
+			run.Count("present", int64(res.Present))
+			run.Count("unsupported", int64(res.Skipped))
+			run.Count("failed", int64(res.Failed))
+			after = entries[len(entries)-1].ID
+			st.After = strconv.FormatInt(after, 10)
+			save()
+		}
+		st.Phase, st.After = phaseDetails, ""
+		save()
+		s.log.InfoContext(ctx, "cached files indexed", obs.FieldJob, JobReindex, obs.FieldRepo, repo.Name)
+	}
+	after, _ := strconv.ParseInt(st.After, 10, 64)
+	for {
+		if err := run.Checkpoint(ctx); err != nil {
+			return err
+		}
+		pkgs, err := s.store.ListPackagesAfter(ctx, repo.ID, after, packageBatch)
+		if err != nil || len(pkgs) == 0 {
+			return err
+		}
+		ids := make([]int64, 0, len(pkgs))
+		for _, p := range pkgs {
+			ids = append(ids, p.ID)
+		}
+		pruned, err := s.store.PruneUncachedVersions(ctx, ids, s.clock.Now())
+		if err != nil {
+			return err
+		}
+		run.Count("versions_pruned", pruned)
+		if err := s.store.InvalidateLatest(ctx, ids); err != nil {
+			return err
+		}
+		for _, id := range ids {
+			versions, err := s.store.ListVersionKeys(ctx, id)
+			if err != nil {
+				return err
+			}
+			for _, v := range versions {
+				if ctx.Err() != nil {
+					return ErrStopped
+				}
+				if s.refreshCachedVersion(ctx, repo, v.ID) {
+					run.Count("details_refreshed", 1)
+				} else {
+					run.Count("details_skipped", 1)
+				}
+			}
+		}
+		after = ids[len(ids)-1]
+		st.After = strconv.FormatInt(after, 10)
+		save()
+	}
 }
 
 func (s *Service) refreshDetails(ctx context.Context, run *Run, repo model.Repository, st *ReindexState, save func()) error {

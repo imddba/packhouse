@@ -11,6 +11,7 @@ import (
 	"example.com/packhouse/internal/engine"
 	"example.com/packhouse/internal/format"
 	"example.com/packhouse/internal/model"
+	"example.com/packhouse/internal/obs"
 )
 
 const (
@@ -72,6 +73,10 @@ type Store interface {
 	ListProxyEntriesAfter(ctx context.Context, repoID, afterID int64, limit int) ([]model.ProxyEntry, error)
 	ListProxyEntriesByDownload(ctx context.Context, repoID int64, after model.DownloadCursor, limit int) ([]model.ProxyEntry, error)
 	ProxyCacheSize(ctx context.Context, repoID int64) (int64, error)
+	RecordCachedFile(ctx context.Context, f model.CachedFile) (int64, bool, error)
+	PruneUncachedVersions(ctx context.Context, packageIDs []int64, now time.Time) (int64, error)
+	InvalidateLatest(ctx context.Context, packageIDs []int64) error
+	GetVersion(ctx context.Context, id int64) (model.Version, error)
 
 	EnsureAuditPartitions(ctx context.Context, months []time.Time) ([]string, error)
 	DropAuditPartitions(ctx context.Context, before time.Time) ([]string, error)
@@ -156,6 +161,7 @@ type Options struct {
 	Logger   *slog.Logger
 	Audit    Auditor
 	Runner   *Runner
+	Metrics  *obs.Metrics
 	Settings Settings
 }
 
@@ -168,13 +174,14 @@ type Service struct {
 	log     *slog.Logger
 	audit   Auditor
 	runner  *Runner
+	metrics *obs.Metrics
 	cfg     Settings
 }
 
 func NewService(o Options) *Service {
 	return &Service{
 		store: o.Store, blobs: o.Blobs, eng: o.Engine, formats: o.Formats, clock: o.Clock, log: o.Logger, audit: o.Audit, runner: o.Runner,
-		cfg: o.Settings.withDefaults(),
+		metrics: o.Metrics, cfg: o.Settings.withDefaults(),
 	}
 }
 

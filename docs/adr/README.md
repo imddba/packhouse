@@ -52,7 +52,7 @@
 | [0062](0062-single-release-classification.md) | 发布类型只由 format.Versions 判断 | 已接受 |
 | [0063](0063-extensible-response-enums.md) | 会增长的响应取值改为可扩展枚举 | 已接受 |
 | [0064](0064-go-readme-bundled-files.md) | Go 模块 README 的相对链接指向模块 zip 里的文件 | 已接受 |
-| [0065](0065-proxy-cache-not-indexed-in-1-0.md) | 1.0 的搜索和组件页不收录 proxy 缓存的包 | 已接受 |
+| [0065](0065-proxy-cache-not-indexed-in-1-0.md) | 1.0 的搜索和组件页不收录 proxy 缓存的包 | 已被 0113 取代 |
 | [0070](0070-portal-user-guide.md) | 门户内置使用手册，由格式模块提供内容 | 已接受 |
 | [0071](0071-fast-pre-push-hook.md) | 推送前钩子只做快速检查，全量检查交给 CI | 已接受 |
 | [0080](0080-package-latest-version.md) | 包的最新版本记在 package_latest 表里，按修订号失效 | 已接受 |
@@ -67,3 +67,4 @@
 | [0110](0110-go-module-synopsis.md) | Go 模块的描述取根包的包注释 | 已接受 |
 | [0111](0111-maven-readme-keywords-authors.md) | Maven 从主构件 jar 取 README，各格式提取 keywords 和作者 | 已接受 |
 | [0112](0112-keyword-search.md) | keywords 参与搜索，排在名称匹配之后 | 已接受 |
+| [0113](0113-proxy-cache-in-search.md) | 搜索和组件页收录 proxy 缓存的包 | 已接受 |

@@ -26,7 +26,7 @@ import type { PurgeResult } from "@/features/purge";
 import { useRepository } from "@/features/repositories";
 import { formatOf } from "@/formats";
 import { formatBytes, formatDate } from "@/lib/utils";
-import { ComponentHeader, PurgedFiles } from "@/pages/component";
+import { CachedNotice, ComponentHeader, PurgedFiles } from "@/pages/component";
 
 export function ComponentVersionPage() {
   const { t, i18n } = useTranslation();
@@ -49,7 +49,7 @@ export function ComponentVersionPage() {
     );
   }
   const v = detail.data;
-  const onPurge = repo.data?.can_admin ? setTarget : undefined;
+  const onPurge = repo.data?.can_admin && !data.cached ? setTarget : undefined;
   const snippets = formatOf(data.format).usageSnippets?.(data.name, v.version) ?? [];
   return (
     <div className="grid gap-6">
@@ -72,13 +72,14 @@ export function ComponentVersionPage() {
             subject={data}
             version={v.version}
             deprecated={v.status === "deprecated"}
-            canPurge={!!repo.data?.can_admin}
+            canPurge={!!repo.data?.can_admin && !data.cached}
             onPurge={setTarget}
             onDeleted={() => navigate(`/components/${data.id}`)}
           />
         </div>
       </div>
       {v.details.description ? <p className="text-sm">{v.details.description}</p> : null}
+      <CachedNotice data={data} />
       <NoticeBanner notice={v.notice} />
       {purged ? <PurgedFiles result={purged} /> : null}
       {target ? (

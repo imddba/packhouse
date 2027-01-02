@@ -112,6 +112,7 @@ type Metrics struct {
 	MigrationJobs     *prometheus.CounterVec
 	MigrationFiles    *prometheus.CounterVec
 	VersionDetails    *prometheus.CounterVec
+	CacheIndex        *prometheus.CounterVec
 	RepositoryStats   *prometheus.GaugeVec
 	JobRuns           *prometheus.CounterVec
 	JobDuration       *prometheus.HistogramVec
@@ -181,6 +182,10 @@ func NewMetrics() *Metrics {
 			Name: "pkg_version_details_total",
 			Help: "Extractions of package descriptions, licenses, links and READMEs by format and result: success or failure.",
 		}, []string{"format", "result"}),
+		CacheIndex: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "pkg_cache_index_total",
+			Help: "Proxy cache fills recorded as package versions for search and package pages, by result: indexed, present, skipped, failed or dropped.",
+		}, []string{"result"}),
 		RepositoryStats: prometheus.NewGaugeVec(prometheus.GaugeOpts{
 			Name: "pkg_repository_contents",
 			Help: "Packages, files and bytes of hosted repositories from the last periodic summary, by repository and kind.",
@@ -245,7 +250,7 @@ func NewMetrics() *Metrics {
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 		m.HTTPRequests, m.HTTPDuration, m.UpstreamFetches, m.CacheResults, m.Publishes, m.NamespaceRules, m.WebhookDeliveries, m.Logins,
-		m.NexusRequests, m.MigrationJobs, m.MigrationFiles, m.VersionDetails, m.RepositoryStats,
+		m.NexusRequests, m.MigrationJobs, m.MigrationFiles, m.VersionDetails, m.CacheIndex, m.RepositoryStats,
 		m.JobRuns, m.JobDuration, m.JobItems, m.JobLastSuccess, m.JobBacklog,
 		m.RateLimited, m.RateLimitStarts, m.S3Duration, m.S3Requests, m.DBDuration, m.DBErrors, m.Readiness, m.BuildInfo,
 	)

@@ -57,10 +57,18 @@ func parseQuery(q string) structuredQuery {
 	return out
 }
 
-func (s *Server) searchRepositories(ctx context.Context, p engine.Principal, want, fmtName string) ([]int64, error) {
+type searchScope struct {
+	ids     []int64
+	proxies []int64
+	group   *engine.Repository
+	hosted  []engine.Repository
+}
+
+func (s *Server) searchRepositories(ctx context.Context, p engine.Principal, want, fmtName string) (searchScope, error) {
+	scope := searchScope{ids: []int64{}}
 	repos, err := s.repos.List(ctx)
 	if err != nil {
-		return nil, err
+		return scope, err
 	}
 	var candidates []engine.Repository
 	if want == "" {
@@ -68,29 +76,65 @@ func (s *Server) searchRepositories(ctx context.Context, p engine.Principal, wan
 	} else {
 		root, err := s.repos.Get(ctx, want)
 		if apperr.Is(err, apperr.NotFound) {
-			return []int64{}, nil
+			return scope, nil
 		}
 		if err != nil {
-			return nil, err
+			return scope, err
 		}
 		if !s.visibleTo(ctx, p, root) {
-			return []int64{}, nil
+			return scope, nil
+		}
+		if root.Type == engine.TypeGroup {
+			scope.group = &root
 		}
 		candidates, err = s.expandGroup(ctx, root, map[int64]bool{})
 		if err != nil {
-			return nil, err
+			return scope, err
 		}
 	}
-	ids := []int64{}
 	for _, repo := range candidates {
-		if repo.Type != engine.TypeHosted || (fmtName != "" && string(repo.Format) != fmtName) || slices.Contains(ids, repo.ID) {
+		if repo.Type == engine.TypeGroup || (fmtName != "" && string(repo.Format) != fmtName) || slices.Contains(scope.ids, repo.ID) {
 			continue
 		}
-		if s.visibleTo(ctx, p, repo) {
-			ids = append(ids, repo.ID)
+		if !s.visibleTo(ctx, p, repo) {
+			continue
+		}
+		scope.ids = append(scope.ids, repo.ID)
+		if repo.Type == engine.TypeProxy {
+			scope.proxies = append(scope.proxies, repo.ID)
+		} else {
+			scope.hosted = append(scope.hosted, repo)
 		}
 	}
-	return ids, nil
+	return scope, nil
+}
+
+func (s *Server) shadowed(ctx context.Context, scope searchScope, repo engine.Repository, name string) (bool, error) {
+	group := scope.group
+	if group == nil || repo.Type != engine.TypeProxy || !group.Config.Group.ShieldEnabled(s.formats.SameNameShieldDefault(group.Format)) {
+		return false, nil
+	}
+	if group.Config.Group != nil && len(group.Config.Group.ShieldExceptions) > 0 && engine.NameAllowed(group.Config.Group.ShieldExceptions, name) {
+		return false, nil
+	}
+	store := s.eng.Store()
+	for _, m := range scope.hosted {
+		pkg, err := store.FindPackage(ctx, m.ID, name)
+		if apperr.Is(err, apperr.NotFound) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		versions, err := store.ListVersions(ctx, pkg.ID)
+		if err != nil {
+			return false, err
+		}
+		if len(versions) > 0 {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (s *Server) expandGroup(ctx context.Context, repo engine.Repository, seen map[int64]bool) ([]engine.Repository, error) {
@@ -119,7 +163,7 @@ func (s *Server) expandGroup(ctx context.Context, repo engine.Repository, seen m
 func (s *Server) SearchComponents(w http.ResponseWriter, r *http.Request, params gen.SearchComponentsParams) {
 	ctx := r.Context()
 	p := s.identity(r).Principal
-	ids, err := s.searchRepositories(ctx, p, deref(params.Repository), deref(params.Format))
+	scope, err := s.searchRepositories(ctx, p, deref(params.Repository), deref(params.Format))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -135,7 +179,7 @@ func (s *Server) SearchComponents(w http.ResponseWriter, r *http.Request, params
 	}
 	q := parseQuery(deref(params.Q))
 	page, err := s.eng.Store().SearchPackages(ctx, engine.SearchQuery{
-		Text: q.text, Namespace: q.namespace, Name: q.name, Checksum: deref(params.Checksum), Repositories: ids,
+		Text: q.text, Namespace: q.namespace, Name: q.name, Checksum: deref(params.Checksum), Repositories: scope.ids, Proxies: scope.proxies,
 		Sort: sort, Cursor: deref(params.Cursor), Limit: deref(params.Limit),
 	})
 	if err != nil {
@@ -153,8 +197,17 @@ func (s *Server) SearchComponents(w http.ResponseWriter, r *http.Request, params
 	}
 	out := gen.ComponentPage{Items: make([]gen.ComponentSummary, 0, len(page.Items)), NextCursor: strPtr(page.NextCursor)}
 	for _, it := range page.Items {
-		if repo, ok := byID[it.RepositoryID]; ok && s.packageAllows(ctx, p, repo, it.Package, engine.ActionRead) {
-			out.Items = append(out.Items, toComponentSummary(s.currentSummary(ctx, it)))
+		repo, ok := byID[it.RepositoryID]
+		if !ok || !s.packageAllows(ctx, p, repo, it.Package, engine.ActionRead) {
+			continue
+		}
+		hidden, err := s.shadowed(ctx, scope, repo, it.Name)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if !hidden {
+			out.Items = append(out.Items, toComponentSummary(s.currentSummary(ctx, it), repo))
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -179,12 +232,17 @@ func (s *Server) currentSummary(ctx context.Context, it engine.PackageSummary) e
 	return full
 }
 
-func toComponentSummary(it engine.PackageSummary) gen.ComponentSummary {
-	return gen.ComponentSummary{
+func toComponentSummary(it engine.PackageSummary, repo engine.Repository) gen.ComponentSummary {
+	out := gen.ComponentSummary{
 		Id: it.ID, Repository: it.RepositoryName, Format: string(it.Format), Name: it.Name, Namespace: it.Namespace,
 		LatestVersion: strPtr(it.LatestVersion), Description: strPtr(it.Description), VersionCount: it.VersionCount,
 		DownloadCount: it.DownloadCount, LastDownloadedAt: timePtr(it.LastDownloadedAt), UpdatedAt: it.UpdatedAt.UTC(),
 	}
+	if repo.Type == engine.TypeProxy {
+		cached := true
+		out.Cached = &cached
+	}
+	return out
 }
 
 type componentView struct {
@@ -305,14 +363,17 @@ func (s *Server) GetComponent(w http.ResponseWriter, r *http.Request, id gen.ID)
 		s.fail(w, r, err)
 		return
 	}
-	sum := toComponentSummary(c.summary)
+	sum := toComponentSummary(c.summary, c.repo)
 	tags := c.view.Tags
 	out := gen.ComponentDetail{
 		Id: sum.Id, Repository: sum.Repository, Format: sum.Format, Name: sum.Name, Namespace: sum.Namespace,
 		Description: sum.Description, VersionCount: len(c.versions), DownloadCount: sum.DownloadCount,
-		LastDownloadedAt: sum.LastDownloadedAt, UpdatedAt: sum.UpdatedAt, Tags: tags,
+		LastDownloadedAt: sum.LastDownloadedAt, UpdatedAt: sum.UpdatedAt, Tags: tags, Cached: sum.Cached,
 		CanDelete:    s.canDelete(ctx, s.identity(r).Principal, c.repo, c.summary.Package),
 		CanDeprecate: s.canDeprecate(ctx, s.identity(r).Principal, c.repo, c.summary.Package),
+	}
+	if c.repo.Type == engine.TypeProxy && c.repo.Config.Proxy != nil {
+		out.UpstreamUrl = strPtr(withoutUserinfo(c.repo.Config.Proxy.UpstreamURL))
 	}
 	if c.latest != nil {
 		out.LatestVersion = strPtr(c.latest.Version)

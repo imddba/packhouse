@@ -26,6 +26,7 @@ const (
 	day      = 24 * time.Hour
 	releases = "maven-releases"
 	central  = "maven-central"
+	public   = "maven-public"
 )
 
 type fixture struct {
@@ -604,8 +605,8 @@ func TestMetadataExportAndReindex(t *testing.T) {
 		t.Fatal("index wiped")
 	}
 
-	if _, err := f.svc.ReindexNow(f.ctx(), jobs.ReindexRequest{Repositories: []string{central}}); !apperr.Is(err, apperr.Invalid) {
-		t.Fatalf("proxy reindex: %v", err)
+	if _, err := f.svc.ReindexNow(f.ctx(), jobs.ReindexRequest{Repositories: []string{public}}); !apperr.Is(err, apperr.Invalid) {
+		t.Fatalf("group reindex: %v", err)
 	}
 	if _, err := f.svc.ReindexNow(f.ctx(), jobs.ReindexRequest{Format: "cobol"}); !apperr.Is(err, apperr.Invalid) {
 		t.Fatalf("unknown format: %v", err)
@@ -648,8 +649,8 @@ func TestMetadataExportAndReindex(t *testing.T) {
 	if ran, err := f.svc.Runner().TryRun(f.ctx(), jobs.JobReindex); err != nil || !ran {
 		t.Fatalf("requested reindex runs on the next tick: %v %v", ran, err)
 	}
-	if status := f.admin.JSON(http.MethodPost, "/api/v1/reindex", map[string]any{"repositories": []string{central}}, nil); status != http.StatusBadRequest {
-		t.Fatalf("api proxy reindex: %d", status)
+	if status := f.admin.JSON(http.MethodPost, "/api/v1/reindex", map[string]any{"repositories": []string{public}}, nil); status != http.StatusBadRequest {
+		t.Fatalf("api group reindex: %d", status)
 	}
 
 	f.advance(31 * day)
@@ -663,6 +664,55 @@ func rebind(f *fixture, q string) string {
 		return strings.Replace(q, "?", "$1", 1)
 	}
 	return q
+}
+
+func TestReindexBackfillsTheProxyCache(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	repo := f.repo(central)
+	lib := jar("com.remote", "lib", "1.0")
+	pom := strings.TrimSuffix(lib, ".jar") + ".pom"
+	f.up.Put(lib, []byte("remote lib"))
+	f.up.Put(pom, []byte("<project><description>Fetched from upstream</description></project>"))
+	f.up.Put("com/remote/lib/maven-metadata.xml", []byte("<metadata/>"))
+	f.fetch(central, lib)
+	f.fetch(central, pom)
+	f.fetch(central, "com/remote/lib/maven-metadata.xml")
+
+	res, err := f.svc.FlushCacheFills(f.ctx())
+	testkit.NoErr(t, err, "flush")
+	if res.Indexed != 2 || res.Failed != 0 {
+		t.Fatalf("flush = %+v", res)
+	}
+	pkg, err := f.env.App.Store.FindPackage(f.ctx(), repo.ID, "com.remote:lib")
+	testkit.NoErr(t, err, "find cached package")
+	v, err := f.env.App.Store.FindVersion(f.ctx(), pkg.ID, "1.0")
+	testkit.NoErr(t, err, "find cached version")
+	details, err := f.env.App.Store.GetVersionDetails(f.ctx(), v.ID)
+	testkit.NoErr(t, err, "details")
+	if details.Description != "Fetched from upstream" {
+		t.Fatalf("details = %+v", details)
+	}
+
+	_, err = f.env.App.Store.DB().ExecContext(f.ctx(), rebind(f, "DELETE FROM package WHERE repository_id = ?"), repo.ID)
+	testkit.NoErr(t, err, "forget the cached packages")
+	l, err := f.svc.ReindexNow(f.ctx(), jobs.ReindexRequest{Repositories: []string{central}})
+	testkit.NoErr(t, err, "reindex proxy")
+	sum := l.LastSummary
+	if l.LastResult != model.JobResultSucceeded || sum["indexed"] != 2 || sum["failed"] != 0 || sum["details_refreshed"] != 1 {
+		t.Fatalf("reindex = %+v", l)
+	}
+	if _, err := f.env.App.Store.FindPackage(f.ctx(), repo.ID, "com.remote:lib"); err != nil {
+		t.Fatalf("package is back: %v", err)
+	}
+	l, err = f.svc.ReindexNow(f.ctx(), jobs.ReindexRequest{Repositories: []string{central}})
+	testkit.NoErr(t, err, "reindex again")
+	if l.LastSummary["present"] != 2 || l.LastSummary["indexed"] != 0 {
+		t.Fatalf("second reindex = %+v", l.LastSummary)
+	}
+	if f.env.App.Engine.CacheFills() == nil {
+		t.Fatal("engine has no fill recorder")
+	}
 }
 
 func TestOrphanScanAndScrub(t *testing.T) {

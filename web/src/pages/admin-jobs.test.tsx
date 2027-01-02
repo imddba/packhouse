@@ -52,7 +52,7 @@ describe("background jobs", () => {
       restore_metadata: false,
     });
     await user.click(screen.getByLabelText("maven-releases"));
-    await user.selectOptions(screen.getByLabelText(/every hosted repository of a format/), "go");
+    await user.selectOptions(screen.getByLabelText(/every hosted and proxy repository of a format/), "go");
     await user.click(start);
     await waitFor(() => expect(requestsTo("POST", "/api/v1/reindex")).toHaveLength(2));
     expect(requestsTo("POST", "/api/v1/reindex")[1]?.body).toEqual({ format: "go", restore_metadata: false });

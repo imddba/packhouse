@@ -273,7 +273,7 @@
         "title": "搜索",
         "items": {
           "basic": "<search>搜索</search>页面按包名的一部分匹配，也匹配包声明的完整 keyword（如 npm 的 <code>keywords</code>）。包名完整匹配排在最前，其次是以搜索词开头的，然后是包名的其他匹配，最后是 keyword 匹配；也可以按下载数排序。",
-          "proxy": "搜索范围是发布到 hosted 仓库的包，选择组仓库时也一样。只被 proxy 仓库缓存过的包暂不进搜索，请在<repositories>仓库</repositories>页打开对应的 proxy 仓库浏览。",
+          "proxy": "proxy 仓库缓存的包也能搜到：包第一次经 proxy 下载后约一分钟出现在结果里，标为“缓存”，缓存文件被清理后消失。hosted 的包排在缓存的包前面；组仓库开启同名屏蔽时，与 hosted 包同名的缓存包不显示。缓存包的页面显示它来自哪个上游，没有删除和弃用，管理员可以在<repositories>仓库</repositories>页打开 proxy 仓库清除它的文件。按校验和搜索只查 hosted 仓库的文件。",
           "prefixes": "<code>g:com.company</code> 按命名空间过滤（Maven 的 groupId 或 npm 的 scope），<code>a:lib</code> 按命名空间之后的名称过滤，<code>@scope/name</code> 在某个 npm scope 内搜索。",
           "checksum": "粘贴 SHA-256、SHA-1 或 MD5 校验和，可以查到文件属于哪个包。",
           "access": "结果只包含你有读权限的包；权限限定在某个路径时，只包含该路径下的包。"
@@ -324,11 +324,14 @@
     "sortDownloads": "下载最多",
     "downloads": "下载次数",
     "groupOption": "{{name}}（组仓库）",
-    "scope": "搜索范围是发布到 hosted 仓库的包，经组仓库也能搜到。proxy 仓库缓存的包暂不进搜索，请到 proxy 仓库里浏览。",
-    "proxyNotIndexed": "{{name}} 是 proxy 仓库，缓存的包暂不进搜索。",
+    "scope": "搜索范围是发布到 hosted 仓库的包和 proxy 仓库缓存的包，经组仓库也能搜到。hosted 的包排在缓存的包前面；组仓库开启同名屏蔽时，与 hosted 包同名的缓存包不显示。",
+    "proxyEmpty": "{{name}} 没有匹配的缓存包。经 proxy 下载过的包才会出现在这里。",
+    "cached": "缓存",
     "browseRepository": "浏览 {{name}}"
   },
   "component": {
+    "cachedFrom": "这个包缓存自上游",
+    "cachedPurge": "这里不能删除或标记弃用；管理员可以在仓库浏览页清除缓存文件。",
     "usage": "依赖声明",
     "publishedBy": "{{user}} 发布于 {{date}}",
     "file": "文件",
@@ -853,9 +856,9 @@
     },
     "reindex": {
       "title": "重建索引",
-      "description": "扫描 hosted 仓库的桶，重建包、版本和文件索引，已在索引里的文件保持不变。在后台运行。",
+      "description": "扫描 hosted 仓库的桶，重建包、版本和文件索引；对 proxy 仓库则把已缓存的文件编入索引，让它们能被搜到。已在索引里的文件保持不变。在后台运行。",
       "repositories": "仓库",
-      "format": "或某个格式的全部 hosted 仓库",
+      "format": "或某个格式的全部 hosted 和 proxy 仓库",
       "formatHint": "与上面选中的仓库合并。",
       "noFormat": "不选",
       "restore": "从最新的元数据导出恢复 dist-tag、版本状态和发布时间",

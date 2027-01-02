@@ -10,6 +10,14 @@ type CommitAsset struct {
 	Now         time.Time
 }
 
+type CachedFile struct {
+	RepositoryID int64
+	EntryID      int64
+	Coordinates  Coordinates
+	Actor        string
+	At           time.Time
+}
+
 type DownloadCount struct {
 	RepositoryID int64
 	AssetID      int64
@@ -27,6 +35,7 @@ const (
 type SearchQuery struct {
 	Text         string
 	Repositories []int64
+	Proxies      []int64
 	Checksum     string
 	Namespace    string
 	Name         string

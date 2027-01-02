@@ -146,12 +146,12 @@ func (s *Server) setDeprecation(w http.ResponseWriter, r *http.Request, id int64
 }
 
 func (s *Server) canDelete(ctx context.Context, p engine.Principal, repo engine.Repository, pkg engine.Package) bool {
-	return !p.Anonymous && s.packageAllows(ctx, p, repo, pkg, engine.ActionDelete)
+	return !p.Anonymous && repo.Type == engine.TypeHosted && s.packageAllows(ctx, p, repo, pkg, engine.ActionDelete)
 }
 
 func (s *Server) canDeprecate(ctx context.Context, p engine.Principal, repo engine.Repository, pkg engine.Package) bool {
 	_, ok := format.Capability[format.Deprecations](s.formats, repo.Format)
-	return ok && !p.Anonymous && s.packageAllows(ctx, p, repo, pkg, engine.ActionWrite)
+	return ok && !p.Anonymous && repo.Type == engine.TypeHosted && s.packageAllows(ctx, p, repo, pkg, engine.ActionWrite)
 }
 
 func (s *Server) ListRecycleBin(w http.ResponseWriter, r *http.Request, params gen.ListRecycleBinParams) {

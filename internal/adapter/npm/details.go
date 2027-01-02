@@ -178,38 +178,56 @@ func readmeRank(name string) int {
 }
 
 func tarballReadme(r io.Reader) ([]byte, error) {
+	readme, _, err := scanTarball(r, false)
+	return readme, err
+}
+
+func scanTarball(r io.Reader, wantManifest bool) ([]byte, []byte, error) {
 	gz, err := gzip.NewReader(io.LimitReader(r, maxTarballScan))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer func() { _ = gz.Close() }()
 	tr := tar.NewReader(io.LimitReader(gz, maxTarballScan))
-	var best []byte
+	var best, manifest []byte
 	bestRank := 0
+	done := func() bool { return bestRank == 1 && (!wantManifest || manifest != nil) }
 	for {
 		h, err := tr.Next()
 		if errors.Is(err, io.EOF) {
-			return best, nil
+			return best, manifest, nil
 		}
 		if err != nil {
-			if best != nil {
-				return best, nil
+			if best != nil || manifest != nil {
+				return best, manifest, nil
 			}
-			return nil, err
+			return nil, nil, err
 		}
 		name := strings.TrimPrefix(path.Clean("/"+h.Name), "/")
 		dir, file := path.Split(name)
+		if h.Typeflag != tar.TypeReg || strings.Count(dir, "/") != 1 {
+			continue
+		}
+		if wantManifest && manifest == nil && file == "package.json" {
+			if manifest, err = io.ReadAll(io.LimitReader(tr, maxPackageJSON)); err != nil {
+				return nil, nil, err
+			}
+			if done() {
+				return best, manifest, nil
+			}
+			continue
+		}
 		rank := readmeRank(file)
-		if rank == 0 || strings.Count(dir, "/") != 1 || h.Typeflag != tar.TypeReg || (bestRank != 0 && rank >= bestRank) {
+		if rank == 0 || (bestRank != 0 && rank >= bestRank) {
 			continue
 		}
 		data, err := io.ReadAll(io.LimitReader(tr, pkgmeta.MaxReadme+1))
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		best, bestRank = data, rank
-		if rank == 1 {
-			return best, nil
+		if done() {
+			return best, manifest, nil
 		}
 	}
 }
@@ -220,9 +238,12 @@ func (a *Adapter) extractDetails(ctx context.Context, repo engine.Repository, ta
 		return model.VersionDetails{}, err
 	}
 	defer func() { _ = body.Close() }()
-	readme, err := tarballReadme(body)
+	readme, packageJSON, err := scanTarball(body, len(manifest) == 0)
 	if err != nil {
 		return model.VersionDetails{}, apperr.Wrap(apperr.Invalid, "read README from the tarball", err)
+	}
+	if len(manifest) == 0 && json.Unmarshal(packageJSON, &manifest) != nil {
+		manifest = map[string]json.RawMessage{}
 	}
 	return ManifestDetails(manifest, readme), nil
 }

@@ -290,11 +290,15 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Search packages by name or checksum in repositories readable by the caller.
-         * @description Matches are ordered exact name first, then name prefix, then the rest, each by the most recent update;
+         * Search packages by name, keyword or checksum in repositories readable by the caller.
+         * @description Matches are ordered exact name first, then name prefix, then other name matches, then packages declaring the
+         *     term as a keyword, each by the most recent update, with hosted packages before cached ones within each of these;
+         *     without a term hosted packages come first by the most recent update, then cached ones;
          *     `sort=downloads` orders by total downloads instead. `q` accepts the prefixes `g:<namespace>` (Maven groupId,
          *     npm scope) and `a:<name>` (the name after the namespace), and `@scope/name` searches within an npm scope.
-         *     Without `repository` all readable hosted repositories are searched; a group searches its hosted members.
+         *     Without `repository` all readable hosted and proxy repositories are searched; a group searches its members and
+         *     hides cached packages that a hosted member shadows under the group's same-name shield. Proxy repositories list
+         *     the packages cached from their upstream (`cached`). A checksum only matches files of hosted repositories.
          */
         get: operations["searchComponents"];
         put?: never;
@@ -1029,7 +1033,8 @@ export interface paths {
         /**
          * Rebuild the package, version and file index of hosted repositories from the objects in
          *     their buckets, then restore dist-tags, version states and publish times from the latest
-         *     metadata export. Files already in the index are kept. Runs in the background as the
+         *     metadata export; for proxy repositories, index the cached files so they show up in search.
+         *     Files already in the index are kept. Runs in the background as the
          *     `reindex` job. Requires the platform administrator role.
          */
         post: operations["reindexRepositories"];
@@ -1559,6 +1564,8 @@ export interface components {
             last_downloaded_at?: string;
             /** Format: date-time */
             updated_at: string;
+            /** @description The package is in a proxy repository. It lists only the versions and files cached from the upstream, and cached files cannot be moved to the recycle bin; purge them from the proxy repository instead. */
+            cached?: boolean;
         };
         ComponentPage: {
             items: components["schemas"]["ComponentSummary"][];
@@ -1605,6 +1612,8 @@ export interface components {
                 [key: string]: string;
             };
             details?: components["schemas"]["VersionDetails"];
+            /** @description For cached packages, the upstream the proxy repository fetches from, without credentials. */
+            upstream_url?: string;
         };
         ComponentVersionSummary: {
             version: string;
@@ -1933,9 +1942,9 @@ export interface components {
             items: components["schemas"]["Job"][];
         };
         ReindexInput: {
-            /** @description Hosted repositories to rebuild. */
+            /** @description Hosted and proxy repositories to rebuild. */
             repositories?: string[];
-            /** @description Rebuild every hosted repository of this format. */
+            /** @description Rebuild every hosted and proxy repository of this format. */
             format?: string;
             /**
              * @description Restore dist-tags, version states and publish times from the latest metadata export.

@@ -101,8 +101,8 @@
 | 按名字（精确或前缀） | PostgreSQL：`ix_package_name_trgm`（GIN，pg_trgm）；MySQL：`ft_package_name`（ngram 全文索引）；可见文件判断用 `ix_asset_package` | 命中数 |
 | 在 group 里按名字 | 同上，加成员仓库的条件 | 命中数 |
 | 包含匹配（`pkg-1` 命中几万个包） | PostgreSQL：`package_pkey` 全部命中行；MySQL：`ft_package_name` | 全部命中，见 4.3 |
-| 无关键字，按最近更新 | `ix_package_updated` + `ix_asset_package` | 一页（51） |
-| 无关键字，按下载数 | `ix_package_downloads` + `ix_asset_package` | 一页 |
+| 无关键字，按最近更新 | `ix_package_updated` + `ix_asset_package`；ADR 0113 起按仓库拆分支，用 `ix_package_repository_updated` | 一页（51）；0113 起每个仓库一页 |
+| 无关键字，按下载数 | `ix_package_downloads` + `ix_asset_package`；ADR 0113 起用 `ix_package_repository_downloads` | 一页；0113 起每个仓库一页 |
 | 按校验和 | `ix_asset_sha256`、`ix_asset_sha1`（MySQL 上是两者的 index merge union）+ `package_pkey` | 1 |
 | 取详情 | `package_pkey`、`repository_pkey`、`uq_version_package_version`、`version_details_pkey` | 一页 |
 

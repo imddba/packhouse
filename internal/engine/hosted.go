@@ -25,6 +25,7 @@ type Engine struct {
 	log        *slog.Logger
 	downloads  *DownloadRecorder
 	cached     *DownloadRecorder
+	fills      *FillRecorder
 	upstreams  *Upstreams
 	namespaces *Namespaces
 	metrics    *obs.Metrics
@@ -56,6 +57,7 @@ func New(o Options) *Engine {
 		log:        o.Logger,
 		downloads:  NewDownloadRecorder(o.Clock),
 		cached:     NewDownloadRecorder(o.Clock),
+		fills:      NewFillRecorder(maxPendingFills),
 		upstreams:  o.Upstreams,
 		namespaces: o.Namespaces,
 		metrics:    o.Metrics,

@@ -109,6 +109,11 @@ type BundledFiles interface {
 	OpenBundledFile(ctx context.Context, repo model.Repository, pkg model.Package, v model.Version, name string) (BundledFile, error)
 }
 
+type CacheIndex interface {
+	Module
+	CachedCoordinates(path string) (model.Coordinates, bool)
+}
+
 type GroupRules interface {
 	Module
 	SameNameShieldDefault() bool
