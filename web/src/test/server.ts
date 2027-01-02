@@ -28,6 +28,7 @@ type Db = {
   orphanReport: Schemas["OrphanReport"] | null;
   cleanupPolicies: Schemas["CleanupPolicy"][];
   recycleBin: Schemas["RecycleBinEntry"][];
+  previewRequested: Set<number>;
 };
 
 const now = "2026-12-31T10:00:00Z";
@@ -595,6 +596,7 @@ function initial(): Db {
         updated_at: now,
       },
     ],
+    previewRequested: new Set(),
     recycleBin: [
       recycled(1, "com/company/demo/demo-lib/0.8.0/demo-lib-0.8.0.jar", { version: "0.8.0" }),
       recycled(2, "com/company/demo/demo-lib/0.8.0/demo-lib-0.8.0.pom", { version: "0.8.0" }),
@@ -1125,8 +1127,24 @@ const handlers = [
     db.cleanupPolicies = db.cleanupPolicies.filter((p) => p.id !== Number(params.id));
     return new HttpResponse(null, { status: 204 });
   }),
-  http.post("*/api/v1/cleanup-policies/:id/preview", ({ params }) => {
+  http.post("*/api/v1/cleanup-policies/:id/preview-run", ({ params }) => {
     const policy = db.cleanupPolicies.find((p) => p.id === Number(params.id))!;
+    db.previewRequested.add(policy.id);
+    return HttpResponse.json(
+      {
+        status: "queued",
+        current: false,
+        requested_by: "admin",
+        requested_at: now,
+        found: 0,
+        found_bytes: 0,
+      },
+      { status: 202 },
+    );
+  }),
+  http.get("*/api/v1/cleanup-policies/:id/preview-run", ({ params }) => {
+    const policy = db.cleanupPolicies.find((p) => p.id === Number(params.id))!;
+    if (!db.previewRequested.has(policy.id)) return err(404, "not_found", "the policy has no preview yet");
     policy.previewed_at = now;
     const proxy = db.repositories.find((r) => r.name === policy.repository)?.type === "proxy";
     const items: Schemas["CleanupCandidate"][] = proxy
@@ -1142,7 +1160,17 @@ const handlers = [
           },
           { package: "com.company:lib", version: "2.1.0", files: 2, size: 1024, since: now },
         ];
-    return HttpResponse.json({ items, total: items.length + 1, total_bytes: 4096, truncated: true });
+    return HttpResponse.json({
+      status: "succeeded",
+      current: true,
+      requested_by: "admin",
+      requested_at: now,
+      started_at: now,
+      finished_at: now,
+      found: items.length + 1,
+      found_bytes: 4096,
+      result: { items, total: items.length + 1, total_bytes: 4096, truncated: true },
+    });
   }),
   http.post("*/api/v1/cleanup-policies/:id/enable", ({ params }) => {
     const policy = db.cleanupPolicies.find((p) => p.id === Number(params.id))!;

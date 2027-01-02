@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { renderAt } from "@/test/render";
-import { db } from "@/test/server";
+import { db, http, HttpResponse, server } from "@/test/server";
 
 function requestsTo(method: string, path: string) {
   return db.requests.filter((r) => r.method === method && r.path === path);
@@ -76,6 +76,77 @@ describe("cleanup policies", () => {
     expect(requestsTo("POST", "/api/v1/cleanup-policies/1/enable")).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByText("Preview: keep five")).not.toBeInTheDocument();
+  });
+
+  it("shows the background preview while it waits and runs", async () => {
+    const states = [
+      { status: "queued", found: 0, found_bytes: 0 },
+      { status: "running", found: 7, found_bytes: 2048 },
+    ];
+    server.use(
+      http.get("*/api/v1/cleanup-policies/:id/preview-run", () => {
+        const next = states.shift();
+        if (!next) return undefined;
+        return HttpResponse.json({
+          ...next,
+          current: false,
+          requested_by: "admin",
+          requested_at: "2026-12-31T10:00:00Z",
+        });
+      }),
+    );
+    renderAt("/admin/repositories/maven-releases/cleanup");
+    const user = userEvent.setup();
+    const row = (await screen.findByText("keep five")).closest("tr")!;
+    await user.click(within(row).getByRole("button", { name: "Preview" }));
+    expect(await screen.findByText(/Waiting for the cleanup_preview background job/)).toBeInTheDocument();
+    expect(requestsTo("POST", "/api/v1/cleanup-policies/1/preview-run")).toHaveLength(1);
+    expect(
+      await screen.findByText(
+        "Scanning the repository: 7 items found so far (2.0 KiB).",
+        {},
+        { timeout: 6000 },
+      ),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("com.company:lib 2.1.0", {}, { timeout: 6000 })).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Enable" })).toBeInTheDocument();
+  });
+
+  it("reports failed and outdated previews", async () => {
+    server.use(
+      http.get("*/api/v1/cleanup-policies/:id/preview-run", ({ params }) =>
+        HttpResponse.json(
+          Number(params.id) === 1
+            ? {
+                status: "failed",
+                error: "storage unavailable",
+                current: false,
+                requested_by: "admin",
+                requested_at: "2026-12-31T10:00:00Z",
+                found: 0,
+                found_bytes: 0,
+              }
+            : {
+                status: "succeeded",
+                current: false,
+                requested_by: "admin",
+                requested_at: "2026-12-31T10:00:00Z",
+                found: 0,
+                found_bytes: 0,
+                result: { items: [], total: 0, total_bytes: 0, truncated: false },
+              },
+        ),
+      ),
+    );
+    renderAt("/admin/repositories/maven-releases/cleanup");
+    const user = userEvent.setup();
+    const first = (await screen.findByText("keep five")).closest("tr")!;
+    await user.click(within(first).getByRole("button", { name: "Preview" }));
+    expect(await screen.findByText("The preview failed: storage unavailable")).toBeInTheDocument();
+    const second = screen.getByText("old snapshots").closest("tr")!;
+    await user.click(within(second).getByRole("button", { name: "Preview" }));
+    expect(await screen.findByText(/The rules changed after this preview/)).toBeInTheDocument();
+    expect(screen.getByText("Nothing matches this policy now")).toBeInTheDocument();
   });
 
   it("disables, edits and deletes policies", async () => {

@@ -57,3 +57,4 @@
 | [0071](0071-fast-pre-push-hook.md) | 推送前钩子只做快速检查，全量检查交给 CI | 已接受 |
 | [0080](0080-package-latest-version.md) | 包的最新版本记在 package 行上，按修订号失效 | 已接受 |
 | [0081](0081-version-delete-restore-deprecate.md) | 版本的删除、恢复、弃用和回收站列表 | 已接受 |
+| [0082](0082-background-cleanup-preview.md) | 清理策略预览改为后台任务 | 已接受 |

@@ -1,4 +1,4 @@
-import { ArrowLeft, Eye, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Eye, LoaderCircle, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -14,12 +14,13 @@ import { Input, Select, Textarea } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   useCleanupPolicies,
+  useCleanupPreview,
   useDeleteCleanupPolicy,
-  usePreviewCleanupPolicy,
   useSaveCleanupPolicy,
   useSetCleanupPolicyEnabled,
+  useStartCleanupPreview,
   type CleanupPolicy,
-  type CleanupPreview,
+  type CleanupPreviewRun,
   type CleanupRules,
 } from "@/features/cleanup";
 import { useRepository } from "@/features/repositories";
@@ -117,18 +118,34 @@ function RuleBadges({ rules }: { rules: CleanupRules }) {
   );
 }
 
+function PreviewProgress({ run }: { run: CleanupPreviewRun }) {
+  const { t, i18n } = useTranslation();
+  if (run.status === "failed") {
+    return <Alert variant="destructive">{t("cleanup.previewFailed", { error: run.error ?? "" })}</Alert>;
+  }
+  return (
+    <output className="flex items-center gap-2 text-sm text-muted-foreground">
+      <LoaderCircle className="size-4 animate-spin" />
+      {run.status === "queued"
+        ? t("cleanup.previewQueued", { date: formatDate(run.requested_at, i18n.language) })
+        : t("cleanup.previewRunning", { count: run.found, size: formatBytes(run.found_bytes) })}
+    </output>
+  );
+}
+
 function PreviewCard({
   policy,
-  preview,
+  repo,
   proxy,
   onClose,
 }: {
   policy: CleanupPolicy;
-  preview: CleanupPreview;
+  repo: string;
   proxy: boolean;
   onClose: () => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const run = useCleanupPreview(repo, policy.id);
   return (
     <Card>
       <CardHeader className="flex-row items-center justify-between">
@@ -138,47 +155,75 @@ function PreviewCard({
         </Button>
       </CardHeader>
       <CardContent className="grid gap-4">
-        <p className="text-sm">
-          {t("cleanup.previewTotal", { count: preview.total, size: formatBytes(preview.total_bytes) })}
-          {preview.truncated ? ` ${t("cleanup.previewTruncated", { shown: preview.items.length })}` : ""}
-        </p>
-        {preview.items.length === 0 ? (
-          <Empty>{t("cleanup.previewEmpty")}</Empty>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{proxy ? t("cleanup.path") : t("cleanup.packageVersion")}</TableHead>
-                <TableHead>{t("cleanup.files")}</TableHead>
-                <TableHead>{t("cleanup.size")}</TableHead>
-                <TableHead>{t("cleanup.since")}</TableHead>
-                <TableHead>{t("cleanup.lastDownloaded")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {preview.items.map((c) => (
-                <TableRow key={c.path ?? `${c.package}@${c.version}`}>
-                  <TableCell className="font-mono text-xs">
-                    {c.path ?? `${c.package ?? ""} ${c.version ?? ""}`}
-                  </TableCell>
-                  <TableCell className="tabular-nums">{c.files}</TableCell>
-                  <TableCell className="tabular-nums">{formatBytes(c.size)}</TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {formatDate(c.since, i18n.language)}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {c.last_downloaded_at
-                      ? formatDate(c.last_downloaded_at, i18n.language)
-                      : t("cleanup.never")}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-        {policy.enabled ? null : <p className="text-sm text-muted-foreground">{t("cleanup.previewNext")}</p>}
+        <ErrorMessage error={run.error} />
+        {run.isPending ? <Loading /> : null}
+        {run.data && !run.data.result ? <PreviewProgress run={run.data} /> : null}
+        {run.data?.result ? (
+          <PreviewResult
+            preview={run.data.result}
+            proxy={proxy}
+            stale={!run.data.current}
+            enabled={policy.enabled}
+          />
+        ) : null}
       </CardContent>
     </Card>
+  );
+}
+
+function PreviewResult({
+  preview,
+  proxy,
+  stale,
+  enabled,
+}: {
+  preview: NonNullable<CleanupPreviewRun["result"]>;
+  proxy: boolean;
+  stale: boolean;
+  enabled: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  return (
+    <>
+      {stale ? <Alert>{t("cleanup.previewStale")}</Alert> : null}
+      <p className="text-sm">
+        {t("cleanup.previewTotal", { count: preview.total, size: formatBytes(preview.total_bytes) })}
+        {preview.truncated ? ` ${t("cleanup.previewTruncated", { shown: preview.items.length })}` : ""}
+      </p>
+      {preview.items.length === 0 ? (
+        <Empty>{t("cleanup.previewEmpty")}</Empty>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{proxy ? t("cleanup.path") : t("cleanup.packageVersion")}</TableHead>
+              <TableHead>{t("cleanup.files")}</TableHead>
+              <TableHead>{t("cleanup.size")}</TableHead>
+              <TableHead>{t("cleanup.since")}</TableHead>
+              <TableHead>{t("cleanup.lastDownloaded")}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {preview.items.map((c) => (
+              <TableRow key={c.path ?? `${c.package}@${c.version}`}>
+                <TableCell className="font-mono text-xs">
+                  {c.path ?? `${c.package ?? ""} ${c.version ?? ""}`}
+                </TableCell>
+                <TableCell className="tabular-nums">{c.files}</TableCell>
+                <TableCell className="tabular-nums">{formatBytes(c.size)}</TableCell>
+                <TableCell className="text-muted-foreground">{formatDate(c.since, i18n.language)}</TableCell>
+                <TableCell className="text-muted-foreground">
+                  {c.last_downloaded_at
+                    ? formatDate(c.last_downloaded_at, i18n.language)
+                    : t("cleanup.never")}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+      {enabled || stale ? null : <p className="text-sm text-muted-foreground">{t("cleanup.previewNext")}</p>}
+    </>
   );
 }
 
@@ -274,10 +319,10 @@ export function AdminCleanupPage() {
   const repo = useRepository(name);
   const policies = useCleanupPolicies(name);
   const del = useDeleteCleanupPolicy(name);
-  const preview = usePreviewCleanupPolicy(name);
+  const preview = useStartCleanupPreview();
   const toggle = useSetCleanupPolicyEnabled(name);
   const [editing, setEditing] = useState<CleanupPolicy | null>(null);
-  const [shown, setShown] = useState<{ policy: CleanupPolicy; result: CleanupPreview } | null>(null);
+  const [shown, setShown] = useState<CleanupPolicy | null>(null);
   const proxy = repo.data?.type === "proxy";
   const items = policies.data?.items ?? [];
   const defaults = policies.data?.default_rules;
@@ -354,9 +399,7 @@ export function AdminCleanupPage() {
                             variant="ghost"
                             size="sm"
                             disabled={preview.isPending}
-                            onClick={() =>
-                              preview.mutate(p.id, { onSuccess: (result) => setShown({ policy: p, result }) })
-                            }
+                            onClick={() => preview.mutate(p.id, { onSuccess: () => setShown(p) })}
                           >
                             <Eye />
                             {t("cleanup.preview")}
@@ -385,7 +428,7 @@ export function AdminCleanupPage() {
                             onClick={() => {
                               if (window.confirm(t("cleanup.confirmDelete", { name: p.name }))) {
                                 del.mutate(p.id, {
-                                  onSuccess: () => setShown((cur) => (cur?.policy.id === p.id ? null : cur)),
+                                  onSuccess: () => setShown((cur) => (cur?.id === p.id ? null : cur)),
                                 });
                               }
                             }}
@@ -402,8 +445,8 @@ export function AdminCleanupPage() {
           </Card>
           {shown ? (
             <PreviewCard
-              policy={items.find((p) => p.id === shown.policy.id) ?? shown.policy}
-              preview={shown.result}
+              policy={items.find((p) => p.id === shown.id) ?? shown}
+              repo={name}
               proxy={proxy}
               onClose={() => setShown(null)}
             />

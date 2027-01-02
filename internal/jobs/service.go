@@ -24,6 +24,7 @@ const (
 	JobScrub          = "data_scrub"
 	JobRepoStats      = "repository_stats"
 	JobLatestVersions = "latest_versions"
+	JobCleanupPreview = "cleanup_preview"
 	systemActor       = "system"
 )
 
@@ -52,6 +53,13 @@ type Store interface {
 	UpdateCleanupPolicy(ctx context.Context, p model.CleanupPolicy, now time.Time) (model.CleanupPolicy, error)
 	SetCleanupPolicyEnabled(ctx context.Context, id int64, enabled bool, now time.Time) (model.CleanupPolicy, error)
 	MarkCleanupPreviewed(ctx context.Context, id int64, at time.Time) error
+	MarkCleanupPreviewedIf(ctx context.Context, id int64, updatedAt, at time.Time) (bool, error)
+	RequestCleanupPreview(ctx context.Context, policyID int64, by string, at time.Time) (model.CleanupPreviewRun, error)
+	GetCleanupPreview(ctx context.Context, policyID int64) (model.CleanupPreviewRun, error)
+	NextCleanupPreview(ctx context.Context) (model.CleanupPreviewRun, error)
+	StartCleanupPreview(ctx context.Context, policyID, generation int64, rulesHash string, at time.Time) (bool, error)
+	UpdateCleanupPreviewProgress(ctx context.Context, policyID, generation, total, bytes int64, at time.Time) error
+	FinishCleanupPreview(ctx context.Context, r model.CleanupPreviewRun, at time.Time) (bool, error)
 	RecordCleanupRun(ctx context.Context, r model.CleanupRun) error
 	DeleteCleanupPolicy(ctx context.Context, id int64) error
 	ListPackagesAfter(ctx context.Context, repoID, afterID int64, limit int) ([]model.Package, error)
@@ -196,6 +204,7 @@ func (s *Service) Jobs(sc Schedules) []Job {
 		{Name: JobReindex, Run: s.Reindex},
 		{Name: JobRepoStats, Schedule: sc.Stats, Run: s.RepositoryStats},
 		{Name: JobLatestVersions, Schedule: sc.Stats, Run: s.LatestVersions},
+		{Name: JobCleanupPreview, Run: s.CleanupPreviews},
 	}
 	if sc.CleanupJobs {
 		out = append(out, Job{Name: JobCleanup, Schedule: sc.Daily, Run: s.CleanupPolicies})

@@ -166,8 +166,19 @@ func (s *Service) PreviewPolicy(ctx context.Context, p model.CleanupPolicy) (Pre
 	if err != nil {
 		return Preview{}, err
 	}
+	out, err := s.collectPreview(ctx, repo, p.Rules, nil)
+	if err != nil {
+		return Preview{}, err
+	}
+	if err := s.store.MarkCleanupPreviewed(ctx, p.ID, s.clock.Now()); err != nil {
+		return Preview{}, err
+	}
+	return out, nil
+}
+
+func (s *Service) collectPreview(ctx context.Context, repo model.Repository, rules model.CleanupRules, progress func(Preview) error) (Preview, error) {
 	out := Preview{Items: []Candidate{}}
-	err = s.evaluate(ctx, repo, p.Rules, true, func(c Candidate) error {
+	err := s.evaluate(ctx, repo, rules, true, func(c Candidate) error {
 		out.Total++
 		out.Bytes += c.Size
 		if len(out.Items) < s.cfg.PreviewLimit {
@@ -175,12 +186,12 @@ func (s *Service) PreviewPolicy(ctx context.Context, p model.CleanupPolicy) (Pre
 		} else {
 			out.Truncated = true
 		}
+		if progress != nil {
+			return progress(out)
+		}
 		return nil
 	})
 	if err != nil {
-		return Preview{}, err
-	}
-	if err := s.store.MarkCleanupPreviewed(ctx, p.ID, s.clock.Now()); err != nil {
 		return Preview{}, err
 	}
 	return out, nil
