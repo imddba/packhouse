@@ -34,7 +34,7 @@ const (
 )
 
 type AuditLister interface {
-	ListAudit(ctx context.Context, cursor string, limit int) (model.Page[model.AuditEntry], error)
+	ListAudit(ctx context.Context, q model.AuditQuery) (model.Page[model.AuditEntry], error)
 }
 
 type Config struct {

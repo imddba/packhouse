@@ -1000,15 +1000,47 @@ paths:
       tags: [audit]
       operationId: listAudit
       summary: Audit log, newest first. Requires the platform administrator role.
+      description: |
+        Filters combine with AND. The cursor is only valid with the same filters it was
+        returned for.
       parameters:
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/AuditActor"
+        - $ref: "#/components/parameters/AuditAction"
+        - $ref: "#/components/parameters/AuditRepository"
+        - $ref: "#/components/parameters/AuditResult"
+        - $ref: "#/components/parameters/AuditSince"
+        - $ref: "#/components/parameters/AuditUntil"
       responses:
         "200":
           description: Audit entries.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AuditPage" }
+        default: { $ref: "#/components/responses/Error" }
+  /audit/export:
+    get:
+      tags: [audit]
+      operationId: exportAudit
+      summary: Audit log entries matching the filters as CSV, newest first. Requires the platform administrator role.
+      description: |
+        The response is streamed and holds at most 100000 entries; narrow the time range to
+        export more. Columns: occurred_at, actor, remote_addr, action, repository, path, result,
+        request_id, details (the details object as JSON).
+      parameters:
+        - $ref: "#/components/parameters/AuditActor"
+        - $ref: "#/components/parameters/AuditAction"
+        - $ref: "#/components/parameters/AuditRepository"
+        - $ref: "#/components/parameters/AuditResult"
+        - $ref: "#/components/parameters/AuditSince"
+        - $ref: "#/components/parameters/AuditUntil"
+      responses:
+        "200":
+          description: CSV file.
+          content:
+            text/csv:
+              schema: { type: string }
         default: { $ref: "#/components/responses/Error" }
   /jobs:
     get:
@@ -1285,6 +1317,36 @@ components:
       in: path
       required: true
       schema: { type: string }
+    AuditActor:
+      name: actor
+      in: query
+      description: Only entries of this user name, exact match.
+      schema: { type: string }
+    AuditAction:
+      name: action
+      in: query
+      description: Only entries of this action, such as `upload`.
+      schema: { type: string }
+    AuditRepository:
+      name: repository
+      in: query
+      description: Only entries about this repository.
+      schema: { type: string }
+    AuditResult:
+      name: result
+      in: query
+      description: Only entries with this result, such as `success` or `failure`.
+      schema: { type: string }
+    AuditSince:
+      name: since
+      in: query
+      description: Only entries at or after this time.
+      schema: { type: string, format: date-time }
+    AuditUntil:
+      name: until
+      in: query
+      description: Only entries before this time.
+      schema: { type: string, format: date-time }
   responses:
     Error:
       description: Error.
@@ -2289,8 +2351,14 @@ components:
         action: { type: string, description: "Audited action such as `login`, `token_create` or `repository_update`. New actions are added with new features." }
         repository: { type: string }
         path: { type: string }
-        result: { type: string }
-        details: { type: object, additionalProperties: true }
+        result: { type: string, description: "`success` or `failure`." }
+        details:
+          type: object
+          additionalProperties: true
+          description: |
+            Action-specific facts. Entries written while serving a request carry `request_id`,
+            the value of the `X-Request-Id` response header; failures carry `code` and `reason`
+            where known.
     AuditPage:
       type: object
       required: [items]

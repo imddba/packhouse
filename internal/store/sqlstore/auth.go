@@ -475,32 +475,52 @@ func (s *Store) InsertAudit(ctx context.Context, e model.AuditEntry) error {
 	return translate(s.db.WithContext(ctx).Create(&row).Error, "audit entry")
 }
 
-func (s *Store) ListAudit(ctx context.Context, cursor string, limit int) (model.Page[model.AuditEntry], error) {
-	limit = clampLimit(limit, 50, 200)
-	var before int64
-	if cursor != "" {
-		raw, err := decodeCursor(cursor)
-		if err != nil {
-			return model.Page[model.AuditEntry]{}, err
-		}
-		if before, err = strconv.ParseInt(raw, 10, 64); err != nil {
-			return model.Page[model.AuditEntry]{}, apperr.New(apperr.Invalid, "invalid cursor")
-		}
+func auditCursor(cursor string) (time.Time, int64, error) {
+	raw, err := decodeCursor(cursor)
+	if err != nil || raw == "" {
+		return time.Time{}, 0, err
+	}
+	at, id, ok := strings.Cut(raw, ":")
+	nanos, err1 := strconv.ParseInt(at, 10, 64)
+	before, err2 := strconv.ParseInt(id, 10, 64)
+	if !ok || err1 != nil || err2 != nil {
+		return time.Time{}, 0, apperr.New(apperr.Invalid, "invalid cursor")
+	}
+	return time.Unix(0, nanos).UTC(), before, nil
+}
+
+func (s *Store) ListAudit(ctx context.Context, q model.AuditQuery) (model.Page[model.AuditEntry], error) {
+	limit := clampLimit(q.Limit, 50, 1000)
+	at, before, err := auditCursor(q.Cursor)
+	if err != nil {
+		return model.Page[model.AuditEntry]{}, err
 	}
 	ctx, cancel := s.ctx(ctx)
 	defer cancel()
 	db := s.db.WithContext(ctx)
+	for _, f := range []struct{ col, v string }{{"actor", q.Actor}, {"action", q.Action}, {"repository", q.Repository}, {"result", q.Result}} {
+		if f.v != "" {
+			db = db.Where(f.col+" = ?", f.v)
+		}
+	}
+	if !q.Since.IsZero() {
+		db = db.Where("occurred_at >= ?", q.Since.UTC())
+	}
+	if !q.Until.IsZero() {
+		db = db.Where("occurred_at < ?", q.Until.UTC())
+	}
 	if before > 0 {
-		db = db.Where("id < ?", before)
+		db = db.Where("occurred_at <= ? AND (occurred_at < ? OR id < ?)", at, at, before)
 	}
 	var rows []auditRow
-	if err := db.Order("id DESC").Limit(limit + 1).Find(&rows).Error; err != nil {
+	if err := db.Order("occurred_at DESC, id DESC").Limit(limit + 1).Find(&rows).Error; err != nil {
 		return model.Page[model.AuditEntry]{}, translate(err, "audit entry")
 	}
 	page := model.Page[model.AuditEntry]{}
 	for i, r := range rows {
 		if i == limit {
-			page.NextCursor = encodeCursor(strconv.FormatInt(rows[limit-1].ID, 10))
+			last := rows[limit-1]
+			page.NextCursor = encodeCursor(strconv.FormatInt(last.OccurredAt.UnixNano(), 10) + ":" + strconv.FormatInt(last.ID, 10))
 			break
 		}
 		var d map[string]any

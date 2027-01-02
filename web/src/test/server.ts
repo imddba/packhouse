@@ -986,7 +986,16 @@ const handlers = [
     db.grants = db.grants.filter((g) => g.id !== Number(params.id));
     return new HttpResponse(null, { status: 204 });
   }),
-  http.get("*/api/v1/audit", () => HttpResponse.json({ items: db.audit })),
+  http.get("*/api/v1/audit", ({ request }) => {
+    const q = new URL(request.url).searchParams;
+    const items = db.audit.filter(
+      (e) =>
+        (["actor", "action", "repository", "result"] as const).every((k) => !q.get(k) || e[k] === q.get(k)) &&
+        (!q.get("since") || e.occurred_at >= (q.get("since") ?? "")) &&
+        (!q.get("until") || e.occurred_at < (q.get("until") ?? "")),
+    );
+    return HttpResponse.json({ items });
+  }),
   http.get("*/api/v1/namespaces", ({ request }) => {
     const status = new URL(request.url).searchParams.get("status");
     return HttpResponse.json({ items: db.namespaces.filter((n) => !status || n.status === status) });

@@ -269,28 +269,3 @@ func (s *Server) DeleteGrant(w http.ResponseWriter, r *http.Request, id gen.ID) 
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
-
-func (s *Server) ListAudit(w http.ResponseWriter, r *http.Request, params gen.ListAuditParams) {
-	if _, err := s.requireAdmin(r); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	page, err := s.audit.ListAudit(r.Context(), deref(params.Cursor), deref(params.Limit))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	out := gen.AuditPage{Items: make([]gen.AuditEntry, 0, len(page.Items)), NextCursor: strPtr(page.NextCursor)}
-	for _, e := range page.Items {
-		entry := gen.AuditEntry{
-			OccurredAt: e.OccurredAt.UTC(), Actor: e.Actor, Action: e.Action, Result: e.Result,
-			RemoteAddr: strPtr(e.RemoteAddr), Repository: strPtr(e.Repository), Path: strPtr(e.Path),
-		}
-		if len(e.Details) > 0 {
-			d := e.Details
-			entry.Details = &d
-		}
-		out.Items = append(out.Items, entry)
-	}
-	writeJSON(w, http.StatusOK, out)
-}

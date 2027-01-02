@@ -65,12 +65,31 @@ export function useDeleteGrant() {
   });
 }
 
-export function useAudit() {
+export type AuditFilters = {
+  actor?: string;
+  action?: string;
+  repository?: string;
+  result?: string;
+  since?: string;
+  until?: string;
+};
+
+export function auditQuery(f: AuditFilters): AuditFilters {
+  return Object.fromEntries(Object.entries(f).filter(([, v]) => !!v)) as AuditFilters;
+}
+
+export function auditExportUrl(f: AuditFilters): string {
+  const q = new URLSearchParams(auditQuery(f) as Record<string, string>).toString();
+  return `${globalThis.location?.origin ?? ""}/api/v1/audit/export${q ? `?${q}` : ""}`;
+}
+
+export function useAudit(filters: AuditFilters = {}, limit = 100) {
+  const query = auditQuery(filters);
   return useInfiniteQuery({
-    queryKey: ["audit"],
+    queryKey: ["audit", query, limit],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
-      unwrap(api.GET("/audit", { params: { query: { cursor: pageParam, limit: 100 } } })),
+      unwrap(api.GET("/audit", { params: { query: { ...query, cursor: pageParam, limit } } })),
     getNextPageParam: (last) => last.next_cursor || undefined,
   });
 }

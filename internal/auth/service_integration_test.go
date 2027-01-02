@@ -254,7 +254,7 @@ func (f *fixture) login(t *testing.T, name string) auth.LoginResult {
 
 func (f *fixture) audit(t *testing.T) []model.AuditEntry {
 	t.Helper()
-	page, err := f.store.ListAudit(f.ctx, "", 200)
+	page, err := f.store.ListAudit(f.ctx, model.AuditQuery{Limit: 200})
 	if err != nil {
 		t.Fatal(err)
 	}

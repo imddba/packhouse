@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"log/slog"
+	"maps"
 	"net/netip"
 	"slices"
 	"strings"
@@ -107,6 +108,14 @@ func (s *Service) principalFor(u User) engine.Principal {
 func (s *Service) Audit(ctx context.Context, e AuditEntry) {
 	if e.OccurredAt.IsZero() {
 		e.OccurredAt = s.clock.Now()
+	}
+	if id := obs.RequestID(ctx); id != "" {
+		if _, set := e.Details["request_id"]; !set {
+			details := make(map[string]any, len(e.Details)+1)
+			maps.Copy(details, e.Details)
+			details["request_id"] = id
+			e.Details = details
+		}
 	}
 	if err := s.store.InsertAudit(context.WithoutCancel(ctx), e); err != nil {
 		s.log.ErrorContext(ctx, "write audit entry failed", obs.FieldError, err, "action", e.Action)

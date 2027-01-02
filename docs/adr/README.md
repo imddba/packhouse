@@ -58,3 +58,4 @@
 | [0080](0080-package-latest-version.md) | 包的最新版本记在 package_latest 表里，按修订号失效 | 已接受 |
 | [0081](0081-version-delete-restore-deprecate.md) | 版本的删除、恢复、弃用和回收站列表 | 已接受 |
 | [0082](0082-background-cleanup-preview.md) | 清理策略预览改为后台任务 | 已接受 |
+| [0090](0090-audit-log-filters-and-export.md) | 审计日志的筛选、详情和导出 | 已接受 |
