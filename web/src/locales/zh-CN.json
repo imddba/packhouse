@@ -14,6 +14,8 @@
     "language": "语言",
     "login": "登录",
     "logout": "退出登录",
+    "main": "主导航",
+    "menu": "菜单",
     "namespaces": "命名空间",
     "repositories": "仓库",
     "search": "搜索",

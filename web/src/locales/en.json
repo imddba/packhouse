@@ -14,6 +14,8 @@
     "language": "Language",
     "login": "Log in",
     "logout": "Log out",
+    "main": "Main navigation",
+    "menu": "Menu",
     "namespaces": "Namespaces",
     "repositories": "Repositories",
     "search": "Search",

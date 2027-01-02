@@ -9,6 +9,7 @@ import {
   Fact,
   MetadataCard,
   NoticeBanner,
+  sideColumn,
   VersionBadges,
   type PurgeTarget,
 } from "@/components/package-parts";
@@ -89,8 +90,18 @@ export function ComponentVersionPage() {
           onPurged={setPurged}
         />
       ) : null}
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="grid min-w-0 content-start gap-6">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]">
+        {snippets.length > 0 ? (
+          <Card className="min-w-0 lg:col-start-2 lg:row-start-1">
+            <CardHeader>
+              <CardTitle>{t("component.usage")}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <UsageSnippets snippets={snippets} />
+            </CardContent>
+          </Card>
+        ) : null}
+        <div className="grid min-w-0 content-start gap-6 lg:col-start-1 lg:row-span-2 lg:row-start-1">
           <Card>
             <CardHeader>
               <CardTitle>{t("component.filesOf", { count: v.file_count })}</CardTitle>
@@ -137,17 +148,7 @@ export function ComponentVersionPage() {
             </Card>
           ) : null}
         </div>
-        <div className="grid min-w-0 content-start gap-6">
-          {snippets.length > 0 ? (
-            <Card>
-              <CardHeader>
-                <CardTitle>{t("component.usage")}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <UsageSnippets snippets={snippets} />
-              </CardContent>
-            </Card>
-          ) : null}
+        <div className={sideColumn(snippets.length > 0)}>
           <MetadataCard details={v.details}>
             <Fact label={t("component.size")}>{formatBytes(v.size)}</Fact>
             <Fact label={t("component.downloads")}>

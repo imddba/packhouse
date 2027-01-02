@@ -13,7 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { externalUrl, useDeleteAsset } from "@/features/components";
 import type { PurgeRequest } from "@/features/purge";
-import { fileName, formatBytes, formatDate } from "@/lib/utils";
+import { cn, fileName, formatBytes, formatDate } from "@/lib/utils";
 
 export type PurgeTarget = {
   title: string;
@@ -220,5 +220,12 @@ export function DependenciesCard({ dependencies }: { dependencies: VersionDetail
         </ul>
       </CardContent>
     </Card>
+  );
+}
+
+export function sideColumn(belowUsage: boolean): string {
+  return cn(
+    "grid min-w-0 content-start gap-6 lg:col-start-2",
+    belowUsage ? "lg:row-start-2" : "lg:row-span-2 lg:row-start-1",
   );
 }

@@ -1,4 +1,17 @@
-import { BookOpen, Boxes, FolderTree, KeyRound, LogIn, LogOut, Search, Shield, Upload } from "lucide-react";
+import {
+  BookOpen,
+  Boxes,
+  FolderTree,
+  KeyRound,
+  LogIn,
+  LogOut,
+  Menu,
+  Search,
+  Shield,
+  Upload,
+  X,
+} from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 
@@ -25,6 +38,42 @@ function NavItem({ to, icon, children }: { to: string; icon: React.ReactNode; ch
   );
 }
 
+function NavItems() {
+  const { t } = useTranslation();
+  const { data: session } = useSession();
+  return (
+    <>
+      <NavItem to="/repositories" icon={<Boxes />}>
+        {t("nav.repositories")}
+      </NavItem>
+      <NavItem to="/search" icon={<Search />}>
+        {t("nav.search")}
+      </NavItem>
+      <NavItem to="/guide" icon={<BookOpen />}>
+        {t("nav.guide")}
+      </NavItem>
+      {session ? (
+        <>
+          <NavItem to="/upload" icon={<Upload />}>
+            {t("nav.upload")}
+          </NavItem>
+          <NavItem to="/tokens" icon={<KeyRound />}>
+            {t("nav.tokens")}
+          </NavItem>
+          <NavItem to="/namespaces" icon={<FolderTree />}>
+            {t("nav.namespaces")}
+          </NavItem>
+        </>
+      ) : null}
+      {session?.admin ? (
+        <NavItem to="/admin" icon={<Shield />}>
+          {t("nav.admin")}
+        </NavItem>
+      ) : null}
+    </>
+  );
+}
+
 export function Layout() {
   const { t, i18n } = useTranslation();
   const { data: session } = useSession();
@@ -32,44 +81,42 @@ export function Layout() {
   const logout = useLogout();
   const navigate = useNavigate();
   const location = useLocation();
+  const [menu, setMenu] = useState({ open: false, path: location.pathname });
+  const menuOpen = menu.open && menu.path === location.pathname;
+  const gated = !!session?.must_change_password;
 
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-10 border-b bg-card/90 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4">
+        <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-4 md:gap-4">
+          {gated ? null : (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="md:hidden"
+              aria-label={t("nav.menu")}
+              aria-expanded={menuOpen}
+              aria-controls="mobile-nav"
+              onClick={() => setMenu({ open: !menuOpen, path: location.pathname })}
+            >
+              {menuOpen ? <X /> : <Menu />}
+            </Button>
+          )}
           <Link to="/" className="flex items-center gap-2 font-semibold">
             <Boxes className="size-5 text-primary" />
             Packhouse
           </Link>
-          <nav className="flex flex-1 items-center gap-1 overflow-x-auto">
-            <NavItem to="/repositories" icon={<Boxes />}>
-              {t("nav.repositories")}
-            </NavItem>
-            <NavItem to="/search" icon={<Search />}>
-              {t("nav.search")}
-            </NavItem>
-            <NavItem to="/guide" icon={<BookOpen />}>
-              {t("nav.guide")}
-            </NavItem>
-            {session ? (
-              <>
-                <NavItem to="/upload" icon={<Upload />}>
-                  {t("nav.upload")}
-                </NavItem>
-                <NavItem to="/tokens" icon={<KeyRound />}>
-                  {t("nav.tokens")}
-                </NavItem>
-                <NavItem to="/namespaces" icon={<FolderTree />}>
-                  {t("nav.namespaces")}
-                </NavItem>
-              </>
-            ) : null}
-            {session?.admin ? (
-              <NavItem to="/admin" icon={<Shield />}>
-                {t("nav.admin")}
-              </NavItem>
-            ) : null}
-          </nav>
+          {gated ? (
+            <div className="flex-1" />
+          ) : (
+            <nav
+              aria-label={t("nav.main")}
+              className="hidden flex-1 items-center gap-1 overflow-x-auto md:flex"
+            >
+              <NavItems />
+            </nav>
+          )}
+          <div className="flex-1 md:hidden" />
           <select
             aria-label={t("nav.language")}
             className="h-8 rounded-md border bg-card px-2 text-sm"
@@ -84,12 +131,15 @@ export function Layout() {
           </select>
           {session ? (
             <div className="flex items-center gap-1">
-              {session.source === "local" ? (
-                <Link to="/password" className="px-2 text-sm text-muted-foreground hover:text-foreground">
+              {gated ? null : session.source === "local" ? (
+                <Link
+                  to="/password"
+                  className="hidden px-2 text-sm text-muted-foreground hover:text-foreground sm:inline"
+                >
                   {session.display_name || session.username}
                 </Link>
               ) : (
-                <span className="px-2 text-sm text-muted-foreground">
+                <span className="hidden px-2 text-sm text-muted-foreground sm:inline">
                   {session.display_name || session.username}
                 </span>
               )}
@@ -109,6 +159,11 @@ export function Layout() {
             </Button>
           )}
         </div>
+        {menuOpen && !gated ? (
+          <nav id="mobile-nav" aria-label={t("nav.main")} className="grid gap-1 border-t px-4 py-2 md:hidden">
+            <NavItems />
+          </nav>
+        ) : null}
       </header>
       <main className="mx-auto max-w-7xl px-4 py-8">
         <PasswordGate>

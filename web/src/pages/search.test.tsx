@@ -76,6 +76,8 @@ describe("component page", () => {
       "nofollow noreferrer noopener",
     );
     expect(screen.getByText(/only its beginning is shown/)).toBeInTheDocument();
+    const usage = screen.getByRole("heading", { name: "Dependency" });
+    expect(usage.compareDocumentPosition(readme) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText("2 dependencies")).toBeInTheDocument();
     expect(screen.getByText("test")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "1.1.0-rc.1" })).toHaveAttribute(
