@@ -16,7 +16,7 @@ test("creates a token whose secret is shown once and works against the API", asy
   expect(secret.length).toBeGreaterThan(20);
   await expect(page.getByRole("row").filter({ hasText: name })).toBeVisible();
 
-  const api = await playwright.request.newContext({ baseURL });
+  const api = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
   const anonymous = await api.get("/api/v1/session");
   expect(anonymous.status()).toBe(401);
   const withToken = await api.get("/api/v1/session", { headers: { Authorization: `Bearer ${secret}` } });

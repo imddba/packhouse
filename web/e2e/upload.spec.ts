@@ -14,7 +14,7 @@ test("uploads an npm tarball through the portal and shows the package", async ({
 
   await page.goto("/upload");
   await expect(page.getByRole("heading", { name: "Upload a component", level: 1 })).toBeVisible();
-  await page.getByLabel("Target repository", { exact: true }).selectOption("npm-hosted");
+  await page.getByRole("combobox", { name: "Target repository", exact: true }).selectOption("npm-hosted");
   const input = page.getByLabel("Package tarball (.tgz)", { exact: true });
   await input.setInputFiles({ name: file, mimeType: "application/gzip", buffer });
   await expect(page.getByText(file, { exact: true })).toBeVisible();
