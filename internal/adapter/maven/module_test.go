@@ -95,3 +95,13 @@ func TestDefaultsAndNexus(t *testing.T) {
 		}
 	}
 }
+
+func TestPackagePath(t *testing.T) {
+	t.Parallel()
+	a := &Adapter{}
+	for name, want := range map[string]string{"com.acme:lib": "com/acme/lib/", "org.example.deep:core-api": "org/example/deep/core-api/", "nocolon": "nocolon/"} {
+		if got := a.PackagePath(model.Package{Name: name}); got != want {
+			t.Errorf("PackagePath(%q) = %q, want %q", name, got, want)
+		}
+	}
+}

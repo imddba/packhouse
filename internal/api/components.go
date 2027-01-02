@@ -135,9 +135,20 @@ func (s *Server) SearchComponents(w http.ResponseWriter, r *http.Request, params
 		s.fail(w, r, err)
 		return
 	}
+	repos, err := s.repos.List(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	byID := make(map[int64]engine.Repository, len(repos))
+	for _, repo := range repos {
+		byID[repo.ID] = repo
+	}
 	out := gen.ComponentPage{Items: make([]gen.ComponentSummary, 0, len(page.Items)), NextCursor: strPtr(page.NextCursor)}
 	for _, it := range page.Items {
-		out.Items = append(out.Items, toComponentSummary(it))
+		if repo, ok := byID[it.RepositoryID]; ok && s.packageAllows(ctx, p, repo, it.Package, engine.ActionRead) {
+			out.Items = append(out.Items, toComponentSummary(it))
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -170,7 +181,7 @@ func (s *Server) loadComponent(r *http.Request, id int64) (*componentView, error
 	if err != nil {
 		return nil, err
 	}
-	if !s.authz.Can(ctx, s.identity(r).Principal, repo, "", engine.ActionRead) {
+	if !s.packageAllows(ctx, s.identity(r).Principal, repo, sum.Package, engine.ActionRead) {
 		return nil, apperr.New(apperr.NotFound, "package not found")
 	}
 	versions, err := store.ListVersionKeys(ctx, sum.ID)
@@ -187,6 +198,14 @@ func (s *Server) loadComponent(r *http.Request, id int64) (*componentView, error
 	}
 	c.latest = c.pickLatest()
 	return c, nil
+}
+
+func (s *Server) packageAllows(ctx context.Context, p engine.Principal, repo engine.Repository, pkg engine.Package, action engine.Action) bool {
+	path := ""
+	if d, ok := format.Capability[format.Details](s.formats, repo.Format); ok {
+		path = d.PackagePath(pkg)
+	}
+	return s.authz.Can(ctx, p, repo, path, action)
 }
 
 func (c *componentView) pickLatest() *engine.Version {
@@ -268,7 +287,7 @@ func (s *Server) GetComponent(w http.ResponseWriter, r *http.Request, id gen.ID)
 		Id: sum.Id, Repository: sum.Repository, Format: sum.Format, Name: sum.Name, Namespace: sum.Namespace,
 		Description: sum.Description, VersionCount: len(c.versions), DownloadCount: sum.DownloadCount,
 		LastDownloadedAt: sum.LastDownloadedAt, UpdatedAt: sum.UpdatedAt, Tags: tags,
-		CanDelete: s.authz.Can(ctx, s.identity(r).Principal, c.repo, "", engine.ActionDelete),
+		CanDelete: s.packageAllows(ctx, s.identity(r).Principal, c.repo, c.summary.Package, engine.ActionDelete),
 	}
 	if c.latest != nil {
 		out.LatestVersion = strPtr(c.latest.Version)
@@ -396,7 +415,7 @@ func (s *Server) GetComponentVersion(w http.ResponseWriter, r *http.Request, id 
 		Version: sum.Version, Status: sum.Status, PublishedBy: sum.PublishedBy, PublishedAt: sum.PublishedAt,
 		Prerelease: sum.Prerelease, Tags: sum.Tags, Notice: sum.Notice, FileCount: sum.FileCount, Size: sum.Size,
 		DownloadCount: sum.DownloadCount, Details: toVersionDetails(details), MoreAssets: len(files) > maxVersionFiles,
-		CanDelete: s.authz.Can(ctx, s.identity(r).Principal, c.repo, "", engine.ActionDelete),
+		CanDelete: s.packageAllows(ctx, s.identity(r).Principal, c.repo, c.summary.Package, engine.ActionDelete),
 	}
 	files = files[:min(len(files), maxVersionFiles)]
 	out.Assets = make([]gen.Asset, 0, len(files))

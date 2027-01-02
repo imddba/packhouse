@@ -1,10 +1,12 @@
 package auth
 
 import (
+	"context"
 	"net/http"
 	"testing"
 
 	"example.com/packhouse/internal/engine"
+	"example.com/packhouse/internal/model"
 )
 
 func TestTokenPermitsMethod(t *testing.T) {
@@ -37,5 +39,24 @@ func TestTokenPermitsMethod(t *testing.T) {
 		if action != c.action || ok != c.ok {
 			t.Errorf("%s: got %q %v, want %q %v", c.name, action, ok, c.action, c.ok)
 		}
+	}
+}
+
+func TestCanBrowseFollowsPathPrefixes(t *testing.T) {
+	a := namespaceAuthorizer(&fixedNamespaces{},
+		Grant{SubjectType: SubjectGroup, Subject: "devs", Repository: "private", PathPrefix: "com/acme/", Action: engine.ActionRead},
+	)
+	ctx := context.Background()
+	repo := engine.Repository{Name: "private", Format: model.FormatMaven, Type: engine.TypeHosted, Config: engine.RepoConfig{Visibility: engine.VisibilityPrivate}}
+	dev := engine.Principal{Username: "dev", Groups: []string{"devs"}}
+	for dir, want := range map[string]bool{"com/": true, "com/acme/": true, "com/acme/lib/": true, "org/": false, "com/other/": false} {
+		if got := a.CanBrowse(ctx, dev, repo, dir); got != want {
+			t.Errorf("CanBrowse(%q) = %v, want %v", dir, got, want)
+		}
+	}
+	token := dev
+	token.ViaToken, token.TokenScopes, token.TokenRepos = true, []engine.Action{engine.ActionRead}, []string{"elsewhere"}
+	if a.CanBrowse(ctx, token, repo, "com/") || a.CanBrowse(ctx, engine.Anonymous(), repo, "com/") {
+		t.Error("restricted token or anonymous browses a private repository")
 	}
 }

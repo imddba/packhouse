@@ -166,3 +166,13 @@ func TestDenied(t *testing.T) {
 		t.Error("tarballLimit")
 	}
 }
+
+func TestPackagePath(t *testing.T) {
+	t.Parallel()
+	a := &Adapter{}
+	for _, name := range []string{"@acme/lib", "left-pad"} {
+		if got := a.PackagePath(model.Package{Name: name}); got != name {
+			t.Errorf("PackagePath(%q) = %q", name, got)
+		}
+	}
+}

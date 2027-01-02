@@ -86,6 +86,7 @@ type Notice struct {
 
 type Details interface {
 	Module
+	PackagePath(pkg model.Package) string
 	Prerelease(version string) bool
 	PackageView(pkg model.Package) PackageView
 	VersionNotice(v model.Version, latest model.VersionDetails) *Notice
