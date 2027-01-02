@@ -57,6 +57,7 @@ export const AUDIT_ACTIONS = [
   "cleanup_policy_run",
   "job_run",
   "reindex",
+  "restore_metadata",
   "orphans_delete",
   "rate_limited",
 ] as const;

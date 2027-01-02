@@ -59,3 +59,4 @@
 | [0081](0081-version-delete-restore-deprecate.md) | 版本的删除、恢复、弃用和回收站列表 | 已接受 |
 | [0082](0082-background-cleanup-preview.md) | 清理策略预览改为后台任务 | 已接受 |
 | [0090](0090-audit-log-filters-and-export.md) | 审计日志的筛选、详情和导出 | 已接受 |
+| [0091](0091-restore-metadata-command.md) | 从元数据导出恢复配置：`packhouse restore-metadata` | 已接受 |

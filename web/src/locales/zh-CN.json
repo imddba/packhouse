@@ -889,7 +889,8 @@
       "job_run": "运行后台任务",
       "reindex": "重建索引",
       "orphans_delete": "删除孤立对象",
-      "rate_limited": "触发限流"
+      "rate_limited": "触发限流",
+      "restore_metadata": "从导出恢复元数据"
     }
   }
 }

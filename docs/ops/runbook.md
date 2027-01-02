@@ -78,21 +78,24 @@
 ### 2.3 只用 S3 和元数据导出重建（数据库整体丢失时）
 
 1. 建一个空库，执行 `packhouse migrate`。
-2. `packhouse bootstrap --create-buckets --default-repositories` 创建管理员和默认仓库。
-3. 从最新的导出文件里取出仓库配置，在门户或管理接口按原名、原格式、原桶重建其他仓库（目前没有自动导入仓库配置、账号和授权的命令，需要手工处理，见 4.4 节的后续事项）。
+2. `packhouse bootstrap --create-buckets --admin-username <管理员>` 创建管理员（设置 `PKG_BOOTSTRAP_ADMIN_PASSWORD`）。**不要加 `--default-repositories`**：默认仓库会随下一步从导出恢复，提前建好的同名仓库会保留 bootstrap 的配置。
+3. `packhouse restore-metadata --from latest --dry-run` 查看将要恢复的内容，确认导出时间是最近一次；再去掉 `--dry-run` 执行（ADR 0091）。它按导出恢复平台设置、仓库配置（含 group 成员）、命名空间、账号和组、Token（按哈希，原密钥继续有效）、授权、webhook 和清理策略，已存在的对象跳过。`--from` 也可以是 `pkg-meta` 桶里的对象键或下载到本地的 `.json.gz` 文件（比如从跨集群复制的桶里取回的旧导出）。
 4. `packhouse reindex --format <格式>`（每种格式一次）或 `--repository <名称>`：扫描桶里 `<仓库名>/` 下的对象，重建包、版本和文件索引，再从最新导出恢复 dist-tag、版本状态和发布时间。
-5. 按导出文件重建本地账号、组和授权；本地账号的密码由管理员重置；proxy 上游凭据、Nexus 连接密码和 webhook 密钥重新填写。
-6. Token 的哈希在导出里，但没有自动导入；来不及恢复时通知使用方重新创建 Token。
-7. proxy 仓库的缓存不重建，访问时重新回源。
+5. 按第 3 步输出的提示处理：
+   - 本地账号没有密码，由管理员在门户“用户”页重置（重置后首次登录要求修改）；这期间它们的 Token 照常可用。SSO 账号下次登录时重新同步组。
+   - proxy 仓库的上游凭据和 Nexus 连接密码在仓库编辑页重新填写。
+   - webhook 以新的随机密钥停用恢复：填回接收方使用的密钥后启用。
+   - 清理策略停用恢复：重建后下载记录从零开始，先预览再启用。
+6. proxy 仓库的缓存不重建，访问时重新回源。
 
-重建是幂等的，可以中断后重新执行，进度保存在 `reindex` 任务里。
+两条命令都是幂等的，可以中断后重新执行：`restore-metadata` 跳过已存在的对象，`reindex` 的进度保存在 `reindex` 任务里。
 
 ### 2.4 恢复演练
 
 上线前和之后每半年在测试环境做一次，结果记在下表：
 
 1. **数据库恢复**：记录当前包数和文件数（看板“按仓库”或 `pkg_repository_contents`），删库，按 2.2 恢复，比较数量，抽查几个包能下载、`npm view`/`mvn dependency:get` 正常。
-2. **只用 S3 重建**：再删库，按 2.3 重建，比较数量，检查 npm 的 dist-tag、已撤销版本仍不可见、已清除版本号不能复用。
+2. **只用 S3 重建**：再删库，按 2.3 重建，比较数量，检查 npm 的 dist-tag、已撤销版本仍不可见、已清除版本号不能复用；检查 `restore-metadata` 恢复的仓库数、账号数、授权数与删库前一致，用一个已有的 CI Token 下载私有仓库的包成功，已吊销的 Token 返回 401，group 的成员顺序不变。`restore-metadata` 和 `reindex` 分别计时。
 3. 记录每一步的耗时，RTO 目标 4 小时。
 
 | 日期 | 演练 | 数据量（包 / 文件 / 字节） | 耗时 | 问题 | 执行人 |
@@ -173,7 +176,7 @@
 
 ### 4.4 已知限制和后续事项
 
-- 元数据导出里的仓库配置、账号、授权和 Token 哈希目前没有自动导入命令，只用 S3 重建时需要手工恢复（2.3）。
+- `restore-metadata` 恢复的是导出时刻（每天一次）的配置，之后的变更需要人工补上；密码、上游凭据和 webhook 密钥不在导出里（2.3）。
 - 限流状态在每台内存里，重启后清零。
 - `pkg_repository_contents` 由执行统计任务的那一台更新，看板用 `max by (repo)` 合并；删除的仓库在那一台重启前还会出现。
 - 服务没有 Token 签名密钥，也不持有 TLS 证书（Token 是随机值，只存哈希；TLS 在负载均衡终止），所以只对负载均衡的证书到期告警（`PackhouseCertificateExpiry`，需要 blackbox_exporter）。OIDC 的 `client_secret` 如有有效期，由 SSO 团队提醒更换。
