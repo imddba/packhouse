@@ -3,11 +3,13 @@ import { KeyRound } from "lucide-react";
 import { useEffect } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { z } from "zod";
 
 import type { TokenScope } from "@/api/client";
 import { CodeBlock } from "@/components/copy-button";
 import { ErrorMessage } from "@/components/error-message";
+import { guidePath } from "@/components/guide";
 import { Empty, Field, Loading, PageHeader } from "@/components/page";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -16,12 +18,35 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useRepositories } from "@/features/repositories";
-import { useSession } from "@/features/session";
+import { useSession, useSystemInfo } from "@/features/session";
 import { useCreateToken, useRevokeToken, useTokens } from "@/features/tokens";
+import { formatNames, formatOf } from "@/formats";
 import { formatDate } from "@/lib/utils";
 
 const SCOPES: TokenScope[] = ["read", "write", "delete"];
 const EXPIRY = [30, 90, 180, 365];
+
+function TokenGuideLinks() {
+  const { t } = useTranslation();
+  const { data: info } = useSystemInfo();
+  const guides = formatNames(info?.formats).flatMap((name) => {
+    const credentials = formatOf(name).guide?.credentials;
+    return credentials ? [{ name, credentials }] : [];
+  });
+  return (
+    <ul className="grid gap-1 text-xs">
+      {guides.map(({ name, credentials }) => (
+        <li key={name}>
+          <Link className="font-medium underline" to={guidePath(name, credentials.section)}>
+            {formatOf(name).label}
+          </Link>
+          {" · "}
+          {t(credentials.labelKey)}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export function TokensPage() {
   const { t, i18n } = useTranslation();
@@ -79,6 +104,7 @@ export function TokensPage() {
           <p className="font-medium">{t("tokens.created", { name: create.data.token.name })}</p>
           <CodeBlock code={create.data.secret} />
           <p className="text-xs">{t("tokens.usage")}</p>
+          <TokenGuideLinks />
         </Alert>
       ) : null}
       <Card>

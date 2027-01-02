@@ -400,7 +400,7 @@
     "allRepositories": "全部",
     "create": "创建令牌",
     "created": "令牌 {{name}} 已创建。请立即复制，关闭页面后无法再次查看：",
-    "usage": "在 Maven settings.xml 的 <server> 中或 Go 的 ~/.netrc 中把它作为密码使用，用户名任意。",
+    "usage": "客户端把 Token 当作密码或认证令牌使用，需要用户名时填任意值。各格式的配置方法见使用手册：",
     "empty": "还没有令牌",
     "expiresAt": "过期时间",
     "lastUsed": "最近使用",

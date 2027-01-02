@@ -73,6 +73,7 @@ function Notes() {
 
 export const goGuide: FormatGuide = {
   summaryKey: "go:guide.summary",
+  credentials: { section: "install", labelKey: "go:guide.credentials" },
   defaults: { install: "go-group", publish: "go-hosted" },
   sections: [
     { id: "install", titleKey: "guide.sections.install", Body: Install },

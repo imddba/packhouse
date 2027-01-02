@@ -73,6 +73,7 @@ function Notes() {
 
 export const npmGuide: FormatGuide = {
   summaryKey: "npm:guide.summary",
+  credentials: { section: "install", labelKey: "npm:guide.credentials" },
   defaults: { install: "npm-group", publish: "npm-hosted" },
   sections: [
     { id: "install", titleKey: "guide.sections.install", Body: Install },

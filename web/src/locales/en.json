@@ -404,7 +404,7 @@
     "allRepositories": "All",
     "create": "Create token",
     "created": "Token {{name}} created. Copy it now, it cannot be shown again:",
-    "usage": "Use it as the password of a <server> in Maven settings.xml, or in ~/.netrc for Go; any username works.",
+    "usage": "Clients use the token as a password or auth token; where a username is needed, any value works. How to configure each format is in the user guide:",
     "empty": "No tokens yet",
     "expiresAt": "Expires",
     "lastUsed": "Last used",

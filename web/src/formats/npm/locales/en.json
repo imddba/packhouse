@@ -37,6 +37,7 @@
   },
   "guide": {
     "summary": "Set the group as registry with an _authToken in .npmrc, and publish to a registered scope with npm publish.",
+    "credentials": "_authToken in .npmrc",
     "install": {
       "intro": "Add these lines to <code>.npmrc</code> in the project or your home directory:",
       "items": {

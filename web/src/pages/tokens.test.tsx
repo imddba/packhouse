@@ -15,6 +15,9 @@ describe("tokens", () => {
     await user.click(await screen.findByLabelText("maven-releases"));
     await user.click(screen.getByRole("button", { name: "Create token" }));
     expect(await screen.findByText("pkg_secretvalue")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go" })).toHaveAttribute("href", "/guide/go#install");
+    expect(screen.getByText(/a \.netrc entry/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Maven" })).toHaveAttribute("href", "/guide/maven#install");
     const req = db.requests.find((r) => r.method === "POST" && r.path === "/api/v1/tokens");
     expect(req?.body).toEqual({
       name: "deploy",

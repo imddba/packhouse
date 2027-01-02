@@ -49,6 +49,7 @@ export type GuideSection = {
 
 export type FormatGuide = {
   summaryKey: string;
+  credentials: { section: string; labelKey: string };
   defaults: { install: string; publish: string };
   sections: GuideSection[];
 };
