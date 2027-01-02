@@ -74,6 +74,7 @@ publish() {
   try_readme "$dir/README.md" "$m" "$v" sh "go get $m@$v"
   mit_license >"$dir/LICENSE"
   printf 'package %s\n\nfunc Hello() string {\n\treturn "%s %s"\n}\n' "$p" "$m" "$v" >"$dir/$p.go"
+  printf '// Package %s is a sample module published by make try. This is version %s.\npackage %s\n' "$p" "$v" "$p" >"$dir/doc.go"
   echo "-- publishing $m@$v"
   PKG_TOKEN="$PKG_TOKEN" "$TRY_PACKHOUSE" go-publish --repository "$PKG_URL/repository/$hosted/" --dir "$dir" --version "$v" >/dev/null
   published=$((published + 1))

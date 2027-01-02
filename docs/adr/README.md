@@ -64,3 +64,4 @@
 | [0093](0093-admin-overview-page.md) | 管理后台概览页 | 已接受 |
 | [0100](0100-localized-error-messages.md) | 门户按错误码和原因显示本地化的错误信息 | 已接受 |
 | [0101](0101-repository-description-in-config.md) | 仓库描述存放在仓库配置里，不加表或列 | 已接受 |
+| [0110](0110-go-module-synopsis.md) | Go 模块的描述取根包的包注释 | 已接受 |
