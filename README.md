@@ -104,7 +104,7 @@ make try PKG_URL=http://10.0.0.5:8080     # 对其他服务执行
 
 | 级别 | 何时运行 | 内容 | 本机对应的命令 |
 | --- | --- | --- | --- |
-| T0 | 提交和推送前的 Git 钩子 | 格式、静态检查、单元测试 | `make verify` |
+| T0 | 提交和推送前的 Git 钩子 | 提交前：改动文件的格式、静态检查、注释和密钥检查；推送前：改动的包的 lint 和单元测试、相关的门户测试（ADR 0071） | `make verify`、`make verify-push` |
 | T1 | 每次推送（`ci.yml`） | `make check`、PostgreSQL 上三种格式的端到端冒烟、oasdiff | `make check`、`make build test-e2e-ci`、`make api-compat` |
 | T2 | 每天（`daily.yml`） | 两种数据库和最新客户端的全部端到端、漏洞扫描、从上一版本升级和滚动升级、systemd 部署测试、执行计划检查、故障注入、真实 Nexus 的迁移、门户浏览器测试 | `make test-e2e-ci DB=mysql`、`make vulncheck`、`make test-upgrade`、`make test-rolling-upgrade`、`make release-snapshot test-deploy`、`make test-plans`、`make test-faults`、`make test-nexus`、`make test-portal-e2e` |
 | T3 | 推送版本标签或手动触发（`release.yml`） | T2 加最低版本客户端，通过后把部署包发布到 GitHub Release | — |

@@ -42,7 +42,7 @@ PACKHOUSE_ENV := $(if $(filter mysql,$(DEV_DB)),PKG_DATABASE_DRIVER=mysql PKG_DA
 PACKHOUSE := $(PACKHOUSE_ENV) go run ./cmd/packhouse --config $(DEV_CONFIG)
 
 .PHONY: help setup dev deps-up down reset gen fmt lint lint-go lint-web test test-go test-web \
-	test-integration test-e2e test-e2e-ci test-upgrade test-rolling-upgrade test-deploy test-plans test-faults test-nexus test-portal-e2e try cover cover-unit cover-integration cover-report verify check build build-web build-go migrate-new list-formats \
+	test-integration test-e2e test-e2e-ci test-upgrade test-rolling-upgrade test-deploy test-plans test-faults test-nexus test-portal-e2e try cover cover-unit cover-integration cover-report verify verify-push check build build-web build-go migrate-new list-formats \
 	migrate bootstrap gen-check tidy-check api-compat lint-shell lint-workflows lint-monitoring vulncheck release release-snapshot
 
 help: ## List targets
@@ -192,6 +192,9 @@ cover-report: ## Merge the coverage directories under coverage/ and check covera
 
 verify: ## Check only what changed since origin/main: lint, unit and integration tests of affected packages (DB= BASE= DEPENDENTS=0)
 	@DB="$(or $(DB),mysql)" BASE="$(BASE)" DEPENDENTS="$(DEPENDENTS)" dev/verify.sh
+
+verify-push: ## Fast check run by the pre-push hook: lint and unit tests of changed packages, portal tests related to the change, no integration tests
+	@BASE="$(BASE)" DEPENDENTS=0 INTEGRATION=0 WEB_TESTS=changed dev/verify.sh
 
 check: tidy-check gen-check lint cover ## Everything CI runs on push
 

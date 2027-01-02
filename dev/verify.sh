@@ -6,7 +6,11 @@ cd "$root"
 
 db="${DB:-mysql}"
 dependents="${DEPENDENTS:-1}"
+integration="${INTEGRATION:-1}"
+web_tests="${WEB_TESTS:-all}"
 case "$db" in postgres | mysql) ;; *) echo "make verify: DB must be postgres or mysql, got \"$db\"" >&2; exit 1 ;; esac
+case "$integration" in 0 | 1) ;; *) echo "make verify: INTEGRATION must be 0 or 1, got \"$integration\"" >&2; exit 1 ;; esac
+case "$web_tests" in all | changed) ;; *) echo "make verify: WEB_TESTS must be all or changed, got \"$web_tests\"" >&2; exit 1 ;; esac
 
 base="${BASE:-}"
 if [ -z "$base" ]; then
@@ -30,6 +34,8 @@ all_go=0
 web=0
 openapi=0
 monitoring=0
+shell=0
+workflows=0
 seeds=()
 
 package_of() {
@@ -45,11 +51,13 @@ package_of() {
 }
 
 for f in "${changed[@]}"; do
+  [[ "$f" == *.sh ]] && shell=1
   case "$f" in
     go.mod | go.sum | mise.toml | .golangci.yml | .golangci.yaml | Makefile) all_go=1 ;;
     api/openapi.yaml) openapi=1 ;;
     web/*) web=1 ;;
     deploy/monitoring/*) monitoring=1 ;;
+    .github/workflows/* | .github/actions/*) workflows=1 ;;
     *.md | docs/* | dev/* | deploy/* | test/e2e/*) ;;
     *)
       p="$(package_of "$f")"
@@ -88,7 +96,7 @@ fi
 started=$SECONDS
 step() { echo; echo "== $*"; }
 
-echo "make verify: ${#changed[@]} changed file(s) since $(git rev-parse --short "$base"), ${#packages[@]} affected Go package(s)$([ "$dependents" = 0 ] && echo " (changed packages only, DEPENDENTS=0)"), integration tests on $db"
+echo "make verify: ${#changed[@]} changed file(s) since $(git rev-parse --short "$base"), ${#packages[@]} affected Go package(s)$([ "$dependents" = 0 ] && echo " (changed packages only, DEPENDENTS=0)"), $([ "$integration" = 1 ] && echo "integration tests on $db" || echo "no integration tests (INTEGRATION=0)")"
 
 if [ "$openapi" = 1 ]; then
   step "generated code is up to date"
@@ -120,8 +128,20 @@ if [ "${#packages[@]}" -gt 0 ]; then
     step "unit tests"
     go test -race -shuffle=on "${unit[@]}"
   fi
-  step "integration tests ($db)"
-  PKG_TEST_DB="$db" go test -tags integration -count=1 "${packages[@]}"
+  if [ "$integration" = 1 ]; then
+    step "integration tests ($db)"
+    PKG_TEST_DB="$db" go test -tags integration -count=1 "${packages[@]}"
+  fi
+fi
+
+if [ "$shell" = 1 ]; then
+  step "shellcheck"
+  make -s lint-shell
+fi
+
+if [ "$workflows" = 1 ]; then
+  step "actionlint"
+  make -s lint-workflows
 fi
 
 if [ "$monitoring" = 1 ]; then
@@ -132,7 +152,11 @@ fi
 if [ "$web" = 1 ]; then
   step "portal lint and tests"
   pnpm --dir web lint
-  pnpm --dir web test
+  if [ "$web_tests" = changed ]; then
+    pnpm --dir web exec vitest run --changed "$base" --passWithNoTests
+  else
+    pnpm --dir web test
+  fi
 fi
 
 echo

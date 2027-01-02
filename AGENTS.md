@@ -70,6 +70,7 @@ Makefile 是唯一入口，`make help` 列出全部目标。
 | `make try` | 在 Docker 容器里用真实客户端发布测试包、安装、发布新版本、升级，可反复执行；`FORMAT`、`COUNT`、`PUBLIC=0`、`RUNNER=host` 见 README |
 | `make cover` | 合并覆盖率并按 `coverage.thresholds` 判断 |
 | `make verify` | 只检查相对 `origin/main` 改动过的部分：改动文件的注释检查，受影响的包（含依赖它们的包）的 lint、单元测试和集成测试，改了规范就查生成代码，改了门户就跑门户检查，改了 `deploy/monitoring/` 就跑 promtool；`DB` 默认 mysql，`DEPENDENTS=0` 只测改动的包本身，`BASE=<提交>` 换比较基准 |
+| `make verify-push` | 推送前钩子运行的快速检查：改动的包本身的 lint 和单元测试、与改动相关的门户测试，不跑集成测试，见 ADR 0071 |
 | `make check` | 全部检查，等于 CI 在每次推送时执行的内容；CI 把它拆成 lint、单元测试、两种数据库的集成测试几个并行任务，最后合并覆盖率 |
 | `make build` | 构建前端并嵌入，产出 `bin/packhouse` |
 | `make release-snapshot` | 用 GoReleaser 构建部署包和校验和到 `dist/`，不打标签 |
@@ -102,7 +103,7 @@ Makefile 是唯一入口，`make help` 列出全部目标。
 
 - 约定式提交：`<类型>(<范围>): <说明>`。类型：feat、fix、perf、refactor、test、docs、build、ci、chore。范围：模块名（engine、store、auth、api、web、deploy、ci、docs、config、app、tools、test）或格式名（`make list-formats`）。
 - 每个提交保持 `make check` 可通过；破坏性变更加 `!`。
-- 验证分三层：开发中跑相关的包或 `make verify DEPENDENTS=0`；提交前 `make verify`；`make check` 由 CI（`.github/workflows/ci.yml`）在每次推送时执行，也可以在本机运行。只改文档或 `dev/` 下脚本时不需要跑 `make verify`。CI 失败时优先修复。
+- 验证分三层：开发中跑相关的包或 `make verify DEPENDENTS=0`；提交前 `make verify`；推送前钩子自动运行 `make verify-push`（几十秒）；`make check` 由 CI（`.github/workflows/ci.yml`）在每次推送时执行，也可以在本机运行。只改文档或 `dev/` 下脚本时不需要跑 `make verify`。CI 失败时优先修复。
 - CI 分级（ADR 0036）：T1 `ci.yml` 每次推送运行，除 `make check` 的内容外还有 PostgreSQL 上的端到端冒烟和 oasdiff；T2 `daily.yml` 每天运行，跑两种数据库和最新客户端的全部端到端、漏洞扫描、升级测试和部署测试；T3 `release.yml` 在推送版本标签或手动触发时运行，是 T2 加最低版本客户端，通过后发布。
 - 不提交密钥、`.env`、本机配置；gitleaks 会检查。
 
