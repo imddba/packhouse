@@ -26,6 +26,8 @@ export const AUDIT_ACTIONS = [
   "user_update",
   "user_disable",
   "user_groups_sync",
+  "group_member_add",
+  "group_member_remove",
   "token_create",
   "token_revoke",
   "grant_create",

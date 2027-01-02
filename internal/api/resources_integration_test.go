@@ -472,6 +472,80 @@ func TestGroupsAndGrantsEndpoints(t *testing.T) {
 	}
 }
 
+func TestGroupDetailAndMembership(t *testing.T) {
+	env, _ := newEnv(t)
+	admin := env.Admin(t)
+	dev, devID := newUser(t, env, admin, "dev1", "devs")
+	dev2 := createUser(t, admin, "dev2")
+	if status := admin.JSON(http.MethodPost, "/api/v1/grants", map[string]any{"subject_type": "group", "subject": "devs", "repository_format": "maven", "action": "write"}, nil); status != http.StatusCreated {
+		t.Fatalf("grant: %d", status)
+	}
+	if status := admin.JSON(http.MethodPost, "/api/v1/grants", map[string]any{"subject_type": "group", "subject": "ops", "action": "read"}, nil); status != http.StatusCreated {
+		t.Fatalf("other grant: %d", status)
+	}
+	if status := admin.JSON(http.MethodPost, "/api/v1/namespaces", map[string]string{"format": "maven", "prefix": "com.devs", "owner_group": "devs"}, nil); status != http.StatusCreated {
+		t.Fatalf("namespace: %d", status)
+	}
+	var groups struct {
+		Items     []string `json:"items"`
+		Summaries []struct {
+			Name    string `json:"name"`
+			Members int64  `json:"members"`
+			Admin   bool   `json:"admin"`
+		} `json:"summaries"`
+	}
+	if status := admin.JSON(http.MethodGet, "/api/v1/groups", nil, &groups); status != http.StatusOK || len(groups.Summaries) != 2 ||
+		groups.Summaries[0].Name != "devs" || groups.Summaries[0].Members != 1 || !groups.Summaries[1].Admin || groups.Summaries[1].Members != 1 {
+		t.Fatalf("groups = %+v", groups)
+	}
+	path := "/api/v1/groups/devs/members/" + strconv.FormatInt(dev2, 10)
+	if status := admin.JSON(http.MethodPut, path, nil, nil); status != http.StatusNoContent {
+		t.Fatalf("add member: %d", status)
+	}
+	var detail struct {
+		Name    string `json:"name"`
+		Admin   bool   `json:"admin"`
+		Members []struct {
+			Username string `json:"username"`
+			Source   string `json:"source"`
+			Status   string `json:"status"`
+		} `json:"members"`
+		Truncated  bool        `json:"members_truncated"`
+		Grants     []grantView `json:"grants"`
+		Namespaces []struct {
+			Prefix string `json:"prefix"`
+		} `json:"namespaces"`
+	}
+	if status := admin.JSON(http.MethodGet, "/api/v1/groups/devs", nil, &detail); status != http.StatusOK {
+		t.Fatalf("detail: %d", status)
+	}
+	if detail.Name != "devs" || detail.Admin || detail.Truncated || len(detail.Members) != 2 || detail.Members[1].Username != "dev2" || detail.Members[1].Source != "local" ||
+		len(detail.Grants) != 1 || detail.Grants[0].Action != "write" || len(detail.Namespaces) != 1 || detail.Namespaces[0].Prefix != "com.devs" {
+		t.Fatalf("detail = %+v", detail)
+	}
+	if status := admin.JSON(http.MethodDelete, path, nil, nil); status != http.StatusNoContent {
+		t.Fatalf("remove member: %d", status)
+	}
+	if status := admin.JSON(http.MethodGet, "/api/v1/groups/devs", nil, &detail); status != http.StatusOK || len(detail.Members) != 1 {
+		t.Fatalf("after remove: %d %+v", status, detail)
+	}
+	var empty struct {
+		Members []any `json:"members"`
+		Grants  []any `json:"grants"`
+	}
+	if status := admin.JSON(http.MethodGet, "/api/v1/groups/nobody", nil, &empty); status != http.StatusOK || empty.Members == nil || len(empty.Members) != 0 || len(empty.Grants) != 0 {
+		t.Fatalf("unknown group = %d %+v", status, empty)
+	}
+	var me struct {
+		UserID int64 `json:"user_id"`
+	}
+	admin.JSON(http.MethodGet, "/api/v1/session", nil, &me)
+	expectError(t, admin, http.MethodDelete, "/api/v1/groups/pkg-admins/members/"+strconv.FormatInt(me.UserID, 10), nil, http.StatusBadRequest, apperr.Invalid)
+	expectError(t, admin, http.MethodPut, "/api/v1/groups/devs/members/999999", nil, http.StatusNotFound, apperr.NotFound)
+	expectError(t, dev, http.MethodGet, "/api/v1/groups/devs", nil, http.StatusForbidden, apperr.Forbidden)
+	expectError(t, dev, http.MethodPut, "/api/v1/groups/pkg-admins/members/"+strconv.FormatInt(devID, 10), nil, http.StatusForbidden, apperr.Forbidden)
+}
+
 func TestAuditEndpointPagination(t *testing.T) {
 	env, _ := newEnv(t)
 	admin := env.Admin(t)

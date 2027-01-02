@@ -981,7 +981,51 @@ const handlers = [
     return HttpResponse.json(user);
   }),
   http.put("*/api/v1/users/:id/password", () => new HttpResponse(null, { status: 204 })),
-  http.get("*/api/v1/groups", () => HttpResponse.json({ items: ["pkg-admins", "team-a"] })),
+  http.get("*/api/v1/groups", () => {
+    const names = [...new Set(["pkg-admins", "team-a", ...db.users.flatMap((u) => u.groups)])].sort();
+    return HttpResponse.json({
+      items: names,
+      summaries: names.map((name) => ({
+        name,
+        members: db.users.filter((u) => u.groups.includes(name)).length,
+        admin: name === "pkg-admins",
+      })),
+    });
+  }),
+  http.get("*/api/v1/groups/:group", ({ params }) => {
+    const name = String(params.group);
+    return HttpResponse.json({
+      name,
+      admin: name === "pkg-admins",
+      members: db.users
+        .filter((u) => u.groups.includes(name))
+        .map(({ id, username, display_name, source, status }) => ({
+          id,
+          username,
+          display_name,
+          source,
+          status,
+        })),
+      members_truncated: false,
+      grants: db.grants.filter((g) => g.subject_type === "group" && g.subject === name),
+      namespaces: db.namespaces.filter((n) => n.owner_group === name),
+    });
+  }),
+  http.put("*/api/v1/groups/:group/members/:id", ({ params }) => {
+    const user = db.users.find((u) => u.id === Number(params.id));
+    if (!user) return err(404, "not_found", "user not found");
+    if (user.source !== "local") {
+      return err(400, "invalid_argument", "groups of single sign-on users come from the identity provider");
+    }
+    if (!user.groups.includes(String(params.group))) user.groups = [...user.groups, String(params.group)];
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.delete("*/api/v1/groups/:group/members/:id", ({ params }) => {
+    const user = db.users.find((u) => u.id === Number(params.id));
+    if (!user) return err(404, "not_found", "user not found");
+    user.groups = user.groups.filter((g) => g !== params.group);
+    return new HttpResponse(null, { status: 204 });
+  }),
   http.get("*/api/v1/grants", () => HttpResponse.json({ items: db.grants })),
   http.post("*/api/v1/grants", async ({ request }) => {
     const body = (await request.json()) as Schemas["GrantInput"];

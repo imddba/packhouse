@@ -192,15 +192,82 @@ func (s *Server) ListGroups(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	names, err := s.auth.ListGroupNames(r.Context())
+	groups, err := s.auth.GroupSummaries(r.Context())
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if names == nil {
-		names = []string{}
+	names := make([]string, 0, len(groups))
+	summaries := make([]gen.GroupSummary, 0, len(groups))
+	for _, g := range groups {
+		names = append(names, g.Name)
+		summaries = append(summaries, gen.GroupSummary{Name: g.Name, Members: g.Members, Admin: g.Admin})
 	}
-	writeJSON(w, http.StatusOK, gen.GroupList{Items: names})
+	writeJSON(w, http.StatusOK, gen.GroupList{Items: names, Summaries: &summaries})
+}
+
+func (s *Server) GetGroup(w http.ResponseWriter, r *http.Request, group string) {
+	if _, err := s.requireAdmin(r); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	ctx := r.Context()
+	members, truncated, err := s.auth.GroupMembers(ctx, group)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	grants, err := s.authz.ListGrants(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	namespaces, err := s.eng.Namespaces().List(ctx, engine.NamespaceFilter{})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := gen.GroupDetail{
+		Name: group, Admin: s.auth.IsAdminGroup(group), MembersTruncated: truncated,
+		Members: make([]gen.GroupMember, 0, len(members)), Grants: []gen.Grant{}, Namespaces: []gen.Namespace{},
+	}
+	for _, u := range members {
+		out.Members = append(out.Members, gen.GroupMember{
+			Id: u.ID, Username: u.Username, DisplayName: strPtr(u.DisplayName), Source: u.Source, Status: gen.GroupMemberStatus(u.Status),
+		})
+	}
+	for _, g := range grants {
+		if g.SubjectType == auth.SubjectGroup && g.Subject == group {
+			out.Grants = append(out.Grants, toGrant(g))
+		}
+	}
+	for _, n := range namespaces {
+		if n.OwnerGroup == group {
+			out.Namespaces = append(out.Namespaces, toNamespace(n))
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) AddGroupMember(w http.ResponseWriter, r *http.Request, group string, id gen.ID) {
+	s.setGroupMember(w, r, group, id, true)
+}
+
+func (s *Server) RemoveGroupMember(w http.ResponseWriter, r *http.Request, group string, id gen.ID) {
+	s.setGroupMember(w, r, group, id, false)
+}
+
+func (s *Server) setGroupMember(w http.ResponseWriter, r *http.Request, group string, id int64, member bool) {
+	p, err := s.requireAdmin(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.auth.SetGroupMember(r.Context(), p, group, id, member); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func toGrant(g auth.Grant) gen.Grant {

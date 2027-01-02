@@ -671,6 +671,43 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/GroupList" }
         default: { $ref: "#/components/responses/Error" }
+  /groups/{group}:
+    parameters:
+      - $ref: "#/components/parameters/Group"
+    get:
+      tags: [users]
+      operationId: getGroup
+      summary: A group with its members, grants and namespaces. Requires the platform administrator role.
+      responses:
+        "200":
+          description: The group. Unknown groups have no members, grants or namespaces.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GroupDetail" }
+        default: { $ref: "#/components/responses/Error" }
+  /groups/{group}/members/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Group"
+      - $ref: "#/components/parameters/ID"
+    put:
+      tags: [users]
+      operationId: addGroupMember
+      summary: |
+        Add a local account to a group; adding an existing member changes nothing. Groups of single
+        sign-on users come from the identity provider and cannot be changed. Requires the platform
+        administrator role.
+      responses:
+        "204": { description: The account is a member. }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [users]
+      operationId: removeGroupMember
+      summary: |
+        Remove a local account from a group; removing a non-member changes nothing. Administrators
+        cannot remove themselves from the administrator group. Requires the platform administrator role.
+      responses:
+        "204": { description: The account is not a member. }
+        default: { $ref: "#/components/responses/Error" }
   /grants:
     get:
       tags: [grants]
@@ -1316,6 +1353,11 @@ components:
       in: path
       required: true
       schema: { type: integer, format: int64 }
+    Group:
+      name: group
+      in: path
+      required: true
+      schema: { type: string }
     Cursor:
       name: cursor
       in: query
@@ -1944,6 +1986,36 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { type: string } }
+        summaries:
+          type: array
+          description: The groups in items with their member counts, in the same order.
+          items: { $ref: "#/components/schemas/GroupSummary" }
+    GroupSummary:
+      type: object
+      required: [name, members, admin]
+      properties:
+        name: { type: string }
+        members: { type: integer, format: int64, description: Local and single sign-on accounts in the group. }
+        admin: { type: boolean, description: The group is auth.admin_group; its members are platform administrators. }
+    GroupMember:
+      type: object
+      required: [id, username, source, status]
+      properties:
+        id: { type: integer, format: int64 }
+        username: { type: string }
+        display_name: { type: string }
+        source: { type: string }
+        status: { type: string, enum: [active, disabled] }
+    GroupDetail:
+      type: object
+      required: [name, admin, members, members_truncated, grants, namespaces]
+      properties:
+        name: { type: string }
+        admin: { type: boolean }
+        members: { type: array, items: { $ref: "#/components/schemas/GroupMember" }, description: Members ordered by username, at most 1000. }
+        members_truncated: { type: boolean, description: The group has more members than listed. }
+        grants: { type: array, items: { $ref: "#/components/schemas/Grant" }, description: Grants whose subject is this group. }
+        namespaces: { type: array, items: { $ref: "#/components/schemas/Namespace" }, description: Namespaces this group owns or requested. }
     GrantAction:
       type: string
       enum: [read, write, delete, admin]
