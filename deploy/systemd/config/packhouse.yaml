@@ -12,6 +12,9 @@ s3:
   region: us-east-1
   bucket_prefix: "pkg-"
   auto_create_buckets: false
+  connect_timeout: 5s
+  response_timeout: 20s
+  max_attempts: 3
 auth:
   admin_group: pkg-admins
   secure_cookies: true
