@@ -105,6 +105,66 @@ func TestSearchRankingSortAndFilters(t *testing.T) {
 	wantCode(t, err, apperr.NotFound)
 }
 
+func TestSearchByKeyword(t *testing.T) {
+	t.Parallel()
+	st, clk := newStore(t)
+	ctx := t.Context()
+	repo := hostedRepo(t, st, "keywords")
+	at := func() time.Time { clk.Advance(time.Minute); return clk.Now() }
+	named := publish(t, st, repo.ID, "org/x/logging-core/1.0/logging-core-1.0.jar", coords("org.x:logging-core", "1.0"), model.Checksums{}, at())
+	tagged := publish(t, st, repo.ID, "org/x/slf/1.0/slf-1.0.jar", coords("org.x:slf", "1.0"), model.Checksums{}, at())
+	older := publish(t, st, repo.ID, "org/x/journal/1.0/journal-1.0.jar", coords("org.x:journal", "1.0"), model.Checksums{}, at())
+	newer := publish(t, st, repo.ID, "org/x/journal/2.0/journal-2.0.jar", coords("org.x:journal", "2.0"), model.Checksums{}, at())
+	hidden := publish(t, st, repo.ID, "org/x/gone/1.0/gone-1.0.jar", coords("org.x:gone", "1.0"), model.Checksums{}, at())
+	save := func(a model.Asset, keywords ...string) {
+		t.Helper()
+		testkit.NoErr(t, st.SaveVersionDetails(ctx, *a.VersionID, model.VersionDetails{Keywords: keywords}, clk.Now()), "details")
+	}
+	save(named, "logging")
+	save(tagged, "Logging", "LOGGING", "facade", strings.Repeat("k", 65))
+	save(older, "logging")
+	save(newer, "journal")
+	save(hidden, "logging")
+	_, err := st.MarkVersionAssetsDeleted(ctx, *hidden.VersionID, clk.Now(), "test")
+	testkit.NoErr(t, err, "delete")
+	search := func(q model.SearchQuery) string {
+		p, err := st.SearchPackages(ctx, q)
+		testkit.NoErr(t, err, "search %+v", q)
+		out := []string{}
+		for _, s := range p.Items {
+			out = append(out, s.Name)
+		}
+		return strings.Join(out, ",")
+	}
+	for _, c := range []struct {
+		name string
+		q    model.SearchQuery
+		want string
+	}{
+		{"name matches before keywords, newest first", model.SearchQuery{Text: "Logging"}, "org.x:logging-core,org.x:journal,org.x:slf"},
+		{"keyword only", model.SearchQuery{Text: "facade"}, "org.x:slf"},
+		{"keyword and name filter", model.SearchQuery{Text: "logging", Name: "slf"}, "org.x:slf"},
+		{"keyword and repository", model.SearchQuery{Text: "logging", Repositories: []int64{repo.ID + 1000}}, ""},
+		{"keywords match whole", model.SearchQuery{Text: "faca"}, ""},
+		{"too long for a keyword", model.SearchQuery{Text: strings.Repeat("k", 65)}, ""},
+	} {
+		if got := search(c.q); got != c.want {
+			t.Errorf("%s: got %q want %q", c.name, got, c.want)
+		}
+	}
+	p, err := st.SearchPackages(ctx, model.SearchQuery{Text: "logging", Limit: 2})
+	testkit.NoErr(t, err, "first page")
+	rest, err := st.SearchPackages(ctx, model.SearchQuery{Text: "logging", Limit: 2, Cursor: p.NextCursor})
+	testkit.NoErr(t, err, "next page")
+	if len(p.Items) != 2 || len(rest.Items) != 1 || rest.Items[0].Name != "org.x:slf" || rest.NextCursor != "" {
+		t.Fatalf("pages = %+v / %+v", p.Items, rest.Items)
+	}
+	save(tagged)
+	if got := search(model.SearchQuery{Text: "facade"}); got != "" {
+		t.Errorf("replaced keywords still match: %q", got)
+	}
+}
+
 func TestVersionDetailsAndSummaries(t *testing.T) {
 	t.Parallel()
 	st, clk := newStore(t)
