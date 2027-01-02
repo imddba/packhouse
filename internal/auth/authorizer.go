@@ -128,6 +128,21 @@ func (a *Authorizer) Can(ctx context.Context, p engine.Principal, repo engine.Re
 	return false
 }
 
+func (a *Authorizer) CanBrowse(ctx context.Context, p engine.Principal, repo engine.Repository, dir string) bool {
+	if a.Can(ctx, p, repo, dir, engine.ActionRead) {
+		return true
+	}
+	if p.Anonymous || !tokenAllows(p, repo, engine.ActionRead) {
+		return false
+	}
+	for _, g := range a.current(ctx) {
+		if subjectMatches(g, p) && repoMatches(g, repo) && implies(g.Action, engine.ActionRead) && strings.HasPrefix(g.PathPrefix, dir) {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *Authorizer) namespaceWrite(ctx context.Context, p engine.Principal, repo engine.Repository, path string) (decided, allowed bool) {
 	if path == "" {
 		owns, err := a.namespaces.OwnsAny(ctx, repo.Format, p.Groups)

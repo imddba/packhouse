@@ -45,6 +45,14 @@ func (a *Adapter) NamespacePathPrefix(prefix string) string {
 	return strings.ReplaceAll(strings.Trim(prefix, "."), ".", "/") + "/"
 }
 
+func (a *Adapter) PackagePath(pkg model.Package) string {
+	group, artifact, ok := strings.Cut(pkg.Name, ":")
+	if !ok {
+		return a.NamespacePathPrefix(pkg.Name)
+	}
+	return a.NamespacePathPrefix(group) + artifact + "/"
+}
+
 func (a *Adapter) CompareVersions(x, y string) int {
 	return CompareVersions(x, y)
 }

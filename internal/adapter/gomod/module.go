@@ -54,6 +54,10 @@ func validPrefix(p string) bool {
 	return true
 }
 
+func (a *Adapter) PackagePath(pkg model.Package) string {
+	return a.NamespacePathPrefix(pkg.Name) + "/@v/"
+}
+
 func (a *Adapter) NamespacePathPrefix(prefix string) string {
 	var b strings.Builder
 	for _, r := range prefix {

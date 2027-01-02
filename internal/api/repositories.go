@@ -574,7 +574,7 @@ func (s *Server) toAsset(repo string, a engine.Asset) gen.Asset {
 }
 
 func (s *Server) BrowseRepository(w http.ResponseWriter, r *http.Request, name gen.RepositoryName, params gen.BrowseRepositoryParams) {
-	repo, _, err := s.readableRepo(r, name)
+	repo, p, err := s.readableRepo(r, name)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -597,6 +597,9 @@ func (s *Server) BrowseRepository(w http.ResponseWriter, r *http.Request, name g
 			return
 		}
 		for _, e := range page.Items {
+			if !s.browsable(r.Context(), p, repo, e.Path, e.IsDir) {
+				continue
+			}
 			entry := gen.BrowseEntry{Name: e.Name, Path: e.Path, IsDir: e.IsDir}
 			if e.Asset != nil {
 				a := s.toAsset(repo.Name, *e.Asset)
@@ -623,10 +626,13 @@ func (s *Server) BrowseRepository(w http.ResponseWriter, r *http.Request, name g
 			rest := strings.TrimPrefix(e.Path, prefix)
 			if i := strings.Index(rest, "/"); i >= 0 {
 				n := rest[:i]
-				if !seen[n] {
+				if !seen[n] && s.browsable(r.Context(), p, repo, prefix+n, true) {
 					seen[n] = true
 					out.Items = append(out.Items, gen.BrowseEntry{Name: n, Path: prefix + n, IsDir: true})
 				}
+				continue
+			}
+			if !s.browsable(r.Context(), p, repo, e.Path, false) {
 				continue
 			}
 			a := s.toAsset(repo.Name, engine.Asset{
@@ -641,6 +647,13 @@ func (s *Server) BrowseRepository(w http.ResponseWriter, r *http.Request, name g
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) browsable(ctx context.Context, p engine.Principal, repo engine.Repository, path string, dir bool) bool {
+	if dir {
+		return s.authz.CanBrowse(ctx, p, repo, path+"/")
+	}
+	return s.authz.Can(ctx, p, repo, path, engine.ActionRead)
 }
 
 func (s *Server) UploadToRepository(w http.ResponseWriter, r *http.Request, name gen.RepositoryName) {

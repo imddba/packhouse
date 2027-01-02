@@ -82,3 +82,13 @@ func TestDefaultsAndNexus(t *testing.T) {
 		t.Fatal("nexus")
 	}
 }
+
+func TestPackagePath(t *testing.T) {
+	t.Parallel()
+	a := &Adapter{}
+	for name, want := range map[string]string{"git.example.com/team/lib": "git.example.com/team/lib/@v/", "github.com/Azure/sdk": "github.com/!azure/sdk/@v/"} {
+		if got := a.PackagePath(model.Package{Name: name}); got != want {
+			t.Errorf("PackagePath(%q) = %q, want %q", name, got, want)
+		}
+	}
+}

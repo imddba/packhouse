@@ -87,6 +87,10 @@ func (a *Adapter) NamespacePathPrefix(prefix string) string {
 	return strings.ToLower(prefix) + "/"
 }
 
+func (a *Adapter) PackagePath(pkg model.Package) string {
+	return pkg.Name
+}
+
 func (a *Adapter) CompareVersions(x, y string) int {
 	return CompareVersions(x, y)
 }
