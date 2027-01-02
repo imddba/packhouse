@@ -23,6 +23,7 @@ type Values = {
   format: string;
   type: "hosted" | "proxy" | "group";
   visibility: "public" | "hidden" | "private";
+  description: string;
   writePolicy: "deny_redeploy" | "allow_redeploy" | "read_only";
   allowedNames: string;
   maxFileSizeMiB: string;
@@ -55,6 +56,7 @@ export function toValues(r?: Repository): Values {
     format: r?.format ?? defaultFormat,
     type: r?.type ?? "hosted",
     visibility: r?.visibility ?? "public",
+    description: r?.description ?? "",
     writePolicy: r?.write_policy ?? "deny_redeploy",
     allowedNames: (r?.allowed_names ?? []).join("\n"),
     maxFileSizeMiB: r?.max_file_size ? String(Math.round(r.max_file_size / MIB)) : "",
@@ -88,6 +90,7 @@ export function toInput(v: Values, members: string[], groups: string[] = []): Re
     format: v.format,
     type: v.type,
     visibility: v.visibility,
+    description: v.description.trim(),
   };
   if (v.type !== "group" && groups.length) base.groups = groups;
   const settings = formatOf(v.format).settings?.toSettings(v.settings[v.format] ?? {}, v.type);
@@ -324,6 +327,9 @@ function RepositoryForm({
                 </option>
               ))}
             </Select>
+          </Field>
+          <Field label={t("admin.description")} hint={t("admin.descriptionHint")}>
+            <Input maxLength={500} {...form.register("description")} />
           </Field>
           <Field label={t("admin.visibility")} hint={t("admin.visibilityHint")}>
             <Select {...form.register("visibility")}>
