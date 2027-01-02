@@ -232,6 +232,12 @@ func TestDeleteRestoreAndDeprecateVersions(t *testing.T) {
 			t.Fatalf("grant %s: %d", user, status)
 		}
 	}
+	for user, want := range map[*apptest.Client]bool{writer: false, deleter: true, admin: true, anon: false} {
+		var repo repoView
+		if status := user.JSON(http.MethodGet, "/api/v1/repositories/npm-hosted", nil, &repo); status != http.StatusOK || repo.CanDelete == nil || *repo.CanDelete != want {
+			t.Fatalf("repository can_delete = %d %v, want %v", status, repo.CanDelete, want)
+		}
+	}
 	var detail struct {
 		CanDelete    bool `json:"can_delete"`
 		CanDeprecate bool `json:"can_deprecate"`

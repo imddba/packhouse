@@ -10,11 +10,16 @@ function purgeRequests() {
   return db.requests.filter((r) => r.path === "/api/internal/purge");
 }
 
+async function openPurge(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByLabelText("More actions for com.company.demo:demo-lib 1.0.0"));
+  await user.click(screen.getByRole("menuitem", { name: "Purge now" }));
+}
+
 describe("immediate purge", () => {
   it("purges a version after the reason, package name and version are typed", async () => {
     renderAt("/components/11/versions/1.0.0");
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Purge now" }));
+    await openPurge(user);
     const dialog = screen.getByRole("dialog", {
       name: "Purge com.company.demo:demo-lib version 1.0.0 immediately",
     });
@@ -45,11 +50,7 @@ describe("immediate purge", () => {
   it("purges a version from the version list", async () => {
     renderAt("/components/11");
     const user = userEvent.setup();
-    await user.click(
-      await screen.findByRole("button", {
-        name: "Purge com.company.demo:demo-lib version 1.0.0 immediately",
-      }),
-    );
+    await openPurge(user);
     expect(
       screen.getByRole("dialog", { name: "Purge com.company.demo:demo-lib version 1.0.0 immediately" }),
     ).toBeInTheDocument();
@@ -81,7 +82,7 @@ describe("immediate purge", () => {
   it("can be cancelled", async () => {
     renderAt("/components/11/versions/1.0.0");
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Purge now" }));
+    await openPurge(user);
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(purgeRequests()).toHaveLength(0);
@@ -94,8 +95,11 @@ describe("immediate purge", () => {
     await waitFor(() =>
       expect(db.requests.some((r) => r.path === "/api/v1/repositories/maven-releases")).toBe(true),
     );
-    expect(screen.queryByRole("button", { name: "Purge now" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/More actions for/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Purge .* now/ })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Delete com.company.demo:demo-lib 1.0.0/ }),
+    ).toBeInTheDocument();
   });
 
   it("purges a file from the browse page", async () => {

@@ -1,4 +1,3 @@
-import { Flame } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
@@ -12,19 +11,21 @@ import {
   MetadataCard,
   NoticeBanner,
   VersionBadges,
-  versionPurge,
   type PurgeTarget,
 } from "@/components/package-parts";
 import { Empty, Loading, PageHeader } from "@/components/page";
 import { PurgeDialog } from "@/components/purge-dialog";
 import { Readme } from "@/components/readme";
+import { RecycleBinTable } from "@/components/recycle-bin";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { UsageSnippets } from "@/components/usage-snippets";
+import { VersionActions } from "@/components/version-actions";
 import { useComponent, useComponentVersions } from "@/features/components";
+import { groupRecycleBin, useRecycleBin } from "@/features/lifecycle";
 import type { PurgeResult } from "@/features/purge";
 import { useRepository } from "@/features/repositories";
 import { formatOf } from "@/formats";
@@ -77,7 +78,15 @@ export function ComponentHeader({ data, title }: { data: ComponentDetail; title?
   );
 }
 
-function VersionList({ data, onPurge }: { data: ComponentDetail; onPurge?: (target: PurgeTarget) => void }) {
+function VersionList({
+  data,
+  canPurge,
+  onPurge,
+}: {
+  data: ComponentDetail;
+  canPurge: boolean;
+  onPurge: (target: PurgeTarget) => void;
+}) {
   const { t, i18n } = useTranslation();
   const versions = useComponentVersions(data.id);
   const items = versions.data?.pages.flatMap((p) => p.items) ?? [];
@@ -129,17 +138,15 @@ function VersionList({ data, onPurge }: { data: ComponentDetail; onPurge?: (targ
                   <TableCell className="text-right tabular-nums">{v.file_count}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatBytes(v.size)}</TableCell>
                   <TableCell className="text-right tabular-nums">{v.download_count}</TableCell>
-                  <TableCell className="text-right">
-                    {onPurge ? (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={t("purge.versionTitle", { name: data.name, version: v.version })}
-                        onClick={() => onPurge(versionPurge(t, data.repository, data.name, v.version))}
-                      >
-                        <Flame className="text-destructive" />
-                      </Button>
-                    ) : null}
+                  <TableCell className="text-right whitespace-nowrap">
+                    <VersionActions
+                      compact
+                      subject={data}
+                      version={v.version}
+                      deprecated={v.status === "deprecated"}
+                      canPurge={canPurge}
+                      onPurge={onPurge}
+                    />
                   </TableCell>
                 </TableRow>
               ))}
@@ -156,6 +163,36 @@ function VersionList({ data, onPurge }: { data: ComponentDetail; onPurge?: (targ
               {t("common.loadMore")}
             </Button>
           </div>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+}
+
+function DeletedVersions({
+  data,
+  onPurge,
+}: {
+  data: ComponentDetail;
+  onPurge: (target: PurgeTarget) => void;
+}) {
+  const { t } = useTranslation();
+  const bin = useRecycleBin({ component: data.id }, data.can_delete);
+  const groups = groupRecycleBin(bin.data?.pages.flatMap((p) => p.items) ?? []);
+  if (!data.can_delete || (groups.length === 0 && !bin.error)) return null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("lifecycle.deletedVersions", { count: groups.length })}</CardTitle>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        <p className="text-sm text-muted-foreground">{t("lifecycle.deletedHint")}</p>
+        <ErrorMessage error={bin.error} />
+        {groups.length > 0 ? <RecycleBinTable groups={groups} showPackage={false} onPurge={onPurge} /> : null}
+        {bin.hasNextPage ? (
+          <Button variant="outline" onClick={() => bin.fetchNextPage()} disabled={bin.isFetchingNextPage}>
+            {t("common.loadMore")}
+          </Button>
         ) : null}
       </CardContent>
     </Card>
@@ -199,7 +236,7 @@ export function ComponentPage() {
   const [purged, setPurged] = useState<PurgeResult | null>(null);
   if (isPending) return <Loading />;
   if (!data) return <ErrorMessage error={error} />;
-  const onPurge = repo.data?.can_admin ? setTarget : undefined;
+  const canPurge = !!repo.data?.can_admin;
   const details = data.details;
   const snippets = data.latest_version
     ? (formatOf(data.format).usageSnippets?.(data.name, data.latest_version) ?? [])
@@ -234,7 +271,8 @@ export function ComponentPage() {
               </CardContent>
             </Card>
           ) : null}
-          <VersionList data={data} onPurge={onPurge} />
+          <VersionList data={data} canPurge={canPurge} onPurge={setTarget} />
+          <DeletedVersions data={data} onPurge={setTarget} />
         </div>
         <div className="grid min-w-0 content-start gap-6">
           {snippets.length > 0 ? (

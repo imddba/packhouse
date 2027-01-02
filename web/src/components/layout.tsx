@@ -132,6 +132,7 @@ export function AdminLayout() {
     ["/admin/migrations", t("migrations.tab")],
     ["/admin/audit", t("admin.audit")],
     ["/admin/jobs", t("jobs.tab")],
+    ["/admin/recycle-bin", t("recycleBin.title")],
   ] as const;
   return (
     <div>

@@ -178,8 +178,10 @@
         "title": "Immutable versions and the recycle bin",
         "items": {
           "immutable": "A published version cannot be overwritten: publishing it again returns 409 Conflict. Fix problems with a new version. Only repositories set to allow redeploys, such as Maven snapshot repositories, accept the same version again.",
-          "delete": "Deleting or unpublishing moves files to the recycle bin; clients stop seeing them at once. Ask a repository administrator to restore them within the retention period (7 days by default); after that they are removed for good.",
-          "purge": "Administrators can purge a file or version immediately, for example after a secret was published. A purge cannot be undone.",
+          "delete": "With delete permission, the trash button on a package or version page moves the version to the recycle bin (after a confirmation). Deleting files or unpublishing does the same. Clients stop seeing them at once; tags that point at a deleted version are hidden.",
+          "restore": "The <recycle>Recycle bin</recycle>, also linked from the repository page, lists what was deleted, by whom and when it expires. Anyone with delete permission can restore it within the retention period (7 days by default); after that it is removed for good. A restored version keeps its old number and content.",
+          "deprecate": "Formats with deprecation (npm) show a Deprecate button for users with write permission. The version stays installable and clients print the message; Undeprecate removes it.",
+          "purge": "Administrators can purge a file or version immediately from the ⋯ menu, for example after a secret was published. A purge skips the recycle bin and cannot be undone.",
           "reuse": "A purged version number cannot be published again in repositories that deny redeploys, so lock files never point at different content."
         }
       },
@@ -254,6 +256,7 @@
     "readmeTruncated": "The README is longer than 256 KiB; only its beginning is shown.",
     "prerelease": "Pre-release",
     "notice": { "deprecated": "Deprecated", "retracted": "Retracted", "other": "Notice" },
+    "status": { "yanked": "Yanked", "deprecated": "Deprecated", "purged": "Purged" },
     "about": "About",
     "license": "License",
     "homepage": "Homepage",
@@ -445,6 +448,45 @@
     "doneDenied_one": "Purged {{count}} file and denied the path.",
     "doneDenied_other": "Purged {{count}} files and denied the path."
   },
+  "lifecycle": {
+    "delete": "Delete {{name}} {{version}} (move to recycle bin)",
+    "deleteShort": "Delete",
+    "deleteTitle": "Delete {{name}} {{version}}",
+    "deleteWarning": "All files of this version move to the recycle bin. Clients can no longer download it, and the recycle bin keeps it until it expires. Anyone who may delete in this repository can restore it from the recycle bin until then.",
+    "deleteSubmit": "Move to recycle bin",
+    "deprecate": "Deprecate {{name}} {{version}}",
+    "deprecateShort": "Deprecate",
+    "deprecateTitle": "Deprecate {{name}} {{version}}",
+    "deprecateHint": "The version stays downloadable. Clients show the message when they install it, for example npm prints it as a warning.",
+    "deprecateMessage": "Message",
+    "deprecateSubmit": "Deprecate",
+    "undeprecate": "Remove the deprecation of {{name}} {{version}}",
+    "undeprecateShort": "Undeprecate",
+    "more": "More actions for {{name}} {{version}}",
+    "deletedVersions_one": "Recycle bin: {{count}} item",
+    "deletedVersions_other": "Recycle bin: {{count}} items",
+    "deletedHint": "Deleted versions and files of this package. Restore them before they expire."
+  },
+  "recycleBin": {
+    "title": "Recycle bin",
+    "description": "Deleted files stay here until they expire, then the recycle job removes them for good. Restoring needs delete permission; removing immediately is for repository administrators.",
+    "repository": "Repository",
+    "allRepositories": "All repositories",
+    "package": "Package",
+    "filter": "Filter",
+    "item": "Version or file",
+    "files_one": "{{count}} file",
+    "files_other": "{{count}} files",
+    "deletedBy": "Deleted by",
+    "deletedAt": "Deleted",
+    "expiresAt": "Expires",
+    "noPackage": "No package",
+    "unknownUser": "Unknown",
+    "restore": "Restore {{name}}",
+    "restoreShort": "Restore",
+    "more": "More actions for {{name}}",
+    "empty": "The recycle bin is empty"
+  },
   "webhooks": {
     "title": "Webhooks",
     "description": "Packhouse POSTs a signed JSON event to each subscription. Verify the X-Pkg-Signature header (sha256=HMAC-SHA256 of the body with the secret). Failed deliveries are retried with backoff.",
@@ -463,7 +505,11 @@
       "asset.deleted": "File deleted",
       "asset.restored": "File restored",
       "asset.purged": "File purged",
-      "version.purged": "Version purged"
+      "version.purged": "Version purged",
+      "version.deleted": "Version deleted",
+      "version.restored": "Version restored",
+      "version.deprecated": "Version deprecated",
+      "version.undeprecated": "Version undeprecated"
     },
     "create": "Create subscription",
     "empty": "No webhook subscriptions yet",
@@ -667,7 +713,8 @@
       "reindex": "Rebuild index",
       "orphan_scan": "Orphaned object scan",
       "data_scrub": "Checksum scrub",
-      "repository_stats": "Repository contents"
+      "repository_stats": "Repository contents",
+      "latest_versions": "Refresh latest versions"
     },
     "reindex": {
       "title": "Rebuild index",

@@ -118,7 +118,9 @@ export function VersionBadges({
   return (
     <>
       {prerelease ? <Badge variant="outline">{t("component.prerelease")}</Badge> : null}
-      {status !== "normal" ? <Badge variant="outline">{status}</Badge> : null}
+      {status !== "normal" && notice?.kind !== status ? (
+        <Badge variant="outline">{t(`component.status.${status}`, { defaultValue: status })}</Badge>
+      ) : null}
       {notice ? (
         <Badge variant="destructive" title={notice.message}>
           {t(`component.notice.${notice.kind}`, { defaultValue: t("component.notice.other") })}

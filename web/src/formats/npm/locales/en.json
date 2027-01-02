@@ -71,11 +71,11 @@
       },
       "deprecate": {
         "code": "npm deprecate",
-        "text": "Supported. The portal marks the version as deprecated; an empty message removes the mark."
+        "text": "Supported; an empty message removes the mark. The package page offers the same as Deprecate and Undeprecate buttons."
       },
       "unpublish": {
         "code": "npm unpublish pkg@1.2.3, npm unpublish pkg --force",
-        "text": "Supported with delete access; files go to the recycle bin. Tags on the removed version are deleted and <code>latest</code> moves to the highest remaining version."
+        "text": "Supported with delete access; files go to the recycle bin. Tags on the removed version are deleted and <code>latest</code> moves to the highest remaining version. The version number is never reused; restoring it from the recycle bin brings back the same version without its tags."
       },
       "search": {
         "code": "npm search",
