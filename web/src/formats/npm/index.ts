@@ -14,7 +14,11 @@ export const npm: FormatDescriptor = {
   SetupPanel: NpmSetup,
   UploadForm: NpmUploadForm,
   usageSnippets,
-  namespace: { placeholder: "@company", hintKey: "npm:namespace.prefixHint" },
+  namespace: {
+    placeholder: "@company",
+    hintKey: "npm:namespace.prefixHint",
+    pathPrefix: (prefix) => `${prefix.trim().replace(/\/+$/, "").toLowerCase()}/`,
+  },
   settings: { toValues, toSettings, Fields: NpmRepositoryFields },
   sameNameShield: true,
   guide: npmGuide,

@@ -45,6 +45,9 @@ describe("namespaces", () => {
     expect(prefix).toHaveAttribute("placeholder", "git.example.com/team/");
     expect(screen.getByText("Module path prefix, e.g. git.example.com/")).toBeInTheDocument();
     await user.type(prefix, "git.example.com/team-a/tools/");
+    expect(
+      screen.getByText("Overlaps the pending request git.example.com/team-a/ of group team-a."),
+    ).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Owner group"), "team-a");
     await user.click(screen.getByRole("button", { name: "Submit request" }));
     expect(
@@ -68,9 +71,41 @@ describe("namespaces", () => {
     renderAt("/namespaces");
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText("Prefix"), "com.company");
+    expect(
+      await screen.findByText("com.company is already registered to group pkg-admins.", { exact: false }),
+    ).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Owner group"), "team-a");
     await user.click(screen.getByRole("button", { name: "Submit request" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("namespace overlaps an existing registration");
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByRole("alert")
+          .map((a) => a.textContent)
+          .join(" "),
+      ).toContain("namespace overlaps an existing registration"),
+    );
+  });
+
+  it("warns about overlapping prefixes as you type, per format rules", async () => {
+    db.session = alice;
+    renderAt("/namespaces");
+    const user = userEvent.setup();
+    const prefix = await screen.findByLabelText("Prefix");
+    await screen.findByText("com.company");
+    await user.type(prefix, "com.compan");
+    expect(screen.queryByText(/Overlaps/)).not.toBeInTheDocument();
+    await user.type(prefix, "y.tools");
+    expect(
+      screen.getByText(
+        "Overlaps com.company of group pkg-admins. Packages belong to the longest matching prefix, so check with that group first.",
+      ),
+    ).toBeInTheDocument();
+    await user.clear(prefix);
+    await user.type(prefix, "com");
+    expect(screen.getByText(/^Overlaps com\.company/)).toBeInTheDocument();
+    await user.clear(prefix);
+    await user.type(prefix, "org.other");
+    expect(screen.queryByText(/Overlaps/)).not.toBeInTheDocument();
   });
 
   it("tells users without a group how to get one", async () => {

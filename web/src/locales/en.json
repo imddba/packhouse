@@ -385,7 +385,13 @@
     "approve": "Approve",
     "reject": "Reject",
     "confirmReject": "Reject the request for {{prefix}}?",
-    "confirmDelete": "Delete namespace {{prefix}}? Packages under it are no longer protected from upstream packages with the same name."
+    "confirmDelete": "Delete namespace {{prefix}}? Packages under it are no longer protected from upstream packages with the same name.",
+    "listTitle": "Registered namespaces",
+    "listHint": "Every signed-in user sees the approved namespaces and pending requests with their owner groups.",
+    "conflictApproved": "{{prefix}} is already registered to group {{group}}. Ask that group to publish for you, or choose another prefix.",
+    "conflictPending": "Group {{group}} has already requested {{prefix}}; it is waiting for approval.",
+    "overlapApproved": "Overlaps {{prefix}} of group {{group}}. Packages belong to the longest matching prefix, so check with that group first.",
+    "overlapPending": "Overlaps the pending request {{prefix}} of group {{group}}."
   },
   "tokens": {
     "title": "Access tokens",
