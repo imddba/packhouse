@@ -237,7 +237,7 @@ describe("admin", () => {
     await user.selectOptions(screen.getByLabelText("Repository"), "maven-releases");
     await user.type(screen.getByLabelText("Path prefix"), "com/team/");
     await user.click(screen.getByRole("button", { name: "Add grant" }));
-    expect(await screen.findByText("team-b")).toBeInTheDocument();
+    expect(await screen.findByText("team-b", { selector: "td span" })).toBeInTheDocument();
     expect(db.requests.find((r) => r.method === "POST" && r.path === "/api/v1/grants")?.body).toEqual({
       subject_type: "group",
       subject: "team-b",

@@ -552,6 +552,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/groups/{group}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: components["parameters"]["Group"];
+            };
+            cookie?: never;
+        };
+        /** A group with its members, grants and namespaces. Requires the platform administrator role. */
+        get: operations["getGroup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/groups/{group}/members/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: components["parameters"]["Group"];
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Add a local account to a group; adding an existing member changes nothing. Groups of single
+         *     sign-on users come from the identity provider and cannot be changed. Requires the platform
+         *     administrator role.
+         */
+        put: operations["addGroupMember"];
+        post?: never;
+        /**
+         * Remove a local account from a group; removing a non-member changes nothing. Administrators
+         *     cannot remove themselves from the administrator group. Requires the platform administrator role.
+         */
+        delete: operations["removeGroupMember"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/grants": {
         parameters: {
             query?: never;
@@ -1674,6 +1721,39 @@ export interface components {
         };
         GroupList: {
             items: string[];
+            /** @description The groups in items with their member counts, in the same order. */
+            summaries?: components["schemas"]["GroupSummary"][];
+        };
+        GroupSummary: {
+            name: string;
+            /**
+             * Format: int64
+             * @description Local and single sign-on accounts in the group.
+             */
+            members: number;
+            /** @description The group is auth.admin_group; its members are platform administrators. */
+            admin: boolean;
+        };
+        GroupMember: {
+            /** Format: int64 */
+            id: number;
+            username: string;
+            display_name?: string;
+            source: string;
+            /** @enum {string} */
+            status: "active" | "disabled";
+        };
+        GroupDetail: {
+            name: string;
+            admin: boolean;
+            /** @description Members ordered by username */
+            members: components["schemas"]["GroupMember"][];
+            /** @description The group has more members than listed. */
+            members_truncated: boolean;
+            /** @description Grants whose subject is this group. */
+            grants: components["schemas"]["Grant"][];
+            /** @description Namespaces this group owns or requested. */
+            namespaces: components["schemas"]["Namespace"][];
         };
         /** @enum {string} */
         GrantAction: "read" | "write" | "delete" | "admin";
@@ -2203,6 +2283,7 @@ export interface components {
     parameters: {
         RepositoryName: string;
         ID: number;
+        Group: string;
         Cursor: string;
         Limit: number;
         VersionName: string;
@@ -3128,6 +3209,73 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["GroupList"];
                 };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: components["parameters"]["Group"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The group. Unknown groups have no members, grants or namespaces. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupDetail"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    addGroupMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: components["parameters"]["Group"];
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account is a member. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    removeGroupMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: components["parameters"]["Group"];
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account is not a member. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Error"];
         };

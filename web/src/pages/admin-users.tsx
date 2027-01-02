@@ -21,6 +21,7 @@ import {
   useUsers,
 } from "@/features/admin";
 import { formatDate } from "@/lib/utils";
+import { GroupsSection } from "@/pages/admin-groups";
 
 type NewUser = { username: string; password: string; displayName: string; email: string; groups: string };
 
@@ -256,6 +257,7 @@ export function AdminUsersPage() {
           ) : null}
         </CardContent>
       </Card>
+      <GroupsSection />
     </div>
   );
 }

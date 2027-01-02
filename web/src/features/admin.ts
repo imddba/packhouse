@@ -45,6 +45,51 @@ export function useGroups(enabled = true) {
   });
 }
 
+export function useGroupSummaries() {
+  return useQuery({
+    queryKey: ["groups", "summaries"],
+    queryFn: async () => (await unwrap(api.GET("/groups"))).summaries ?? [],
+  });
+}
+
+export function useGroup(name: string) {
+  return useQuery({
+    queryKey: ["groups", "detail", name],
+    queryFn: () => unwrap(api.GET("/groups/{group}", { params: { path: { group: name } } })),
+    enabled: name !== "",
+  });
+}
+
+export function useSetGroupMember() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ group, id, member }: { group: string; id: number; member: boolean }) => {
+      const params = { params: { path: { group, id } } };
+      return unwrap(
+        member
+          ? api.PUT("/groups/{group}/members/{id}", params)
+          : api.DELETE("/groups/{group}/members/{id}", params),
+      );
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["groups"] });
+      void qc.invalidateQueries({ queryKey: ["users"] });
+    },
+  });
+}
+
+export function useAddGroupMemberByName(notFound: (username: string) => string) {
+  const setMember = useSetGroupMember();
+  return useMutation({
+    mutationFn: async ({ group, username }: { group: string; username: string }) => {
+      const page = await unwrap(api.GET("/users", { params: { query: { q: username, limit: 200 } } }));
+      const user = page.items.find((u) => u.username === username);
+      if (!user) throw new Error(notFound(username));
+      await setMember.mutateAsync({ group, id: user.id, member: true });
+    },
+  });
+}
+
 export function useGrants() {
   return useQuery({ queryKey: ["grants"], queryFn: async () => (await unwrap(api.GET("/grants"))).items });
 }

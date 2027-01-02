@@ -890,7 +890,9 @@
       "reindex": "重建索引",
       "orphans_delete": "删除孤立对象",
       "rate_limited": "触发限流",
-      "restore_metadata": "从导出恢复元数据"
+      "restore_metadata": "从导出恢复元数据",
+      "group_member_add": "添加组成员",
+      "group_member_remove": "移出组成员"
     }
   },
   "overview": {
@@ -923,5 +925,28 @@
     "noPendingNamespaces": "没有待审批的申请",
     "requestedBy": "{{user}} 为 {{group}} 申请",
     "viewAll": "查看全部"
+  },
+  "groups": {
+    "title": "组",
+    "description": "组来自本地账号的组，以及每次单点登录时身份提供方给出的组。选择一个组查看成员、授权和命名空间。",
+    "name": "组",
+    "memberCount": "成员数",
+    "adminGroup": "管理员",
+    "detailHint": "成员获得下面的授权，并可以向该组拥有的命名空间发布。",
+    "close": "关闭",
+    "members": "成员",
+    "addMember": "添加本地账号",
+    "addMemberPlaceholder": "用户名",
+    "add": "添加",
+    "remove": "移出",
+    "removeMember": "把 {{username}} 移出该组",
+    "ssoHint": "这里只能添加或移出本地账号；单点登录用户的组在每次登录时由身份提供方覆盖。",
+    "userNotFound": "没有名为 {{username}} 的账号",
+    "noMembers": "没有成员",
+    "truncated": "只列出前 1000 个成员。",
+    "manageGrants": "管理授权",
+    "adminHint": "该组的成员是平台管理员，拥有全部权限。",
+    "manageNamespaces": "管理命名空间",
+    "noNamespaces": "该组没有命名空间"
   }
 }

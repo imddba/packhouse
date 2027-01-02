@@ -894,7 +894,9 @@
       "reindex": "Rebuild index",
       "orphans_delete": "Delete orphaned objects",
       "rate_limited": "Rate limited",
-      "restore_metadata": "Restore metadata from an export"
+      "restore_metadata": "Restore metadata from an export",
+      "group_member_add": "Add group member",
+      "group_member_remove": "Remove group member"
     }
   },
   "overview": {
@@ -927,5 +929,28 @@
     "noPendingNamespaces": "No pending requests",
     "requestedBy": "requested by {{user}} for {{group}}",
     "viewAll": "View all"
+  },
+  "groups": {
+    "title": "Groups",
+    "description": "Groups come from the groups of local accounts and from the identity provider at each single sign-on login. Pick a group to see its members, grants and namespaces.",
+    "name": "Group",
+    "memberCount": "Members",
+    "adminGroup": "Administrators",
+    "detailHint": "Members get the grants below and may publish into the namespaces the group owns.",
+    "close": "Close",
+    "members": "Members",
+    "addMember": "Add a local account",
+    "addMemberPlaceholder": "Username",
+    "add": "Add",
+    "remove": "Remove",
+    "removeMember": "Remove {{username}} from the group",
+    "ssoHint": "Only local accounts can be added or removed here. Groups of single sign-on users are replaced by the identity provider at every login.",
+    "userNotFound": "No account named {{username}}",
+    "noMembers": "No members",
+    "truncated": "Only the first 1000 members are listed.",
+    "manageGrants": "Manage grants",
+    "adminHint": "Members of this group are platform administrators and can do everything.",
+    "manageNamespaces": "Manage namespaces",
+    "noNamespaces": "The group owns no namespaces"
   }
 }

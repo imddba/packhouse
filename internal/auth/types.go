@@ -35,6 +35,10 @@ type Store interface {
 	RecordLoginSuccess(ctx context.Context, userID int64, passwordHash string, now time.Time) (bool, error)
 	SetUserGroups(ctx context.Context, userID int64, groups []string) error
 	ListGroupNames(ctx context.Context) ([]string, error)
+	AddUserGroup(ctx context.Context, userID int64, group string) error
+	RemoveUserGroup(ctx context.Context, userID int64, group string) error
+	ListGroupMembers(ctx context.Context, group string, limit int) ([]User, error)
+	CountGroupMembers(ctx context.Context) (map[string]int64, error)
 	CreateSession(ctx context.Context, s Session) error
 	GetSession(ctx context.Context, idHash []byte) (Session, error)
 	TouchSession(ctx context.Context, idHash []byte, lastSeen, expires time.Time) error

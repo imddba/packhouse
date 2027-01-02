@@ -3,6 +3,7 @@ package sqlstore
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -273,6 +274,66 @@ func (s *Store) SetUserGroups(ctx context.Context, userID int64, groups []string
 		}
 		return translate(tx.Create(&rows).Error, "user groups")
 	})
+}
+
+func (s *Store) AddUserGroup(ctx context.Context, userID int64, group string) error {
+	ctx, cancel := s.ctx(ctx)
+	defer cancel()
+	var n int64
+	if err := s.db.WithContext(ctx).Model(&userGroupRow{}).Where("user_id = ? AND group_name = ?", userID, group).Count(&n).Error; err != nil {
+		return translate(err, "user groups")
+	}
+	if n > 0 {
+		return nil
+	}
+	now := s.now()
+	err := s.db.WithContext(ctx).Create(&userGroupRow{UserID: userID, GroupName: group, CreatedAt: now, UpdatedAt: now}).Error
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
+		return nil
+	}
+	return translate(err, "user groups")
+}
+
+func (s *Store) RemoveUserGroup(ctx context.Context, userID int64, group string) error {
+	ctx, cancel := s.ctx(ctx)
+	defer cancel()
+	return translate(s.db.WithContext(ctx).Where("user_id = ? AND group_name = ?", userID, group).Delete(&userGroupRow{}).Error, "user groups")
+}
+
+func (s *Store) ListGroupMembers(ctx context.Context, group string, limit int) ([]model.User, error) {
+	ctx, cancel := s.ctx(ctx)
+	defer cancel()
+	var rows []userRow
+	err := s.db.WithContext(ctx).
+		Joins("JOIN user_group ON user_group.user_id = user_account.id").
+		Where("user_group.group_name = ?", group).
+		Order("user_account.username").Limit(limit).Find(&rows).Error
+	if err != nil {
+		return nil, translate(err, "users")
+	}
+	out := make([]model.User, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.toAuth(nil))
+	}
+	return out, nil
+}
+
+func (s *Store) CountGroupMembers(ctx context.Context) (map[string]int64, error) {
+	ctx, cancel := s.ctx(ctx)
+	defer cancel()
+	var rows []struct {
+		GroupName string
+		Members   int64
+	}
+	err := s.db.WithContext(ctx).Raw(`SELECT group_name, COUNT(*) AS members FROM user_group GROUP BY group_name`).Scan(&rows).Error
+	if err != nil {
+		return nil, translate(err, "groups")
+	}
+	out := make(map[string]int64, len(rows))
+	for _, r := range rows {
+		out[r.GroupName] = r.Members
+	}
+	return out, nil
 }
 
 func (s *Store) ListGroupNames(ctx context.Context) ([]string, error) {

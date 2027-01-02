@@ -101,6 +101,13 @@ func (f *flakyStore) SetUserGroups(ctx context.Context, id int64, groups []strin
 	return f.Store.SetUserGroups(ctx, id, groups)
 }
 
+func (f *flakyStore) CountGroupMembers(ctx context.Context) (map[string]int64, error) {
+	if err := f.err("CountGroupMembers"); err != nil {
+		return nil, err
+	}
+	return f.Store.CountGroupMembers(ctx)
+}
+
 func (f *flakyStore) ListGroupNames(ctx context.Context) ([]string, error) {
 	if err := f.err("ListGroupNames"); err != nil {
 		return nil, err
@@ -881,6 +888,59 @@ func TestListUsersAndGroupNames(t *testing.T) {
 	filtered, err := f.svc.ListUsers(f.ctx, "BE", "", 0)
 	if err != nil || len(filtered.Items) != 1 || filtered.Items[0].Username != "ben" {
 		t.Fatalf("filtered = %+v %v", filtered, err)
+	}
+}
+
+func TestGroupMembership(t *testing.T) {
+	f := newFixture(t)
+	ann := f.user(t, "ann", "devs")
+	ben := f.user(t, "ben")
+	me := f.user(t, "me", adminGroup)
+	ext, err := f.store.Store.CreateUser(f.ctx, auth.User{Username: "ext", Source: auth.SourceOIDC, Status: auth.StatusActive, CreatedAt: testkit.Epoch, UpdatedAt: testkit.Epoch})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.Store.SetUserGroups(f.ctx, ext.ID, []string{"devs"}); err != nil {
+		t.Fatal(err)
+	}
+	actor := model.Principal{UserID: me.ID, Username: "me", Admin: true}
+	for range 2 {
+		if err := f.svc.SetGroupMember(f.ctx, actor, " devs ", ben.ID, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	members, truncated, err := f.svc.GroupMembers(f.ctx, "devs")
+	if err != nil || truncated || len(members) != 3 || members[0].Username != "ann" || members[1].Username != "ben" || members[2].Source != auth.SourceOIDC {
+		t.Fatalf("members = %+v %v %v", members, truncated, err)
+	}
+	summaries, err := f.svc.GroupSummaries(f.ctx)
+	if err != nil || len(summaries) != 2 || summaries[0] != (auth.GroupSummary{Name: "devs", Members: 3}) || summaries[1] != (auth.GroupSummary{Name: adminGroup, Members: 1, Admin: true}) {
+		t.Fatalf("summaries = %+v %v", summaries, err)
+	}
+	wantCode(t, f.svc.SetGroupMember(f.ctx, actor, "devs", ext.ID, false), apperr.Invalid)
+	wantCode(t, f.svc.SetGroupMember(f.ctx, actor, adminGroup, me.ID, false), apperr.Invalid)
+	wantCode(t, f.svc.SetGroupMember(f.ctx, actor, "bad group", ann.ID, true), apperr.Invalid)
+	wantCode(t, f.svc.SetGroupMember(f.ctx, actor, "", ann.ID, true), apperr.Invalid)
+	wantCode(t, f.svc.SetGroupMember(f.ctx, actor, "devs", 999999, true), apperr.NotFound)
+	for range 2 {
+		if err := f.svc.SetGroupMember(f.ctx, actor, "devs", ann.ID, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := f.svc.GetUser(f.ctx, ann.ID)
+	if err != nil || len(got.Groups) != 0 {
+		t.Fatalf("ann = %+v %v", got, err)
+	}
+	if !hasAudit(f.audit(t), "group_member_add", "success", "") || !hasAudit(f.audit(t), "group_member_remove", "success", "") {
+		t.Fatal("membership changes not audited")
+	}
+	f.store.fail["CountGroupMembers"] = errors.New("boom")
+	if _, err := f.svc.GroupSummaries(f.ctx); err == nil {
+		t.Fatal("summaries ignored a store error")
+	}
+	f.store.fail["ListGroupNames"] = errors.New("boom")
+	if _, err := f.svc.GroupSummaries(f.ctx); err == nil {
+		t.Fatal("summaries ignored a store error")
 	}
 }
 
