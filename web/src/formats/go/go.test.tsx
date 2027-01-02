@@ -85,6 +85,24 @@ describe("go format", () => {
     expect(screen.queryByRole("link", { name: "Upload" })).not.toBeInTheDocument();
   });
 
+  it("falls back to approved Go namespaces when no allowed module names are set", async () => {
+    db.namespaces.push({
+      id: 3,
+      format: "go",
+      prefix: "git.corp.example/platform/",
+      owner_group: "platform",
+      status: "approved",
+      requested_by: "admin",
+      reviewed_by: "admin",
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    });
+    renderAt("/repositories/go-proxy");
+    expect(await screen.findByText(/GONOSUMDB=git\.corp\.example\/platform$/m)).toBeInTheDocument();
+    expect(screen.queryByText(/team-a/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Replace git.example.com/)).not.toBeInTheDocument();
+  });
+
   it("creates a Go proxy with checksum database settings", async () => {
     const { router } = renderAt("/admin/repositories/new");
     const user = userEvent.setup();

@@ -6,10 +6,11 @@ export type NamespaceStatus = Schemas["NamespaceStatus"];
 
 const namespacesKey = ["namespaces"] as const;
 
-export function useNamespaces(status?: NamespaceStatus) {
+export function useNamespaces(status?: NamespaceStatus, enabled = true) {
   return useQuery({
     queryKey: [...namespacesKey, status ?? "all"],
     queryFn: async () => (await unwrap(api.GET("/namespaces", { params: { query: { status } } }))).items,
+    enabled,
   });
 }
 

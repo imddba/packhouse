@@ -2,7 +2,7 @@
   "setup": {
     "resolve": "Run these commands to resolve Go modules through this repository.",
     "useGroup": "Recommended: point GOPROXY at the group {{name}} ({{url}}) so internal and public modules resolve through one URL.",
-    "prefixPlaceholder": "Replace git.example.com with your internal module prefixes, comma separated.",
+    "prefixPlaceholder": "No allowed module names or approved Go namespaces were found (namespaces are listed after you log in). Replace git.example.com with your internal module prefixes, comma separated.",
     "proxyOnly": "GOPROXY must list only this platform: do not append ,https://proxy.golang.org or direct.",
     "noPrivate": "Do not put internal module prefixes in GOPRIVATE or GONOPROXY, otherwise go bypasses the proxy and fetches from version control directly.",
     "netrc": "For private repositories, add your credentials to ~/.netrc:",
@@ -37,7 +37,7 @@
     "summary": "Set GOPROXY and GONOSUMDB, keep a token in .netrc for private repositories, and publish with packhouse go-publish.",
     "credentials": "a .netrc entry for the Go command",
     "install": {
-      "intro": "Point <code>GOPROXY</code> at the group and list the internal module prefixes in <code>GONOSUMDB</code>. The prefixes below come from the allowed module names of the hosted members.",
+      "intro": "Point <code>GOPROXY</code> at the group and list the internal module prefixes in <code>GONOSUMDB</code>. The prefixes below come from the allowed module names of the hosted members or, when none are set, from the approved Go namespaces.",
       "items": {
         "proxyOnly": "List only Packhouse in <code>GOPROXY</code>: do not append <code>,https://proxy.golang.org</code> or <code>,direct</code>, or internal module names leak to the internet.",
         "noPrivate": "Do not put module prefixes that are published to Packhouse in <code>GOPRIVATE</code> or <code>GONOPROXY</code>: go would bypass the proxy and clone from Git. Keep <code>GOPRIVATE</code> only for modules you still fetch from Git directly.",

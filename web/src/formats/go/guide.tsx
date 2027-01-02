@@ -8,14 +8,14 @@ import {
   goCurlPublishSnippet,
   goEnvSnippet,
   goPublishSnippet,
-  internalPrefixes,
   netrcSnippet,
   PLACEHOLDER_PREFIX,
 } from "./module";
+import { useInternalPrefixes } from "./prefixes";
 
 function Install({ install, repositories }: GuideProps) {
   const session = useSession();
-  const prefixes = internalPrefixes(install, repositories);
+  const prefixes = useInternalPrefixes(install, repositories);
   return (
     <>
       <GuideText k="go:guide.install.intro" />
@@ -29,7 +29,7 @@ function Install({ install, repositories }: GuideProps) {
 }
 
 function Publish({ publish, repositories }: GuideProps) {
-  const prefix = internalPrefixes(publish, repositories)[0] ?? `${PLACEHOLDER_PREFIX}/team`;
+  const prefix = useInternalPrefixes(publish, repositories)[0] ?? `${PLACEHOLDER_PREFIX}/team`;
   return (
     <>
       <GuideText k="go:guide.publish.intro" />

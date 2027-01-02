@@ -7,13 +7,14 @@ import { useSession } from "@/features/session";
 import type { SetupPanelProps } from "@/formats/types";
 
 import { GoDownload } from "./download";
-import { goEnvSnippet, goPublishSnippet, internalPrefixes, netrcSnippet } from "./module";
+import { goEnvSnippet, goPublishSnippet, netrcSnippet } from "./module";
+import { useInternalPrefixes } from "./prefixes";
 
 export function GoSetup({ repo, canPublish }: SetupPanelProps) {
   const { t } = useTranslation("go");
   const repos = useRepositories();
   const session = useSession();
-  const prefixes = internalPrefixes(repo, repos.data);
+  const prefixes = useInternalPrefixes(repo, repos.data);
   const group =
     repo.type === "group"
       ? undefined
