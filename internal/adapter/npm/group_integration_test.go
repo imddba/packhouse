@@ -4,6 +4,7 @@ package npm_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -118,4 +119,51 @@ func TestNamespaceRules(t *testing.T) {
 	if doc := f.anon.document("npm-group", "@internal/secret"); len(doc.Versions) != 1 {
 		t.Fatalf("internal package = %+v", doc.Versions)
 	}
+}
+
+func mergedRetryBody(t *testing.T, name, version string, existing ...string) []byte {
+	t.Helper()
+	var doc map[string]any
+	if err := json.Unmarshal(publishBody(t, name, version, tarball(t, name, version, nil), nil), &doc); err != nil {
+		t.Fatal(err)
+	}
+	versions := doc["versions"].(map[string]any)
+	tags := doc["dist-tags"].(map[string]any)
+	for _, v := range existing {
+		versions[v] = manifest(name, v, nil)
+		tags["old-"+v] = v
+	}
+	doc["_rev"] = "7-merged"
+	return mustJSON(t, doc)
+}
+
+func TestNpm9MergedRetryGetsTheOriginalConflict(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	d := f.dev
+	d.publish("npm-hosted", lib, "1.0.0", nil)
+	d.publish("npm-hosted", lib, "1.1.0", nil)
+	expectStatus(t, "unpublish 1.1.0", d.do(http.MethodDelete, "npm-hosted/"+tarballPath(lib, "1.1.0")+"/-rev/2-x", nil, nil), http.StatusOK)
+	r := d.put("npm-group/"+escape(lib), mergedRetryBody(t, lib, "1.1.0", "1.0.0"))
+	if r.status != http.StatusConflict || !strings.Contains(string(r.body), "never reuses a version number") {
+		t.Fatalf("merged retry of a reused version = %d %s", r.status, r.body)
+	}
+	expectStatus(t, "merged retry of a new version", d.put("npm-group/"+escape(lib), mergedRetryBody(t, lib, "1.2.0", "1.0.0")), http.StatusCreated)
+	doc := f.anon.document("npm-hosted", lib)
+	if doc.Versions["1.2.0"].Version != "1.2.0" || doc.Tags["latest"] != "1.2.0" || doc.Tags["old-1.0.0"] != "" {
+		t.Fatalf("document after merged publish = %+v %v", doc.Versions, doc.Tags)
+	}
+	expectStatus(t, "merged document with an unknown version", d.put("npm-hosted/"+escape(lib), mergedRetryBody(t, lib, "1.3.0", "0.9.0")), http.StatusBadRequest)
+	expectStatus(t, "merged document of a new package", d.put("npm-hosted/"+escape("@team/fresh"), mergedRetryBody(t, "@team/fresh", "1.0.0", "0.1.0")), http.StatusBadRequest)
+
+	f.upstreamPackage("left-pad", "1.3.0")
+	for _, repo := range []string{"npm-group", "npm-hosted"} {
+		r = d.get(repo + "/left-pad?write=true")
+		if r.status != http.StatusConflict || !strings.Contains(string(r.body), "register an internal namespace") {
+			t.Fatalf("%s write document of a name that exists upstream = %d %s", repo, r.status, r.body)
+		}
+	}
+	expectStatus(t, "plain document of a name that exists only upstream", f.anon.get("npm-hosted/left-pad"), http.StatusNotFound)
+	expectStatus(t, "write document of a new name", d.get("npm-group/brand-new?write=true"), http.StatusNotFound)
+	expectStatus(t, "write document of an existing package", d.get("npm-group/"+escape(lib)+"?write=true"), http.StatusOK)
 }

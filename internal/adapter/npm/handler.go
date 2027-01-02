@@ -250,6 +250,21 @@ func (a *Adapter) document(ctx context.Context, who engine.Principal, repo engin
 	return resolved{doc: merged, stale: stale}, nil
 }
 
+func (a *Adapter) writeDocumentMissing(ctx context.Context, repo engine.Repository, n Name, missing error) error {
+	target := repo
+	if repo.Type == engine.TypeGroup {
+		t, err := a.writeTarget(ctx, repo)
+		if err != nil {
+			return missing
+		}
+		target = t
+	}
+	if err := a.publishConflict(ctx, target, n); err != nil {
+		return err
+	}
+	return missing
+}
+
 func wantsAbbreviated(r *http.Request) bool {
 	accept := r.Header.Get("Accept")
 	return strings.Contains(accept, contentAbbrev) && !strings.Contains(r.URL.RawQuery, "write=true")
@@ -271,8 +286,12 @@ func (a *Adapter) packument(w http.ResponseWriter, r *http.Request, repo engine.
 		a.deny(w, r, who)
 		return
 	}
-	res, err := a.document(ctx, who, repo, route.Name, r.URL.Query().Get("write") == "true")
+	write := r.URL.Query().Get("write") == "true"
+	res, err := a.document(ctx, who, repo, route.Name, write)
 	if err != nil {
+		if write && apperr.Is(err, apperr.NotFound) {
+			err = a.writeDocumentMissing(ctx, repo, route.Name, err)
+		}
 		a.fail(w, r, err)
 		return
 	}

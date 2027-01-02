@@ -245,14 +245,11 @@ func (a *Adapter) attachment(ctx context.Context, target engine.Repository, n Na
 }
 
 func (a *Adapter) publishIncoming(ctx context.Context, target engine.Repository, n Name, in *incoming, data io.Reader, who engine.Principal) (engine.Asset, error) {
-	if len(in.versions) != 1 {
-		return engine.Asset{}, apperr.New(apperr.Invalid, "a publish request carries exactly one version")
+	version, err := a.publishedVersion(ctx, target, n, in)
+	if err != nil {
+		return engine.Asset{}, err
 	}
-	var version string
-	var raw json.RawMessage
-	for v, m := range in.versions {
-		version, raw = v, m
-	}
+	raw := in.versions[version]
 	var manifest map[string]json.RawMessage
 	if json.Unmarshal(raw, &manifest) != nil {
 		return engine.Asset{}, apperr.New(apperr.Invalid, "the version manifest must be an object")
@@ -280,6 +277,69 @@ func (a *Adapter) publishIncoming(ctx context.Context, target engine.Repository,
 		Name: n, Version: version, Manifest: manifest, Tags: tags, Tarball: data,
 		Expected: mv.Dist.checksums(), Actor: who.Name(),
 	})
+}
+
+func (a *Adapter) publishedVersion(ctx context.Context, target engine.Repository, n Name, in *incoming) (string, error) {
+	single := apperr.New(apperr.Invalid, "a publish request carries exactly one version")
+	if len(in.versions) == 1 {
+		for v := range in.versions {
+			return v, nil
+		}
+	}
+	if len(in.versions) == 0 {
+		return "", single
+	}
+	var version string
+	for v := range in.versions {
+		if in.attachment == n.Full+"-"+v+".tgz" || in.attachment == n.TarballName(v) {
+			version = v
+		}
+	}
+	if version == "" {
+		return "", single
+	}
+	pkg, err := a.eng.Store().FindPackage(ctx, target.ID, n.Full)
+	if apperr.Is(err, apperr.NotFound) {
+		return "", single
+	}
+	if err != nil {
+		return "", err
+	}
+	known, err := a.eng.Store().ListVersionKeys(ctx, pkg.ID)
+	if err != nil {
+		return "", err
+	}
+	existing := make(map[string]bool, len(known))
+	for _, v := range known {
+		existing[v.Version] = true
+	}
+	for v := range in.versions {
+		if v != version && !existing[v] {
+			return "", single
+		}
+	}
+	a.log.InfoContext(ctx, "npm publish retried with the merged package document", obs.FieldRepo, target.Name, obs.FieldPackage, n.Full, obs.FieldVersion, version)
+	return version, nil
+}
+
+func (a *Adapter) publishConflict(ctx context.Context, target engine.Repository, n Name) error {
+	if target.Type != engine.TypeHosted {
+		return nil
+	}
+	if _, err := a.eng.Store().FindPackage(ctx, target.ID, n.Full); !apperr.Is(err, apperr.NotFound) {
+		return nil
+	}
+	err := RepoSettings(target).Allows(n)
+	if err == nil {
+		err = CheckNewName(n)
+	}
+	if err == nil {
+		err = a.checkPackageName(ctx, target, n, n.Full+"/")
+	}
+	if apperr.Is(err, apperr.Conflict) {
+		return err
+	}
+	return nil
 }
 
 func (a *Adapter) Release(ctx context.Context, target engine.Repository, rel release) (engine.Asset, error) {
